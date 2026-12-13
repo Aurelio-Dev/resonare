@@ -147,7 +147,11 @@ class SettingsJsonTest {
             muteOriginal = false,
             profilesEnabled = false,
             presets = presets,
-            outputs = OutputProfiles.store(emptyMap(), bt, custom),
+            outputs = OutputProfiles.store(emptyMap(), bt, ContentMode.CUSTOM, custom),
+            contentMode = ContentMode.VIDEO,
+            contentSounds = mapOf(ContentMode.GAME to ContentProfiles.template(ContentMode.GAME)),
+            contentAuto = true,
+            appRules = mapOf("com.google.android.youtube" to ContentMode.MUSIC, "com.whatsapp" to null),
         )
         val back = SavedState.fromJson(JSONObject(state.toJson().toString()))
         assertEquals(state, back)
@@ -202,7 +206,8 @@ class SettingsJsonTest {
                "outputs": [{"key": "speaker", "name": "Alto-falante", "kind": "SPEAKER", "settings": $v1}]}""",
         )
         val st = SavedState.fromJson(saved)
-        listOf(st.current, st.presets.single().settings, st.outputs.getValue("speaker").settings).forEach {
+        val speaker = st.outputs.getValue("speaker").sound(ContentMode.CUSTOM)!!
+        listOf(st.current, st.presets.single().settings, speaker).forEach {
             assertEquals(GraphicLayout.CLASSIC_5, it.graphic.layout)
             assertEquals(5f, it.graphic.gainsDb[0])
         }

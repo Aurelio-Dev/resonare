@@ -17,6 +17,10 @@ data class SavedState(
     val profilesEnabled: Boolean = true,
     val presets: List<UserPreset> = emptyList(),
     val outputs: Map<String, OutputProfile> = emptyMap(),
+    val contentMode: ContentMode = ContentMode.DEFAULT,
+    val contentSounds: Map<ContentMode, EqSettings> = emptyMap(),
+    val contentAuto: Boolean = false,
+    val appRules: Map<String, ContentMode?> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -41,14 +45,35 @@ data class SavedState(
                     put("key", o.device.key)
                     put("name", o.device.name)
                     put("kind", o.device.kind.name)
-                    put("settings", SettingsJson.toJson(o.settings))
+                    put("sounds", soundsToJson(o.sounds))
                 })
             }
+        })
+        put("contentMode", contentMode.id)
+        put("contentSounds", soundsToJson(contentSounds))
+        put("contentAuto", contentAuto)
+        put("appRules", JSONObject().apply {
+            appRules.forEach { (pkg, mode) -> put(pkg, mode?.id ?: KEEP) }
         })
     }
 
     companion object {
         const val FORMAT = "resonare-settings"
+
+        /** Valor da regra "não trocar" no arquivo. */
+        private const val KEEP = "manter"
+
+        private fun soundsToJson(sounds: Map<ContentMode, EqSettings>) = JSONObject().apply {
+            sounds.forEach { (mode, s) -> put(mode.id, SettingsJson.toJson(s)) }
+        }
+
+        private fun soundsFromJson(o: JSONObject?): Map<ContentMode, EqSettings> = buildMap {
+            if (o == null) return@buildMap
+            for (k in o.keys()) {
+                val mode = ContentMode.byId(k) ?: continue
+                put(mode, SettingsJson.fromJson(o.optJSONObject(k)))
+            }
+        }
 
         /** Lê o arquivo salvo; o que não der para ler fica no padrão. */
         fun fromJson(o: JSONObject): SavedState {
@@ -72,7 +97,11 @@ data class SavedState(
                     if (key.isEmpty()) continue
                     val kind = runCatching { OutputKind.valueOf(p.optString("kind")) }.getOrDefault(OutputKind.OTHER)
                     val device = OutputDevice(key, p.optString("name").ifEmpty { kind.label }, kind)
-                    put(key, OutputProfile(device, SettingsJson.fromJson(p.optJSONObject("settings"))))
+                    // Até o app 0.10 cada saída tinha um som só: vira o Personalizado.
+                    val sounds = soundsFromJson(p.optJSONObject("sounds")).ifEmpty {
+                        mapOf(ContentMode.CUSTOM to SettingsJson.fromJson(p.optJSONObject("settings")))
+                    }
+                    put(key, OutputProfile(device, sounds))
                 }
             }
             return SavedState(
@@ -83,6 +112,16 @@ data class SavedState(
                 profilesEnabled = o.optBoolean("profilesEnabled", d.profilesEnabled),
                 presets = presets,
                 outputs = outputs,
+                contentMode = ContentMode.byId(o.optString("contentMode")) ?: d.contentMode,
+                contentSounds = soundsFromJson(o.optJSONObject("contentSounds")),
+                contentAuto = o.optBoolean("contentAuto", d.contentAuto),
+                appRules = buildMap {
+                    val r = o.optJSONObject("appRules") ?: return@buildMap
+                    for (pkg in r.keys()) {
+                        val v = r.optString(pkg)
+                        if (v == KEEP) put(pkg, null) else ContentMode.byId(v)?.let { put(pkg, it) }
+                    }
+                },
             )
         }
     }

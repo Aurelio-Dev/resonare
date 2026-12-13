@@ -376,6 +376,7 @@ fun HomeScreen(
                 ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
             }) { Text("Zerar tudo") }
         }
+        ContentProfilesCard()
         PresetsCard(onImport, onExportFile, onShare)
         OutputProfilesCard()
         HeadphoneCorrectionCard(onImportCorrection)
@@ -397,6 +398,9 @@ fun HomeScreen(
 @Composable
 private fun MasterSwitch(coreVersion: String) {
     val eq by ResonareState.eq.collectAsState()
+    val mode by ResonareState.contentMode.collectAsState()
+    val auto by ResonareState.contentAuto.collectAsState()
+    val playing by ResonareState.nowPlaying.collectAsState()
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -405,6 +409,7 @@ private fun MasterSwitch(coreVersion: String) {
                     if (eq.enabled) "Ligado" else "Desligado: som original",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Text(contentSummary(mode, auto, playing), style = MaterialTheme.typography.bodyMedium)
                 Text("Protótipo · núcleo DSP $coreVersion", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = eq.enabled, onCheckedChange = { on ->

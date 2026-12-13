@@ -101,12 +101,12 @@ class PresetsTest {
     fun outputProfilesRememberCorrection() {
         val bt = OutputDevice("bt:1", "QCY", OutputKind.BLUETOOTH)
         val speaker = OutputDevice("speaker", "Alto-falante", OutputKind.SPEAKER)
-        var map = OutputProfiles.switch(emptyMap(), null, speaker, flat).profiles
+        var map = OutputProfiles.switch(emptyMap(), null, speaker, ContentMode.CUSTOM, flat).profiles
         // No fone, escolhe a correção; volta para o alto-falante: sem correção.
-        map = OutputProfiles.switch(map, speaker, bt, flat).profiles
-        val back = OutputProfiles.switch(map, bt, speaker, flat.copy(correction = correction))
+        map = OutputProfiles.switch(map, speaker, bt, ContentMode.CUSTOM, flat).profiles
+        val back = OutputProfiles.switch(map, bt, speaker, ContentMode.CUSTOM, flat.copy(correction = correction))
         assertEquals(flat, back.apply) // alto-falante volta sem a correção
-        val again = OutputProfiles.switch(back.profiles, speaker, bt, flat)
+        val again = OutputProfiles.switch(back.profiles, speaker, bt, ContentMode.CUSTOM, flat)
         assertEquals(correction, again.apply?.correction)
     }
 }

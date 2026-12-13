@@ -77,9 +77,15 @@ object ShizukuHelper {
      * Roda os dois comandos pelo Shizuku. Devolve null se deu certo ou a
      * mensagem de erro.
      */
-    suspend fun grantAll(packageName: String): String? = withContext(Dispatchers.IO) {
+    suspend fun grantAll(packageName: String): String? = runCommands(commands(packageName))
+
+    /** Comando para o acesso de uso (opcional, troca automática dos perfis por conteúdo). */
+    fun usageAccessCommand(packageName: String) = listOf("appops", "set", packageName, "GET_USAGE_STATS", "allow")
+
+    /** Roda os comandos pelo Shizuku. Devolve null se deu certo ou a mensagem de erro. */
+    suspend fun runCommands(cmds: List<List<String>>): String? = withContext(Dispatchers.IO) {
         try {
-            for (cmd in commands(packageName)) {
+            for (cmd in cmds) {
                 val p = newProcess(cmd.toTypedArray())
                 val err = p.errorStream.bufferedReader().readText().trim()
                 val code = p.waitFor()

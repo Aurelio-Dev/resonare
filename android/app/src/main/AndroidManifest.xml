@@ -17,6 +17,11 @@
     <uses-permission
         android:name="android.permission.DUMP"
         tools:ignore="ProtectedPermissions" />
+    <!-- Opcional (perfis por conteúdo): "Acesso aos dados de uso", que o usuário liga nas
+         configurações. Serve só para saber qual app está na tela; nada sai do aparelho. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Para saber o nome e o targetSdk dos apps que estão tocando (protótipo; revisar antes da Play Store). -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
