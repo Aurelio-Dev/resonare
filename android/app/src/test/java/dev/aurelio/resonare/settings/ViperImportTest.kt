@@ -4,6 +4,9 @@ import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.DynamicBandType
+import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.SurroundSettings
 import dev.aurelio.resonare.audio.SurroundSource
 import org.junit.Assert.assertEquals
@@ -226,7 +229,109 @@ class ViperImportTest {
         assertFalse(s.bass.enabled)
         assertFalse(s.convolver.enabled)
         assertTrue(p.has(ImportNote.Kind.APPROX, "Studer.irs"))
+        // Field Surround (alargamento 4 de 8) vira a imagem estéreo.
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Field Surround"))
+        assertTrue(s.stereoImage.enabled)
+        assertEquals(150f, s.stereoImage.midWidth)
+        assertEquals(150f, s.stereoImage.highWidth)
+    }
+
+    @Test
+    fun newViperEffectsGroupedJson() {
+        // Esquema 2: valores crus (larguras e intensidades em %, Q x 100, dB x 10).
+        val json = """
+            {
+              "schemaVersion": 2,
+              "masterEnable": true,
+              "stereoImager": { "enable": true, "lowWidth": 0, "midWidth": 130, "highWidth": 160,
+                "lowCrossover": 150, "highCrossover": 5000 },
+              "fieldSurround": { "enable": true, "widening": 8, "midImage": 5, "depth": 0 },
+              "psychoacousticBass": { "enable": true, "cutoff": 120, "intensity": 70, "harmonicOrder": 4, "originalLevel": 40 },
+              "dynamicEq": { "enable": true, "bandCount": 2, "freqs": [60, 7000, 400], "qs": [100, 250, 150],
+                "gains": [-60, -45, 0], "thresholds": [-200, -350, -200], "attacks": [10, 2, 10],
+                "releases": [100, 60, 100], "filterTypes": [1, 0, 0] }
+            }
+        """.trimIndent()
+        val p = ok(PresetFile.read("novo.json", json.toByteArray()))
+        val s = p.settings
+        assertEquals(StereoImageSettings(true, 0f, 130f, 160f, 150f, 5000f), s.stereoImage)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Stereo Imager"))
         assertTrue(p.has(ImportNote.Kind.IGNORED, "Field Surround"))
+        assertEquals(PsychoBassSettings(true, 120f, 0.7f, 4, 0.4f), s.psychoBass)
+        val d = s.dynamicEq
+        assertTrue(d.enabled)
+        assertEquals(2, d.bands.size)
+        assertEquals(DynamicBandType.LOW_SHELF, d.bands[0].type)
+        assertEquals(60f, d.bands[0].frequencyHz)
+        assertEquals(-6f, d.bands[0].rangeDb)
+        assertEquals(-20f, d.bands[0].thresholdDb)
+        assertEquals(DynamicBandType.PEAK, d.bands[1].type)
+        assertEquals(2.5f, d.bands[1].q, 1e-4f)
+        assertEquals(-4.5f, d.bands[1].rangeDb)
+        assertEquals(-35f, d.bands[1].thresholdDb)
+        assertEquals(2f, d.bands[1].attackMs)
+        assertEquals(60f, d.bands[1].releaseMs)
+        assertFalse(p.notes.any { it.kind == ImportNote.Kind.IGNORED && (it.text.contains("EQ dinâmico") || it.text.contains("psicoac")) })
+
+        // Esquema 2.1: valores reais.
+        val json21 = """
+            {
+              "schemaVersion": 2.1,
+              "stereoImager": { "enable": true, "lowWidth": 0.5, "midWidth": 1.2, "highWidth": 1.4, "lowCrossover": 200, "highCrossover": 4000 },
+              "psychoacousticBass": { "enable": true, "cutoff": 80, "intensity": 0.5, "harmonicOrder": 3, "originalLevel": 1.0 },
+              "dynamicEq": { "enable": true, "bandCount": 1, "freqs": [3000], "qs": [1.5], "gains": [-3.5],
+                "thresholds": [-28.0], "attacks": [5], "releases": [120], "filterTypes": [0] }
+            }
+        """.trimIndent()
+        val q = ok(PresetFile.read("novo21.json", json21.toByteArray())).settings
+        assertEquals(StereoImageSettings(true, 50f, 120f, 140f, 200f, 4000f), q.stereoImage)
+        assertEquals(PsychoBassSettings(true, 80f, 0.5f, 3, 1f), q.psychoBass)
+        assertEquals(1.5f, q.dynamicEq.bands.single().q, 1e-4f)
+        assertEquals(-3.5f, q.dynamicEq.bands.single().rangeDb)
+        assertEquals(-28f, q.dynamicEq.bands.single().thresholdDb)
+    }
+
+    @Test
+    fun newViperEffectsFlatJson() {
+        val json = """
+            {"masterEnabled": true,
+             "stereoImgEnabled": true, "stereoImgLowWidth": 20, "stereoImgMidWidth": 110, "stereoImgHighWidth": 120,
+             "stereoImgLowCrossover": 250, "stereoImgHighCrossover": 3000,
+             "psychoBassEnabled": true, "psychoBassCutoff": 100, "psychoBassIntensity": 30,
+             "psychoBassHarmonicOrder": 2, "psychoBassOriginalLevel": 100,
+             "dynamicEqEnabled": true, "dynamicEqBandCount": 3, "dynamicEqFreqs": "60;150;400",
+             "dynamicEqQs": "100;100;150", "dynamicEqGains": "-30;0;20", "dynamicEqThresholds": "-200;-900;-150",
+             "dynamicEqAttacks": "10;10;10", "dynamicEqReleases": "100;100;100", "dynamicEqFilterTypes": "1;0;2"}
+        """.trimIndent()
+        val p = ok(PresetFile.read("plano.json", json.toByteArray()))
+        val s = p.settings
+        assertEquals(StereoImageSettings(true, 20f, 110f, 120f, 250f, 3000f), s.stereoImage)
+        assertEquals(PsychoBassSettings(true, 100f, 0.3f, 2, 1f), s.psychoBass)
+        val b = s.dynamicEq.bands
+        assertEquals(3, b.size)
+        assertEquals(listOf(DynamicBandType.LOW_SHELF, DynamicBandType.PEAK, DynamicBandType.HIGH_SHELF), b.map { it.type })
+        assertEquals(listOf(-3f, 0f, 2f), b.map { it.rangeDb })
+        // -90 dB do Viper vira -60 (o mínimo daqui), com aviso.
+        assertEquals(listOf(-20f, -60f, -15f), b.map { it.thresholdDb })
+        assertTrue(p.has(ImportNote.Kind.APPROX, "-60"))
+    }
+
+    @Test
+    fun fieldSurroundFromXml() {
+        val xml27 = """
+            <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+            <map>
+                <boolean name="36868" value="true" />
+                <boolean name="65553" value="true" />
+                <int name="65554;65556" value="2" />
+                <boolean name="65551" value="false" />
+                <string name="65552">0;0;0;0;0;0;0;0;0;0;</string>
+            </map>
+        """.trimIndent()
+        val p = ok(PresetFile.read("fs.xml", xml27.toByteArray()))
+        assertTrue(p.settings.stereoImage.enabled)
+        assertEquals(125f, p.settings.stereoImage.midWidth)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "alargamento 2"))
     }
 
     @Test

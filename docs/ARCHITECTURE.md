@@ -29,18 +29,40 @@ interno e mantém a ABI estável.
   1. Pré-amplificação.
   2. Até 48 bandas biquad (peaking, shelves, passa-baixa/alta), fórmulas do
      Audio EQ Cookbook (RBJ).
-  3. Reforço de graves (`bass.hpp`): soma uma cópia dos graves (passa-baixa
+  3. EQ dinâmico (`dynamic_eq.hpp`): até 8 bandas (sino, shelf de graves ou
+     de agudos). Cada banda tem um filtro de detecção (passa-faixa de pico
+     0 dB, passa-baixa ou passa-alta de 2ª ordem) e um filtro de processamento
+     RBJ refeito a cada bloco de 32 amostras com o ganho do momento. O
+     detector é de pico com retenção de ~2 períodos; a curva tem joelho de
+     6 dB e razão 3:1 até o máximo (faixa), com ataque/soltura próprios.
+     Modo "abaixo do limiar" reforça o que está baixo. Troca de tipo espera a
+     banda zerar e o estado do filtro esvaziar (sem estalo).
+  4. Reforço de graves (`bass.hpp`): soma uma cópia dos graves (passa-baixa
      Butterworth na frequência escolhida, 20 a 500 Hz) com ganho de até 18 dB.
      O modo dinâmico acompanha o nível dos graves e reduz o reforço quando o
      grave reforçado passaria de -6 dBFS (evita distorção, sobretudo no
      alto-falante do celular).
-  4. Clarity (`clarity.hpp`): soma ao sinal uma parte filtrada dos agudos,
+  5. Grave psicoacústico (`psycho_bass.hpp`): separa os graves abaixo do corte
+     (Linkwitz-Riley 4ª ordem), tira o sub-grave (passa-alta em corte/4) e
+     gera harmônicos com polinômios de Chebyshev T2..T5 sobre o sinal
+     normalizado pelo envelope (o nível dos harmônicos acompanha o do grave,
+     sem distorção dependente de volume). Os harmônicos são filtrados entre o
+     corte e 6x o corte e somados aos agudos + grave original (nível
+     ajustável). "Fundamental ausente": o ouvido ouve o grave que o fone não
+     toca.
+  6. Clarity (`clarity.hpp`): soma ao sinal uma parte filtrada dos agudos,
      com três modos (nomes do Viper entre parênteses): Natural (passa-alta de
      2ª ordem na frequência, 1,5 a 10 kHz), Brilho (OZone+: o Natural mais
      harmônicos pares de um retificador sobre os agudos, ~15 dB abaixo deles)
      e Presença (XHiFi: passa-faixa de uma oitava e meia em volta da
      frequência). Troca de modo por crossfade dos ganhos.
-  5. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
+  7. Imagem estéreo (`stereo_image.hpp`): meio/lados (M/S); os lados são
+     divididos em graves, médios e agudos por cruzamentos Linkwitz-Riley de
+     4ª ordem (com passa-tudo de compensação, e o meio passa pelos mesmos
+     passa-tudos para ficar em fase) e cada faixa tem sua largura (0 a 200%).
+     Mono não muda. Um medidor de correlação estéreo (média de ~300 ms) na
+     saída do motor ajuda a evitar fase invertida.
+  8. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
      .wav; mono, estéreo ou true stereo de 4 canais na ordem E->E, E->D,
      D->E, D->D) com convolução particionada **sem latência**: as primeiras
      64 amostras da IR são um FIR direto e o resto vai em segmentos FFT
@@ -55,7 +77,7 @@ interno e mantém a ABI estável.
      volta por uma fila atômica e é apagada no thread de controle: o áudio
      nunca aloca nem libera. Mistura, ganho e cross-channel com rampa. FFT
      real própria (`fft.hpp`, radix-2).
-  6. Surround virtual para fone (`surround.hpp`): virtualização binaural de
+  9. Surround virtual para fone (`surround.hpp`): virtualização binaural de
      duas caixas de som. No thread de controle monta-se uma BRIR de 4 canais
      (true stereo) que toca num segundo `ConvolverStage`, sem latência e com
      crossfade ao trocar. A BRIR soma o som direto das caixas (a ±ângulo, à
@@ -69,31 +91,31 @@ interno e mantém a ABI estável.
      (cepstro, 1/3 de oitava) deixa o resultado plano em média e um ganho de
      compensação mantém o volume do som mono. A HRTF genérica embutida é a
      MIT KEMAR (Gardner e Martin, MIT Media Lab).
-  7. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  10. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  8. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
+  11. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
      parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
      1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
      Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
      mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
      alvo), para não puxar chiado.
-  9. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+  12. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  10. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+  13. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
      4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
      retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
      proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
      faixa de baixo é abaixada quando passaria de -9 dBFS.
-  11. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
-  12. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+  14. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  15. Mistura liga/desliga do motor (volume e balanço também ficam de fora
      com a chave geral desligada).
-  13. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  16. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A

@@ -6,6 +6,7 @@
 #include "resonare/engine.hpp"
 
 static_assert(RESONARE_COMPRESSOR_BANDS == resonare::MultibandCompressor::kBands, "bandas do compressor");
+static_assert(RESONARE_DYNAMIC_EQ_MAX_BANDS == resonare::DynamicEq::kMaxBands, "bandas do EQ dinâmico");
 
 struct resonare_engine {
     resonare::Engine engine;
@@ -207,6 +208,60 @@ int resonare_set_surround_hrtf(resonare_engine* e, const float* positions, const
 
 size_t resonare_surround_length(const resonare_engine* e) { return e ? e->engine.surroundLength() : 0; }
 
+void resonare_set_stereo_image(resonare_engine* e, int enabled, double low_width, double mid_width,
+                               double high_width, double low_crossover_hz, double high_crossover_hz) {
+    if (!e) return;
+    resonare::StereoImageParams p;
+    p.enabled = enabled != 0;
+    p.lowWidth = low_width;
+    p.midWidth = mid_width;
+    p.highWidth = high_width;
+    p.lowCrossoverHz = low_crossover_hz;
+    p.highCrossoverHz = high_crossover_hz;
+    e->engine.setStereoImage(p);
+}
+
+float resonare_stereo_correlation(const resonare_engine* e) { return e ? e->engine.stereoCorrelation() : 1.0f; }
+
+void resonare_set_psycho_bass(resonare_engine* e, int enabled, double cutoff_hz, double intensity, int harmonics,
+                              double original_level) {
+    if (!e) return;
+    resonare::PsychoBassParams p;
+    p.enabled = enabled != 0;
+    p.cutoffHz = cutoff_hz;
+    p.intensity = intensity;
+    p.harmonics = harmonics;
+    p.originalLevel = original_level;
+    e->engine.setPsychoBass(p);
+}
+
+void resonare_set_dynamic_eq(resonare_engine* e, int enabled, const resonare_dynamic_band* bands, size_t count) {
+    if (!e || (count > 0 && !bands)) return;
+    resonare::DynamicEqParams p;
+    p.enabled = enabled != 0;
+    p.bandCount = count < p.bands.size() ? count : p.bands.size();
+    for (size_t i = 0; i < p.bandCount; ++i) {
+        const resonare_dynamic_band& b = bands[i];
+        resonare::DynamicBand d;
+        d.enabled = b.enabled != 0;
+        d.type = (b.type >= 0 && b.type <= 2) ? static_cast<resonare::DynamicBandType>(b.type)
+                                              : resonare::DynamicBandType::Peak;
+        d.frequencyHz = b.frequency_hz;
+        d.q = b.q;
+        d.thresholdDb = b.threshold_db;
+        d.rangeDb = b.range_db;
+        d.attackMs = b.attack_ms;
+        d.releaseMs = b.release_ms;
+        d.below = b.below != 0;
+        p.bands[i] = d;
+    }
+    e->engine.setDynamicEq(p);
+}
+
+float resonare_dynamic_eq_gain_db(const resonare_engine* e, size_t band) {
+    return e ? e->engine.dynamicEqGainDb(band) : 0.0f;
+}
+
 float resonare_leveler_gain_db(const resonare_engine* e) { return e ? e->engine.levelerGainDb() : 0.0f; }
 
 float resonare_compressor_reduction_db(const resonare_engine* e, size_t band) {
@@ -225,6 +280,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.8.0"; }
+const char* resonare_version(void) { return "0.9.0"; }
 
 }  // extern "C"

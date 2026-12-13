@@ -7,6 +7,11 @@ import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.SurroundSettings
 import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.DynamicBandSettings
+import dev.aurelio.resonare.audio.DynamicBandType
+import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.GraphicEq
@@ -89,8 +94,38 @@ object ViperImport {
         val surroundOn: Boolean = false,
         /** Nível do Headphone Surround+, 0 a 4 (o Viper mostra 1 a 5). */
         val surroundLevel: Int? = null,
+        /** Stereo Imager (versões novas): larguras em % (100 = original) e cruzamentos em Hz. */
+        val stereoOn: Boolean = false,
+        val stereoLow: Double? = null,
+        val stereoMid: Double? = null,
+        val stereoHigh: Double? = null,
+        val stereoLowX: Double? = null,
+        val stereoHighX: Double? = null,
+        /** Field Surround: alargamento, nível 0 a 8. */
+        val fieldSurroundOn: Boolean = false,
+        val fieldWidening: Double? = null,
+        /** Grave psicoacústico (versões novas): corte em Hz, intensidade e nível original em %, ordem 2 a 5. */
+        val psychoOn: Boolean = false,
+        val psychoCutoff: Double? = null,
+        val psychoIntensity: Double? = null,
+        val psychoHarmonics: Int? = null,
+        val psychoOriginal: Double? = null,
+        /** EQ dinâmico (versões novas). */
+        val dynEqOn: Boolean = false,
+        val dynBands: List<DynBand>? = null,
         /** Efeitos ligados que não existem no Resonare (nome para mostrar). */
         val ignoredOn: List<String> = emptyList(),
+    )
+
+    /** Uma banda do EQ dinâmico do Viper, já em unidades reais. type: 0 sino, 1 prateleira grave, 2 aguda. */
+    data class DynBand(
+        val frequencyHz: Double,
+        val q: Double,
+        val gainDb: Double,
+        val thresholdDb: Double,
+        val attackMs: Double,
+        val releaseMs: Double,
+        val type: Int,
     )
 
     // ---------------------------------------------------------------- leitura
@@ -166,7 +201,6 @@ object ViperImport {
         val ignored = buildList {
             if (bool(hp + "viperddc.enable")) add(ddcName(e[hp + "viperddc.device"]))
             if (bool(hp + "vse.enable")) add("Spectrum Extension")
-            if (bool(hp + "colorfulmusic.enable")) add("Field Surround")
             if (bool(hp + "diffsurr.enable")) add("Differential Surround")
             if (bool(hp + "reverb.enable")) add("Reverberação")
             if (bool(hp + "dynamicsystem.enable")) add("Dynamic System")
@@ -200,6 +234,7 @@ object ViperImport {
             convolverCross = num(hp + "convolver.crosschannel"),
             surroundOn = bool(hp + "vhs.enable"),
             surroundLevel = num(hp + "vhs.qual")?.toInt(),
+            fieldSurroundOn = bool(hp + "colorfulmusic.enable"),
             ignoredOn = ignored,
         )
     }
@@ -240,7 +275,6 @@ object ViperImport {
         val ignored = buildList {
             if (bool("65546")) add(ddcName(e["65547"]))
             if (bool("65548")) add("Spectrum Extension")
-            if (bool("65553")) add("Field Surround")
             if (bool("65557")) add("Differential Surround")
             if (bool("65559")) add("Reverberação")
             if (bool("65569")) add("Dynamic System")
@@ -281,6 +315,8 @@ object ViperImport {
             convolverCross = num("65543"),
             surroundOn = bool("65544"),
             surroundLevel = num("65545")?.toInt(),
+            fieldSurroundOn = bool("65553"),
+            fieldWidening = num("65554;65556")?.takeIf { it in 0.0..8.0 },
             ignoredOn = ignored,
         )
     }
@@ -289,13 +325,9 @@ object ViperImport {
         "fetCompressor" to "Compressor FET",
         "multibandCompressor" to "Compressor multibanda do Viper",
         "spectrumExtension" to "Spectrum Extension",
-        "dynamicEq" to "EQ dinâmico",
-        "fieldSurround" to "Field Surround",
         "diffSurround" to "Differential Surround",
-        "stereoImager" to "Imagem estéreo",
         "reverb" to "Reverberação",
         "dynamicSystem" to "Dynamic System",
-        "psychoacousticBass" to "Grave psicoacústico",
         "bassMono" to "Bass Mono",
         "tubeSimulator" to "Simulador de válvula (Tube)",
         "analogX" to "AnalogX",
@@ -303,6 +335,8 @@ object ViperImport {
 
     /** JSON agrupado das versões novas ("schemaVersion": 2). */
     private fun fromGroupedJson(o: JSONObject): Values {
+        val semantic = o.optDouble("schemaVersion", 2.0) >= 2.05
+        val pctScale = if (semantic) 100.0 else 1.0
         fun g(name: String): JSONObject? = o.optJSONObject(name)
         fun on(name: String) = g(name)?.optBoolean("enable", false) == true
         fun num(group: String, key: String): Double? = g(group)?.numOrNull(key)
@@ -340,21 +374,78 @@ object ViperImport {
             convolverCross = num("convolver", "crossChannel"),
             surroundOn = on("headphoneSurround"),
             surroundLevel = num("headphoneSurround", "quality")?.toInt(),
+            // Esquema 2 guarda os valores crus (100 = 100%, Q x 100, dB x 10);
+            // o 2.1, os valores reais (1,0 = 100%, Q e dB como são).
+            stereoOn = on("stereoImager"),
+            stereoLow = num("stereoImager", "lowWidth")?.let { it * pctScale },
+            stereoMid = num("stereoImager", "midWidth")?.let { it * pctScale },
+            stereoHigh = num("stereoImager", "highWidth")?.let { it * pctScale },
+            stereoLowX = num("stereoImager", "lowCrossover"),
+            stereoHighX = num("stereoImager", "highCrossover"),
+            fieldSurroundOn = on("fieldSurround"),
+            fieldWidening = num("fieldSurround", "widening"),
+            psychoOn = on("psychoacousticBass"),
+            psychoCutoff = num("psychoacousticBass", "cutoff"),
+            psychoIntensity = num("psychoacousticBass", "intensity")?.let { it * pctScale },
+            psychoHarmonics = num("psychoacousticBass", "harmonicOrder")?.roundToInt(),
+            psychoOriginal = num("psychoacousticBass", "originalLevel")?.let { it * pctScale },
+            dynEqOn = on("dynamicEq"),
+            dynBands = g("dynamicEq")?.let { de ->
+                dynBands(
+                    count = de.numOrNull("bandCount")?.roundToInt(),
+                    freqs = numList(de.opt("freqs")),
+                    qs = numList(de.opt("qs"))?.map { if (semantic) it else it / 100 },
+                    gains = numList(de.opt("gains"))?.map { if (semantic) it else it / 10 },
+                    thresholds = numList(de.opt("thresholds"))?.map { if (semantic) it else it / 10 },
+                    attacks = numList(de.opt("attacks")),
+                    releases = numList(de.opt("releases")),
+                    types = numList(de.opt("filterTypes")),
+                )
+            },
             ignoredOn = ignored,
         )
+    }
+
+    /** Lista de números: array JSON ou "1;2;3". */
+    private fun numList(v: Any?): List<Double>? = when (v) {
+        null -> null
+        is JSONArray -> (0 until v.length()).map { v.optDouble(it, Double.NaN) }
+        else -> v.toString().split(";").map { it.trim() }.filter { it.isNotEmpty() }.map { it.toDoubleOrNull() ?: Double.NaN }
+    }?.takeIf { l -> l.isNotEmpty() && l.none { it.isNaN() || it.isInfinite() } }
+
+    /** Junta as listas do EQ dinâmico do Viper em bandas (o que faltar usa o padrão do Viper). */
+    private fun dynBands(
+        count: Int?,
+        freqs: List<Double>?,
+        qs: List<Double>?,
+        gains: List<Double>?,
+        thresholds: List<Double>?,
+        attacks: List<Double>?,
+        releases: List<Double>?,
+        types: List<Double>?,
+    ): List<DynBand>? {
+        val f = freqs ?: return null
+        val n = (count ?: f.size).coerceIn(0, minOf(f.size, DynamicEqSettings.MAX_BANDS))
+        return (0 until n).map { i ->
+            DynBand(
+                frequencyHz = f[i],
+                q = qs?.getOrNull(i) ?: 1.0,
+                gainDb = gains?.getOrNull(i) ?: 0.0,
+                thresholdDb = thresholds?.getOrNull(i) ?: -20.0,
+                attackMs = attacks?.getOrNull(i) ?: 10.0,
+                releaseMs = releases?.getOrNull(i) ?: 100.0,
+                type = types?.getOrNull(i)?.roundToInt() ?: 0,
+            )
+        }
     }
 
     private val FLAT_IGNORED = linkedMapOf(
         "fetEnabled" to "Compressor FET",
         "mbcEnabled" to "Compressor multibanda do Viper",
         "vseEnabled" to "Spectrum Extension",
-        "dynamicEqEnabled" to "EQ dinâmico",
-        "fieldSurroundEnabled" to "Field Surround",
         "diffSurroundEnabled" to "Differential Surround",
-        "stereoImgEnabled" to "Imagem estéreo",
         "reverbEnabled" to "Reverberação",
         "dynamicSystemEnabled" to "Dynamic System",
-        "psychoBassEnabled" to "Grave psicoacústico",
         "bassMonoEnabled" to "Bass Mono",
         "tubeSimulatorEnabled" to "Simulador de válvula (Tube)",
         "analogxEnabled" to "AnalogX",
@@ -401,6 +492,30 @@ object ViperImport {
             convolverCross = num("convolverCrossChannel"),
             surroundOn = on("vheEnabled"),
             surroundLevel = num("vheQuality")?.toInt(),
+            stereoOn = on("stereoImgEnabled"),
+            stereoLow = num("stereoImgLowWidth"),
+            stereoMid = num("stereoImgMidWidth"),
+            stereoHigh = num("stereoImgHighWidth"),
+            stereoLowX = num("stereoImgLowCrossover"),
+            stereoHighX = num("stereoImgHighCrossover"),
+            fieldSurroundOn = on("fieldSurroundEnabled"),
+            fieldWidening = num("fieldSurroundWidening"),
+            psychoOn = on("psychoBassEnabled"),
+            psychoCutoff = num("psychoBassCutoff"),
+            psychoIntensity = num("psychoBassIntensity"),
+            psychoHarmonics = num("psychoBassHarmonicOrder")?.roundToInt(),
+            psychoOriginal = num("psychoBassOriginalLevel"),
+            dynEqOn = on("dynamicEqEnabled"),
+            dynBands = dynBands(
+                count = num("dynamicEqBandCount")?.roundToInt(),
+                freqs = numList(o.opt(key("dynamicEqFreqs"))),
+                qs = numList(o.opt(key("dynamicEqQs")))?.map { it / 100 },
+                gains = numList(o.opt(key("dynamicEqGains")))?.map { it / 10 },
+                thresholds = numList(o.opt(key("dynamicEqThresholds")))?.map { it / 10 },
+                attacks = numList(o.opt(key("dynamicEqAttacks"))),
+                releases = numList(o.opt(key("dynamicEqReleases"))),
+                types = numList(o.opt(key("dynamicEqFilterTypes"))),
+            ),
             ignoredOn = ignored,
         )
     }
@@ -659,13 +774,97 @@ object ViperImport {
             )
         }
 
+        // Imagem estéreo: o Stereo Imager das versões novas vem quase igual
+        // (larguras em três faixas); o Field Surround vira uma largura só.
+        var stereoImage = d.stereoImage
+        if (v.stereoOn) {
+            fun w(x: Double?, def: Float) = (x?.toFloat() ?: def).coerceIn(0f, StereoImageSettings.MAX_WIDTH).roundToInt().toFloat()
+            stereoImage = StereoImageSettings(
+                enabled = true,
+                lowWidth = w(v.stereoLow, 100f),
+                midWidth = w(v.stereoMid, 100f),
+                highWidth = w(v.stereoHigh, 100f),
+                lowCrossoverHz = (v.stereoLowX?.toFloat() ?: 200f)
+                    .coerceIn(StereoImageSettings.MIN_LOW_CROSSOVER_HZ, StereoImageSettings.MAX_LOW_CROSSOVER_HZ),
+                highCrossoverHz = (v.stereoHighX?.toFloat() ?: 4000f)
+                    .coerceIn(StereoImageSettings.MIN_HIGH_CROSSOVER_HZ, StereoImageSettings.MAX_HIGH_CROSSOVER_HZ),
+            )
+            val st = stereoImage
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Stereo Imager virou a imagem estéreo: graves ${st.lowWidth.roundToInt()}%, médios ${st.midWidth.roundToInt()}%, " +
+                    "agudos ${st.highWidth.roundToInt()}% (divisão em ${st.lowCrossoverHz.roundToInt()} Hz e ${fmt(st.highCrossoverHz / 1000)} kHz). " +
+                    "Só funciona no modo captura.",
+            )
+            if (v.fieldSurroundOn) {
+                notes += ImportNote(ImportNote.Kind.IGNORED, "Field Surround: a imagem estéreo já veio do Stereo Imager do preset.")
+            }
+        } else if (v.fieldSurroundOn) {
+            val level = (v.fieldWidening ?: 4.0).coerceIn(0.0, 8.0)
+            val width = (100 + level * 12.5).roundToInt().toFloat()
+            stereoImage = StereoImageSettings(enabled = true, lowWidth = 100f, midWidth = width, highWidth = width)
+            val from = if (v.fieldWidening != null) "alargamento ${level.roundToInt()}" else "alargamento não informado"
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Field Surround ($from) virou a imagem estéreo com largura de ${width.roundToInt()}%. O som é parecido, " +
+                    "não idêntico (o \"mid image\" do Viper fica de fora). Só funciona no modo captura.",
+            )
+        }
+
+        // Grave psicoacústico (versões novas): mesmos parâmetros.
+        var psychoBass = d.psychoBass
+        if (v.psychoOn) {
+            psychoBass = PsychoBassSettings(
+                enabled = true,
+                cutoffHz = (v.psychoCutoff?.toFloat() ?: 80f).coerceIn(PsychoBassSettings.MIN_CUTOFF_HZ, PsychoBassSettings.MAX_CUTOFF_HZ),
+                intensity = ((v.psychoIntensity ?: 50.0) / 100).toFloat().coerceIn(0f, 1f),
+                harmonics = (v.psychoHarmonics ?: 3).coerceIn(PsychoBassSettings.MIN_HARMONICS, PsychoBassSettings.MAX_HARMONICS),
+                originalLevel = ((v.psychoOriginal ?: 100.0) / 100).toFloat().coerceIn(0f, 1f),
+            )
+            val p = psychoBass
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Grave psicoacústico: abaixo de ${p.cutoffHz.roundToInt()} Hz, intensidade ${(p.intensity * 100).roundToInt()}%, " +
+                    "até o ${p.harmonics}º harmônico, grave original ${(p.originalLevel * 100).roundToInt()}%. Mesmos ajustes; " +
+                    "o gerador de harmônicos é outro, então o timbre muda um pouco. Só funciona no modo captura.",
+            )
+        }
+
+        // EQ dinâmico (versões novas): ganho do Viper = faixa daqui.
+        var dynamicEq = d.dynamicEq
+        if (v.dynEqOn) {
+            val list = v.dynBands.orEmpty().map { b ->
+                DynamicBandSettings(
+                    enabled = true,
+                    type = DynamicBandType.entries.getOrElse(b.type) { DynamicBandType.PEAK },
+                    frequencyHz = b.frequencyHz.toFloat().coerceIn(DynamicBandSettings.MIN_FREQ_HZ, DynamicBandSettings.MAX_FREQ_HZ),
+                    q = b.q.toFloat().coerceIn(DynamicBandSettings.MIN_Q, DynamicBandSettings.MAX_Q),
+                    thresholdDb = b.thresholdDb.toFloat().coerceIn(DynamicBandSettings.MIN_THRESHOLD_DB, 0f),
+                    rangeDb = round1(b.gainDb.toFloat().coerceIn(-DynamicBandSettings.MAX_RANGE_DB, DynamicBandSettings.MAX_RANGE_DB)),
+                    attackMs = b.attackMs.toFloat().coerceIn(DynamicBandSettings.MIN_ATTACK_MS, DynamicBandSettings.MAX_ATTACK_MS),
+                    releaseMs = b.releaseMs.toFloat().coerceIn(DynamicBandSettings.MIN_RELEASE_MS, DynamicBandSettings.MAX_RELEASE_MS),
+                )
+            }
+            if (list.isEmpty()) {
+                notes += ImportNote(ImportNote.Kind.IGNORED, "EQ dinâmico: o preset não traz as bandas.")
+            } else {
+                dynamicEq = DynamicEqSettings(enabled = true, bands = list)
+                val low = v.dynBands.orEmpty().any { it.thresholdDb < DynamicBandSettings.MIN_THRESHOLD_DB }
+                notes += ImportNote(
+                    ImportNote.Kind.APPROX,
+                    "EQ dinâmico com ${list.size} banda${if (list.size == 1) "" else "s"} (tipo, frequência, Q, limiar, ganho, " +
+                        "ataque e soltura iguais)" + (if (low) "; limiares abaixo de -60 dB ficaram em -60" else "") +
+                        ". O jeito de medir o nível pode ser diferente do Viper: confira o limiar ouvindo. Só funciona no modo captura.",
+                )
+            }
+        }
+
         // O que não tem equivalente
         v.ignoredOn.forEach { name ->
             val why = when {
                 name.startsWith("ViPER-DDC") -> "o Resonare não lê arquivos .vdc; use o EQ (o AutoEQ está nos planos)."
                 name.contains("Surround") ->
                     "não tem equivalente direto (o surround virtual do Resonare é outro efeito: veja Efeitos > Surround virtual)."
-                name == "Imagem estéreo" -> "imagem estéreo ainda vai chegar na v2."
                 name.startsWith("Compressor") -> "o compressor do Resonare funciona diferente; ligue o compressor multibanda se quiser."
                 else -> "sem equivalente no Resonare por enquanto."
             }
@@ -677,8 +876,11 @@ object ViperImport {
             preampDb = preampClamped,
             eqMode = EqMode.GRAPHIC,
             graphic = graphic,
+            dynamicEq = dynamicEq,
             bass = bass,
+            psychoBass = psychoBass,
             clarity = clarity,
+            stereoImage = stereoImage,
             convolver = convolver,
             surround = surround,
             crossfeed = crossfeed,

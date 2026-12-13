@@ -64,6 +64,10 @@ double peakAfter(resonare::Engine& engine, double freq) {
 
 double toDb(double g) { return 20.0 * std::log10(g); }
 
+double DynamicEq_gain(const resonare::DynamicBand& b, double levelDb) {
+    return resonare::DynamicEq::gainForLevel(b, levelDb);
+}
+
 // Ganho (dB) de uma cadeia de biquads em f, calculado dos coeficientes.
 double cascadeDb(const std::vector<resonare::BiquadParams>& bands, double f) {
     double db = 0;
@@ -166,6 +170,314 @@ std::pair<double, double> stereoPeak(resonare::Engine& e, double freq, double am
 }
 
 }  // namespace
+
+namespace {
+
+// Amplitude da componente em `freq` (Goertzel) no canal `ch` dos quadros [from, to).
+double toneAmp(const std::vector<float>& buf, std::size_t channels, std::size_t ch, std::size_t from,
+               std::size_t to, double freq) {
+    const double w = 2 * kPi * freq / kRate;
+    double re = 0, im = 0;
+    for (std::size_t i = from; i < to; ++i) {
+        const double x = buf[i * channels + ch];
+        re += x * std::cos(w * static_cast<double>(i));
+        im -= x * std::sin(w * static_cast<double>(i));
+    }
+    return 2.0 * std::sqrt(re * re + im * im) / static_cast<double>(to - from);
+}
+
+// Seno estéreo (amplitudes por canal), processado em blocos de 480; devolve o buffer.
+std::vector<float> runSine(resonare::Engine& e, double freq, double ampL, double ampR, std::size_t frames = 48000) {
+    std::vector<float> buf(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const double s = std::sin(2 * kPi * freq * static_cast<double>(i) / kRate);
+        buf[2 * i] = static_cast<float>(ampL * s);
+        buf[2 * i + 1] = static_cast<float>(ampR * s);
+    }
+    for (std::size_t done = 0; done < frames; done += 480) e.process(buf.data() + 2 * done, std::min<std::size_t>(480, frames - done));
+    return buf;
+}
+
+}  // namespace
+
+// Imagem estéreo, grave psicoacústico e EQ dinâmico (v2).
+void testStereoPsychoDynamic() {
+    using resonare::DynamicBand;
+    using resonare::DynamicBandType;
+    // ---------------------------------------------------------- imagem estéreo
+    auto imaging = [](double lw, double mw, double hw) {
+        resonare::StereoImageParams p;
+        p.enabled = true;
+        p.lowWidth = lw;
+        p.midWidth = mw;
+        p.highWidth = hw;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setStereoImage(imaging(1, 1, 1));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        check(std::fabs(toDb(l / 0.3)) < 0.05 && std::fabs(toDb(r / 0.1)) < 0.05,
+              "imagem estéreo em 100%: volume de cada canal igual ao original");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setStereoImage(imaging(0, 0, 0));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        check(std::fabs(l - 0.2) < 0.003 && std::fabs(r - 0.2) < 0.003, "imagem estéreo em 0%: vira mono (média dos canais)");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setStereoImage(imaging(2, 2, 2));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        std::printf("        largura 200%%: L %.3f R %.3f (entrada 0,3 / 0,1)\n", l, r);
+        check(std::fabs(l - 0.4) < 0.004 && r < 0.004, "imagem estéreo em 200%: lados com o dobro");
+        const auto [ml, mr] = stereoPeak(e, 1000, 0.25, 0.25);
+        check(std::fabs(ml - 0.25) < 0.002 && std::fabs(mr - 0.25) < 0.002, "imagem estéreo: som mono (centro) não muda");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setStereoImage(imaging(0, 1, 1.5));
+        const auto [l1, r1] = stereoPeak(e, 50, 0.3, 0.1);
+        const auto [l2, r2] = stereoPeak(e, 1000, 0.3, 0.1);
+        const auto [l3, r3] = stereoPeak(e, 12000, 0.3, 0.1);
+        std::printf("        graves 0%% / médios 100%% / agudos 150%%: 50 Hz %.3f|%.3f, 1 kHz %.3f|%.3f, 12 kHz %.3f|%.3f\n",
+                    l1, r1, l2, r2, l3, r3);
+        check(std::fabs(l1 - r1) < 0.01, "imagem estéreo: graves em 0% ficam no centro");
+        check(std::fabs(l2 - 0.3) < 0.01 && std::fabs(r2 - 0.1) < 0.01, "imagem estéreo: médios em 100% intactos");
+        check(std::fabs(l3 - 0.35) < 0.01 && std::fabs(r3 - 0.05) < 0.01, "imagem estéreo: agudos em 150%");
+    }
+    {
+        // Ligar e mudar a largura no meio da música, sem estalo (seno mono: só o passa-tudo muda).
+        resonare::Engine e(kRate, 2);
+        const double on = clickPeak(e, [&](resonare::Engine& en) { en.setStereoImage(imaging(0, 1.8, 2)); });
+        std::printf("        ligar a imagem estéreo: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar a imagem estéreo sem estalo");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        runSine(e, 500, 0.3, 0.3, 96000);
+        const float mono = e.stereoCorrelation();
+        runSine(e, 500, 0.3, -0.3, 96000);
+        const float inverted = e.stereoCorrelation();
+        // Canais sem relação: ruídos independentes.
+        std::mt19937 rng(7);
+        std::normal_distribution<float> n(0.0f, 0.1f);
+        std::vector<float> buf(96000 * 2);
+        for (auto& v : buf) v = n(rng);
+        e.process(buf.data(), 96000);
+        const float wide = e.stereoCorrelation();
+        std::printf("        correlação: mono %.2f, invertido %.2f, independentes %.2f\n", mono, inverted, wide);
+        check(mono > 0.99f && inverted < -0.99f && std::fabs(wide) < 0.1f, "medidor de correlação estéreo");
+    }
+
+    // ------------------------------------------------------- grave psicoacústico
+    auto psycho = [](double cutoff, double intensity, int order, double original) {
+        resonare::PsychoBassParams p;
+        p.enabled = true;
+        p.cutoffHz = cutoff;
+        p.intensity = intensity;
+        p.harmonics = order;
+        p.originalLevel = original;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setPsychoBass(psycho(100, 1.0, 3, 1.0));
+        const auto buf = runSine(e, 50, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 50);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 100);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 150);
+        const double h4 = toneAmp(buf, 2, 0, 24000, 48000, 200);
+        std::printf("        grave psicoacústico (50 Hz, ordem 3): fundamental %.3f, 2º %.3f, 3º %.3f, 4º %.4f\n", f1, h2, h3, h4);
+        check(std::fabs(f1 - 0.25) < 0.01, "grave psicoacústico: grave original continua (nível 100%)");
+        check(h2 > 0.08 && h3 > 0.03, "grave psicoacústico: gera o 2º e o 3º harmônicos");
+        check(h4 < h3 * 0.3, "grave psicoacústico: ordem 3 não gera o 4º harmônico");
+
+        resonare::Engine q(kRate, 2);
+        q.setPsychoBass(psycho(100, 1.0, 3, 1.0));
+        const auto quiet = runSine(q, 50, 0.025, 0.025);
+        const double h2q = toneAmp(quiet, 2, 0, 24000, 48000, 100);
+        std::printf("        10x mais baixo: 2º harmônico %.4f (proporção %.1f)\n", h2q, h2 / h2q);
+        check(std::fabs(h2 / h2q - 10.0) < 1.0, "grave psicoacústico: harmônicos acompanham o volume do grave (linear)");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setPsychoBass(psycho(120, 0.6, 2, 0.0));
+        const auto buf = runSine(e, 50, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 50);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 100);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 150);
+        std::printf("        nível original 0%%, ordem 2: fundamental %.4f, 2º %.3f, 3º %.4f\n", f1, h2, h3);
+        check(f1 < 0.25 * 0.1, "grave psicoacústico: nível original 0% tira o grave de verdade");
+        check(h2 > 0.05 && h3 < h2 * 0.1, "grave psicoacústico: ordem 2 gera só a oitava");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setPsychoBass(psycho(100, 1.0, 5, 1.0));
+        check(std::fabs(toDb(rmsAfter(e, 2000))) < 0.05, "grave psicoacústico: agudos intactos");
+        resonare::Engine c(kRate, 2);
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setPsychoBass(psycho(150, 1.0, 4, 0.5)); });
+        std::printf("        ligar o grave psicoacústico: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar o grave psicoacústico sem estalo");
+    }
+
+    // ------------------------------------------------------------- EQ dinâmico
+    {
+        DynamicBand b;
+        b.thresholdDb = -20;
+        b.rangeDb = -6;
+        check(DynamicEq_gain(b, -30) == 0.0 && std::fabs(DynamicEq_gain(b, -10) + 6.0) < 1e-9 &&
+                  std::fabs(DynamicEq_gain(b, -17) + 2.0) < 1e-9 && std::fabs(DynamicEq_gain(b, -20) + 0.5 * 2.0 / 3.0 * 0.75 * 2.0) < 1e-9,
+              "EQ dinâmico: curva de ganho (limiar, joelho, razão 3:1, faixa)");
+        b.below = true;
+        b.rangeDb = 6;
+        check(std::fabs(DynamicEq_gain(b, -40) - 6.0) < 1e-9 && DynamicEq_gain(b, -10) == 0.0,
+              "EQ dinâmico: modo abaixo do limiar reforça o som baixo");
+    }
+    auto dyn = [](std::initializer_list<DynamicBand> bands) {
+        resonare::DynamicEqParams p;
+        p.enabled = true;
+        for (const auto& b : bands) p.bands[p.bandCount++] = b;
+        return p;
+    };
+    auto band = [](DynamicBandType t, double f, double q, double thr, double range, bool below = false) {
+        DynamicBand b;
+        b.type = t;
+        b.frequencyHz = f;
+        b.q = q;
+        b.thresholdDb = thr;
+        b.rangeDb = range;
+        b.attackMs = 5;
+        b.releaseMs = 100;
+        b.below = below;
+        return b;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 1.0, -30, -6)}));
+        const double loud = toDb(rmsAfter(e, 1000));
+        const double meter = e.dynamicEqGainDb(0);
+        resonare::Engine q(kRate, 2);
+        q.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 1.0, -30, -6)}));
+        const auto quiet = runSine(q, 1000, 0.01, 0.01);
+        const double quietDb = toDb(toneAmp(quiet, 2, 0, 24000, 48000, 1000) / 0.01);
+        std::printf("        sino 1 kHz, limiar -30, faixa -6: forte %.2f dB (medidor %.2f), fraco %.2f dB\n", loud, meter, quietDb);
+        check(std::fabs(loud + 6.0) < 0.3 && std::fabs(meter + 6.0) < 0.3, "EQ dinâmico: som forte na faixa é cortado até a faixa");
+        check(std::fabs(quietDb) < 0.1, "EQ dinâmico: som fraco passa intacto");
+    }
+    {
+        // A banda age só na sua faixa: grave junto de um 1 kHz forte não muda.
+        resonare::Engine e(kRate, 2);
+        e.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 2.0, -30, -9)}));
+        std::vector<float> buf(48000 * 2);
+        for (std::size_t i = 0; i < 48000; ++i) {
+            const double t = static_cast<double>(i) / kRate;
+            buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.3 * std::sin(2 * kPi * 1000 * t) + 0.2 * std::sin(2 * kPi * 100 * t));
+        }
+        for (std::size_t d = 0; d < 48000; d += 480) e.process(buf.data() + 2 * d, 480);
+        const double a1k = toneAmp(buf, 2, 0, 24000, 48000, 1000), a100 = toneAmp(buf, 2, 0, 24000, 48000, 100);
+        std::printf("        1 kHz forte + 100 Hz: 1 kHz %.2f dB, 100 Hz %.2f dB\n", toDb(a1k / 0.3), toDb(a100 / 0.2));
+        check(toDb(a1k / 0.3) < -8.0 && std::fabs(toDb(a100 / 0.2)) < 0.3, "EQ dinâmico: corta só a faixa da banda");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setDynamicEq(dyn({band(DynamicBandType::LowShelf, 150, 0.7, -30, 6, true)}));
+        const auto quiet = runSine(e, 40, 0.005, 0.005);
+        const double quietDb = toDb(toneAmp(quiet, 2, 0, 24000, 48000, 40) / 0.005);
+        const double loudDb = toDb(rmsAfter(e, 40));
+        resonare::Engine h(kRate, 2);
+        h.setDynamicEq(dyn({band(DynamicBandType::HighShelf, 5000, 0.7, -30, -8)}));
+        const double hiDb = toDb(rmsAfter(h, 12000));
+        std::printf("        prateleira de graves abaixo de -30: fraco %+.2f dB, forte %+.2f dB; agudos forte %+.2f dB\n",
+                    quietDb, loudDb, hiDb);
+        check(quietDb > 5.0 && std::fabs(loudDb) < 0.3, "EQ dinâmico: reforça o grave só quando a música está baixa");
+        check(hiDb < -7.0, "EQ dinâmico: prateleira de agudos segura agudo forte");
+    }
+    {
+        // Ataque: com 1 ms a banda já age em 20 ms; com 200 ms, quase nada.
+        auto after20ms = [&](double attack) {
+            resonare::Engine e(kRate, 2);
+            auto b = band(DynamicBandType::Peak, 1000, 1.0, -30, -12);
+            b.attackMs = attack;
+            e.setDynamicEq(dyn({b}));
+            runSine(e, 1000, 0.3, 0.3, 960);
+            return e.dynamicEqGainDb(0);
+        };
+        const double fast = after20ms(1.0), slow = after20ms(200.0);
+        std::printf("        ganho depois de 20 ms: ataque 1 ms %.1f dB, ataque 200 ms %.1f dB\n", fast, slow);
+        check(fast < -10.0 && slow > -3.0, "EQ dinâmico: ataque controla quão rápido a banda entra");
+    }
+    {
+        // Trocar o tipo, a frequência e ligar com a banda agindo: sem estalo.
+        resonare::Engine e(kRate, 2);
+        e.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -30, -9)}));
+        const double type = clickPeak(e, [&](resonare::Engine& en) {
+            en.setDynamicEq(dyn({band(DynamicBandType::LowShelf, 700, 1.0, -30, -9)}));
+        });
+        resonare::Engine f(kRate, 2);
+        f.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -30, -9)}));
+        const double freq = clickPeak(f, [&](resonare::Engine& en) {
+            en.setDynamicEq(dyn({band(DynamicBandType::Peak, 900, 3.0, -40, -12), band(DynamicBandType::HighShelf, 6000, 1, -40, -6)}));
+        });
+        resonare::Engine g(kRate, 2);
+        const double on = clickPeak(g, [&](resonare::Engine& en) { en.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -40, -12)})); });
+        std::printf("        EQ dinâmico: estalo trocando tipo %.2e, frequência %.2e, ligando %.2e\n", type, freq, on);
+        check(type < 1e-4 && freq < 1e-4 && on < 1e-4, "EQ dinâmico: mudanças sem estalo");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_stereo_image(h, 1, 0.0, 1.5, 1.5, 150.0, 5000.0);
+        resonare_set_psycho_bass(h, 1, 90.0, 0.7, 4, 1.0);
+        resonare_dynamic_band db{1, 0, 1000.0, 1.0, -40.0, -6.0, 5.0, 100.0, 0};
+        resonare_set_dynamic_eq(h, 1, &db, 1);
+        std::vector<float> buf(4800 * 2);
+        for (std::size_t i = 0; i < 4800; ++i) {
+            buf[2 * i] = static_cast<float>(0.3 * std::sin(2 * kPi * 1000 * i / kRate));
+            buf[2 * i + 1] = static_cast<float>(0.1 * std::sin(2 * kPi * 1000 * i / kRate));
+        }
+        resonare_process(h, buf.data(), 4800);
+        const float corr = resonare_stereo_correlation(h);
+        check(resonare_dynamic_eq_gain_db(h, 0) < -3.0f && corr > 0.5f && corr <= 1.0f && std::isfinite(buf[0]),
+              "API C: imagem estéreo, grave psicoacústico e EQ dinâmico");
+        resonare_destroy(h);
+    }
+    {
+        // Tudo ligado (8 bandas dinâmicas): folga de tempo real e sem alocação.
+        resonare::Engine e(kRate, 2);
+        resonare::DynamicEqParams p;
+        p.enabled = true;
+        for (std::size_t i = 0; i < resonare::DynamicEq::kMaxBands; ++i) {
+            p.bands[p.bandCount++] = band(i % 3 == 0 ? DynamicBandType::Peak : (i % 3 == 1 ? DynamicBandType::LowShelf : DynamicBandType::HighShelf),
+                                          60.0 * std::pow(2.0, i), 1.0, -40, i % 2 ? 6.0 : -6.0, i % 4 == 0);
+        }
+        e.setDynamicEq(p);
+        e.setStereoImage(imaging(0.2, 1.3, 1.6));
+        e.setPsychoBass(psycho(120, 0.8, 5, 0.7));
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(3);
+        std::uniform_real_distribution<float> u(-0.3f, 0.3f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {  // 1 s de áudio
+            if (k % 10 == 0) {
+                p.bands[k % 8].frequencyHz *= 1.1;
+                p.bands[(k + 3) % 8].type = DynamicBandType::Peak;
+                e.setDynamicEq(p);
+                e.setStereoImage(imaging(0.1 * (k % 10), 1.0 + 0.05 * k / 10, 1.5));
+                e.setPsychoBass(psycho(60 + k, 0.5, 2 + k % 4, 0.5));
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        3 efeitos novos (8 bandas dinâmicas): 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "efeitos novos: process() e set*() não alocam");
+        check(secs < 0.25, "efeitos novos rodam em tempo real com folga");
+    }
+}
 
 // Testes do surround virtual (função própria, como os do convolver).
 void testSurround() {
@@ -1539,6 +1851,7 @@ int main() {
 
     testConvolver();
     testSurround();
+    testStereoPsychoDynamic();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

@@ -7,6 +7,11 @@ import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.DynamicBandSettings
+import dev.aurelio.resonare.audio.DynamicBandType
+import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
@@ -65,6 +70,40 @@ object SettingsJson {
             put("gainDb", s.bass.gainDb.toDouble())
             put("frequencyHz", s.bass.frequencyHz.toDouble())
             put("dynamic", s.bass.dynamic)
+        })
+        put("dynamicEq", JSONObject().apply {
+            put("enabled", s.dynamicEq.enabled)
+            put("bands", JSONArray().apply {
+                s.dynamicEq.bands.forEach { b ->
+                    put(JSONObject().apply {
+                        put("enabled", b.enabled)
+                        put("type", b.type.id)
+                        put("frequencyHz", b.frequencyHz.toDouble())
+                        put("q", b.q.toDouble())
+                        put("thresholdDb", b.thresholdDb.toDouble())
+                        put("rangeDb", b.rangeDb.toDouble())
+                        put("attackMs", b.attackMs.toDouble())
+                        put("releaseMs", b.releaseMs.toDouble())
+                        put("below", b.below)
+                    })
+                }
+            })
+        })
+        put("psychoBass", JSONObject().apply {
+            put("enabled", s.psychoBass.enabled)
+            put("cutoffHz", s.psychoBass.cutoffHz.toDouble())
+            put("intensity", s.psychoBass.intensity.toDouble())
+            put("harmonics", s.psychoBass.harmonics)
+            put("originalLevel", s.psychoBass.originalLevel.toDouble())
+        })
+        put("stereoImage", JSONObject().apply {
+            val st = s.stereoImage
+            put("enabled", st.enabled)
+            put("lowWidth", st.lowWidth.toDouble())
+            put("midWidth", st.midWidth.toDouble())
+            put("highWidth", st.highWidth.toDouble())
+            put("lowCrossoverHz", st.lowCrossoverHz.toDouble())
+            put("highCrossoverHz", st.highCrossoverHz.toDouble())
         })
         put("clarity", JSONObject().apply {
             put("enabled", s.clarity.enabled)
@@ -230,6 +269,62 @@ object SettingsJson {
             )
         }
 
+        val dynamicEq = o.optJSONObject("dynamicEq").let { v ->
+            val dd = d.dynamicEq
+            val arr = v?.optJSONArray("bands")
+            val bands = if (arr == null) dd.bands else buildList {
+                for (i in 0 until arr.length()) {
+                    if (size >= DynamicEqSettings.MAX_BANDS) break
+                    val b = arr.optJSONObject(i) ?: continue
+                    val bd = DynamicBandSettings()
+                    add(
+                        DynamicBandSettings(
+                            enabled = b.bool("enabled", true),
+                            type = DynamicBandType.byId(b.optString("type")) ?: bd.type,
+                            frequencyHz = b.float("frequencyHz", bd.frequencyHz)
+                                .clamp(DynamicBandSettings.MIN_FREQ_HZ, DynamicBandSettings.MAX_FREQ_HZ),
+                            q = b.float("q", bd.q).clamp(DynamicBandSettings.MIN_Q, DynamicBandSettings.MAX_Q),
+                            thresholdDb = b.float("thresholdDb", bd.thresholdDb).clamp(DynamicBandSettings.MIN_THRESHOLD_DB, 0f),
+                            rangeDb = b.float("rangeDb", bd.rangeDb)
+                                .clamp(-DynamicBandSettings.MAX_RANGE_DB, DynamicBandSettings.MAX_RANGE_DB),
+                            attackMs = b.float("attackMs", bd.attackMs)
+                                .clamp(DynamicBandSettings.MIN_ATTACK_MS, DynamicBandSettings.MAX_ATTACK_MS),
+                            releaseMs = b.float("releaseMs", bd.releaseMs)
+                                .clamp(DynamicBandSettings.MIN_RELEASE_MS, DynamicBandSettings.MAX_RELEASE_MS),
+                            below = b.bool("below", false),
+                        ),
+                    )
+                }
+            }
+            DynamicEqSettings(enabled = v.bool("enabled", dd.enabled), bands = bands)
+        }
+
+        val psychoBass = o.optJSONObject("psychoBass").let { v ->
+            val pd = d.psychoBass
+            PsychoBassSettings(
+                enabled = v.bool("enabled", pd.enabled),
+                cutoffHz = v.float("cutoffHz", pd.cutoffHz).clamp(PsychoBassSettings.MIN_CUTOFF_HZ, PsychoBassSettings.MAX_CUTOFF_HZ),
+                intensity = v.float("intensity", pd.intensity).clamp(0f, 1f),
+                harmonics = (v?.optInt("harmonics", pd.harmonics) ?: pd.harmonics)
+                    .coerceIn(PsychoBassSettings.MIN_HARMONICS, PsychoBassSettings.MAX_HARMONICS),
+                originalLevel = v.float("originalLevel", pd.originalLevel).clamp(0f, 1f),
+            )
+        }
+
+        val stereoImage = o.optJSONObject("stereoImage").let { v ->
+            val sd = d.stereoImage
+            StereoImageSettings(
+                enabled = v.bool("enabled", sd.enabled),
+                lowWidth = v.float("lowWidth", sd.lowWidth).clamp(0f, StereoImageSettings.MAX_WIDTH),
+                midWidth = v.float("midWidth", sd.midWidth).clamp(0f, StereoImageSettings.MAX_WIDTH),
+                highWidth = v.float("highWidth", sd.highWidth).clamp(0f, StereoImageSettings.MAX_WIDTH),
+                lowCrossoverHz = v.float("lowCrossoverHz", sd.lowCrossoverHz)
+                    .clamp(StereoImageSettings.MIN_LOW_CROSSOVER_HZ, StereoImageSettings.MAX_LOW_CROSSOVER_HZ),
+                highCrossoverHz = v.float("highCrossoverHz", sd.highCrossoverHz)
+                    .clamp(StereoImageSettings.MIN_HIGH_CROSSOVER_HZ, StereoImageSettings.MAX_HIGH_CROSSOVER_HZ),
+            )
+        }
+
         val clarity = o.optJSONObject("clarity").let { c ->
             val cd = d.clarity
             ClaritySettings(
@@ -360,8 +455,11 @@ object SettingsJson {
             eqMode = eqMode,
             graphic = graphic,
             parametric = parametric,
+            dynamicEq = dynamicEq,
             bass = bass,
+            psychoBass = psychoBass,
             clarity = clarity,
+            stereoImage = stereoImage,
             convolver = convolver,
             surround = surround,
             crossfeed = crossfeed,

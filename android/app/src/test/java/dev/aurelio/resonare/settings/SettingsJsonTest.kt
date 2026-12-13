@@ -8,6 +8,11 @@ import dev.aurelio.resonare.audio.SpeakerSettings
 import dev.aurelio.resonare.audio.SurroundSettings
 import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.DynamicBandSettings
+import dev.aurelio.resonare.audio.DynamicBandType
+import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
@@ -40,7 +45,78 @@ class SettingsJsonTest {
                 enabled = true, source = SurroundSource.FILE, sofaName = "Minha HRTF.sofa", angleDeg = 45f,
                 distanceM = 3.5f, roomSize = 0.8f, reverb = 0.1f, mix = 0.7f, gainDb = -2f, onlyHeadphones = false,
             ),
+            stereoImage = StereoImageSettings(true, 20f, 130f, 165f, 150f, 6000f),
+            psychoBass = PsychoBassSettings(true, 140f, 0.65f, 5, 0.25f),
+            dynamicEq = DynamicEqSettings(
+                enabled = true,
+                bands = listOf(
+                    DynamicBandSettings(type = DynamicBandType.HIGH_SHELF, frequencyHz = 9000f, thresholdDb = -40f, rangeDb = -9f),
+                    DynamicBandSettings(
+                        enabled = false, type = DynamicBandType.LOW_SHELF, frequencyHz = 80f, q = 0.7f,
+                        thresholdDb = -35f, rangeDb = 4.5f, attackMs = 40f, releaseMs = 900f, below = true,
+                    ),
+                ),
+            ),
         )
+    }
+
+    @Test
+    fun stereoPsychoDynamicDefaultsAndClamping() {
+        // Arquivo antigo (sem os efeitos novos): padrão, desligados.
+        val old = SettingsJson.fromJson(JSONObject("""{"bass": {"enabled": true}}"""))
+        assertEquals(StereoImageSettings(), old.stereoImage)
+        assertEquals(PsychoBassSettings(), old.psychoBass)
+        assertEquals(DynamicEqSettings(), old.dynamicEq)
+        assertFalse(old.stereoImage.enabled || old.psychoBass.enabled || old.dynamicEq.enabled)
+
+        val o = JSONObject(
+            """{
+              "stereoImage": {"enabled": true, "lowWidth": -5, "midWidth": 400, "lowCrossoverHz": 10, "highCrossoverHz": 50000},
+              "psychoBass": {"enabled": true, "cutoffHz": 5, "intensity": 3, "harmonics": 9, "originalLevel": -1},
+              "dynamicEq": {"enabled": true, "bands": [
+                {"type": "nada", "frequencyHz": 5, "q": 50, "thresholdDb": -90, "rangeDb": 40, "attackMs": 0, "releaseMs": 9999},
+                "lixo",
+                {"type": "highShelf"}
+              ]}
+            }""",
+        )
+        val s = SettingsJson.fromJson(o)
+        assertEquals(StereoImageSettings(true, 0f, 200f, 150f, 60f, 10000f), s.stereoImage)
+        assertEquals(PsychoBassSettings(true, 40f, 1f, 5, 0f), s.psychoBass)
+        assertEquals(2, s.dynamicEq.bands.size)
+        val b = s.dynamicEq.bands[0]
+        assertEquals(DynamicBandType.PEAK, b.type)
+        assertEquals(20f, b.frequencyHz)
+        assertEquals(10f, b.q)
+        assertEquals(-60f, b.thresholdDb)
+        assertEquals(18f, b.rangeDb)
+        assertEquals(0.5f, b.attackMs)
+        assertEquals(2000f, b.releaseMs)
+        assertEquals(DynamicBandType.HIGH_SHELF, s.dynamicEq.bands[1].type)
+
+        // Lista vazia de bandas continua vazia (o usuário apagou todas).
+        val empty = SettingsJson.fromJson(JSONObject("""{"dynamicEq": {"enabled": true, "bands": []}}"""))
+        assertEquals(0, empty.dynamicEq.bands.size)
+    }
+
+    @Test
+    fun stereoPsychoDynamicModelHelpers() {
+        val st = StereoImageSettings().withPreset(StereoImageSettings.PRESETS[0])
+        assertEquals("Grave no centro", st.preset()?.label)
+        // Largura mexe em médios e agudos, mantendo a diferença entre eles.
+        val wide = StereoImageSettings(midWidth = 140f, highWidth = 150f).withWidth(180f)
+        assertEquals(180f, wide.midWidth)
+        assertEquals(190f, wide.highWidth)
+        assertEquals(200f, StereoImageSettings(midWidth = 140f, highWidth = 150f).withWidth(195f).highWidth)
+        assertEquals(null, wide.preset())
+
+        assertEquals("Fone", PsychoBassSettings().withPreset(PsychoBassSettings.PRESETS[0]).preset()?.label)
+
+        var d = DynamicEqSettings(bands = emptyList())
+        repeat(DynamicEqSettings.MAX_BANDS + 3) { d = d.added() }
+        assertEquals(DynamicEqSettings.MAX_BANDS, d.bands.size)
+        assertEquals("Equilibrado", DynamicEqSettings().preset()?.label)
+        assertEquals(null, DynamicEqSettings().removeAt(0).preset())
     }
 
     @Test

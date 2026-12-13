@@ -692,6 +692,102 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 14. Imagem estéreo, grave psicoacústico e EQ dinâmico (app 0.15.0)
+
+Três efeitos novos da v2. **Os três só funcionam no modo captura** (no
+Spotify, que usa o modo sessão, eles ficam desligados). Ficam na aba
+**Efeitos**: Grave psicoacústico em **Tom**, EQ dinâmico em **Dinâmica** e
+Imagem estéreo em **Espaço**.
+
+Preparação: instale o APK por cima, conecte o **QCY AilyBuds Pro**, ligue o
+**modo captura** e toque uma música no Samsung Music ou YouTube (não no
+Spotify). Deixe surround, crossfeed e convolver desligados para começar.
+
+### Imagem estéreo (Efeitos > Espaço)
+
+1. Toque no ⓘ: a janela explica centro/lados, mostra ✓ modo captura e
+   ✕ modo sessão e explica o medidor de correlação.
+2. Abra a janela e ligue a chave. Palco **Amplo** (padrão): o som abre para
+   os lados, **a voz continua no centro com o mesmo volume** e o grave
+   continua firme. Sem estalo ao ligar e desligar.
+3. Passe pelos prontos com a música tocando: **Grave no centro** (quase igual
+   ao original), **Amplo**, **Muito amplo** (bem aberto) e **Mono** (tudo no
+   meio; bom para quem ouve com um fone só). Trocas suaves.
+4. **Largura:** 0% = mono, 100% = original, 200% = bem aberto. Ao mexer, o
+   pronto vira "Personalizado".
+5. **Graves:** "Centro" (0%) deixa o grave no meio; suba para 100% e compare.
+6. **Correlação:** com a captura ligada aparece o medidor. Música normal fica
+   entre +0,3 e +0,9; em Mono vai para +1,00; em 200% desce. Se ficar
+   **negativo** (laranja), o aviso pede para abaixar a largura.
+7. **Avançado** ("Agudos separados · divisão das faixas"): Agudos com largura
+   própria; "Graves até" e "Agudos de" mudam onde as faixas se dividem.
+8. Ligue o surround (ou o crossfeed) junto com largura acima de 130%: deve
+   aparecer a dica de usar pouca largura junto com eles.
+
+### Grave psicoacústico (Efeitos > Tom)
+
+Melhor com uma música de grave forte (hip-hop, eletrônica) e volume médio.
+
+9. Toque no ⓘ: explica a "fundamental ausente", ✓ captura e ✕ sessão.
+10. Ligue no pronto **Fone** (abaixo de 90 Hz, 50%, até o 3º harmônico).
+    O grave deve parecer mais presente e "na cara", sem o fone distorcer.
+    Sem estalo ao ligar/desligar.
+11. **Intensidade** 0% = igual ao desligado; suba aos poucos até 100%.
+12. **Harmônicos até o** 2º (mais limpo) ... 5º (mais punch). Troca suave.
+13. **Grave original** em 0%: some o grave de verdade e fica só o "virtual";
+    o grave ainda deve ser percebido (mais fino). Volte para 100%.
+14. **Alto-falante:** desconecte o fone e escolha o pronto **Alto-falante**
+    (160 Hz, grave original 40%): no alto-falante do celular o grave deve
+    aparecer mais, sem o celular "chiar" ou vibrar.
+15. Ligue o **reforço de graves** junto: aparece a dica de abaixar um dos dois.
+
+### EQ dinâmico (Efeitos > Dinâmica)
+
+Para testar a sibilância, use uma voz com muito "s" (podcast, rap, ou uma
+música com voz feminina aguda). Para o grave, uma música de grave forte.
+
+16. Toque no ⓘ: explica tipo, limiar, faixa, ataque e soltura, ✓ captura,
+    ✕ sessão.
+17. Ligue a chave. Pronto **Equilibrado** (3 bandas: graves 120 Hz, sino
+    3 kHz e sibilância 7 kHz). Cada banda mostra o resumo (ex.: "Sino 7 kHz ·
+    corta até -6 dB acima de -32 dB") e, com a captura ligada, o medidor
+    **Agindo** em ciano mexendo só quando a faixa passa do limiar. O som não
+    deve "bombear" nem estalar.
+18. **Sibilância:** escolha o pronto "Sibilância" com a voz tocando: o "s"
+    fica menos ardido, o resto da voz igual. O medidor pula nos "s".
+19. Toque numa banda para abrir o editor:
+    - **Tipo** Sino / Graves / Agudos (troca sem estalo, mesmo tocando).
+    - **Frequência** (ou "Até" / "A partir de") e **Q** (só no sino).
+    - **Limiar**: baixe até o medidor mexer mais; suba até ele parar.
+    - **Faixa**: negativo corta, positivo reforça (o medidor fica roxo).
+    - **Ataque** curto (1 ms) = pega o "s" na hora; longo (100 ms) = mais suave.
+    - **Soltura** curta volta rápido; longa segura o corte.
+20. **Volume baixo** (modo "Abaixo do limiar"): abaixe o volume da música no
+    próprio app de música: o grave é reforçado nas partes baixas e para de
+    reforçar nas fortes.
+21. **Adicionar banda** até 8 (na 8ª o botão fica apagado), desligue uma banda
+    pela chave dela e remova uma pelo editor ("Remover banda"). Sem estalo.
+22. Feche e abra o app (ou reinicie o celular): os três efeitos voltam como
+    estavam. Salve um preset com eles ligados, mude tudo, aplique o preset:
+    volta igual.
+
+### Viper e modo sessão
+
+23. **Preset do Viper:** se tiver um preset do ViPER4Android RE com Stereo
+    Imager, Psychoacoustic Bass ou Dynamic EQ (ou um antigo com Field
+    Surround), importe em EQ > Importar. O relatório deve dizer (≈) que eles
+    viraram a imagem estéreo, o grave psicoacústico e o EQ dinâmico.
+24. **Sem captura:** pare o modo captura e abra cada um dos três: deve
+    aparecer o aviso "... só toca no modo captura" (em laranja).
+25. **Uso longo:** deixe os três ligados juntos com o surround por alguns
+    minutos: o som não pode falhar nem o celular esquentar demais.
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
