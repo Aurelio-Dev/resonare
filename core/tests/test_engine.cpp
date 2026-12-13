@@ -1065,6 +1065,276 @@ int main() {
         resonare_destroy(h);
     }
 
+
+    // --- Convolver ---
+    {
+        // Convolução direta para comparar.
+        auto naive = [](const std::vector<float>& x, const std::vector<float>& h, std::size_t n) {
+            std::vector<double> y(n, 0.0);
+            for (std::size_t i = 0; i < n; ++i) {
+                double acc = 0.0;
+                const std::size_t kmax = std::min(h.size(), i + 1);
+                for (std::size_t k = 0; k < kmax; ++k) acc += double(h[k]) * x[i - k];
+                y[i] = acc;
+            }
+            return y;
+        };
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> uni(-1.0f, 1.0f);
+        auto noise = [&](std::size_t n, double decay) {
+            std::vector<float> v(n);
+            for (std::size_t i = 0; i < n; ++i) v[i] = static_cast<float>(uni(rng) * std::exp(-decay * double(i) / double(n)));
+            return v;
+        };
+        auto energy = [](const std::vector<float>& v) {
+            double e = 0;
+            for (float s : v) e += double(s) * s;
+            return e;
+        };
+
+        // 1) IR mono de 20000 amostras (passa pelo FIR direto e pelos 3 segmentos), entrada estéreo.
+        {
+            const std::size_t len = 20000, n = 40000;
+            const auto h = noise(len, 3.0);
+            const auto xl = noise(n, 0.0), xr = noise(n, 0.0);
+            std::unique_ptr<resonare::PartitionedConvolver> conv;
+            const auto st = resonare::PartitionedConvolver::create(h.data(), len, 1, kRate, kRate, 2, conv);
+            const double scale = 1.0 / std::sqrt(energy(h));
+            const auto yl = naive(xl, h, n), yr = naive(xr, h, n);
+            double err = 0, ref = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const double in[2] = {xl[i], xr[i]};
+                double out[2];
+                conv->tick(in, out);
+                err = std::fmax(err, std::fmax(std::fabs(out[0] - yl[i] * scale), std::fabs(out[1] - yr[i] * scale)));
+                ref = std::fmax(ref, std::fabs(yl[i] * scale));
+            }
+            std::printf("        convolver mono 20000 amostras: erro máx. %.2e (pico %.2f), %zu amostras\n", err, ref,
+                        conv ? conv->length() : 0);
+            check(st == resonare::ImpulseStatus::Ok && conv->length() == len && err < 1e-4 * ref,
+                  "convolver: igual à convolução direta, sem latência (IR mono)");
+        }
+        // 2) IR "true stereo" de 4 canais (E->E, E->D, D->E, D->D) e estéreo de 2 canais.
+        {
+            const std::size_t len = 3000, n = 9000;
+            std::vector<std::vector<float>> p(4);
+            for (auto& v : p) v = noise(len, 4.0);
+            std::vector<float> inter(len * 4);
+            for (std::size_t i = 0; i < len; ++i)
+                for (std::size_t c = 0; c < 4; ++c) inter[i * 4 + c] = p[c][i];
+            const auto xl = noise(n, 0.0), xr = noise(n, 0.0);
+            std::unique_ptr<resonare::PartitionedConvolver> conv;
+            resonare::PartitionedConvolver::create(inter.data(), len, 4, kRate, kRate, 2, conv);
+            const double scale = 1.0 / std::sqrt(std::fmax(energy(p[0]) + energy(p[2]), energy(p[1]) + energy(p[3])));
+            const auto ll = naive(xl, p[0], n), lr = naive(xl, p[1], n), rl = naive(xr, p[2], n), rr = naive(xr, p[3], n);
+            double err = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const double in[2] = {xl[i], xr[i]};
+                double out[2];
+                conv->tick(in, out);
+                err = std::fmax(err, std::fabs(out[0] - (ll[i] + rl[i]) * scale));
+                err = std::fmax(err, std::fabs(out[1] - (lr[i] + rr[i]) * scale));
+            }
+            check(err < 1e-4, "convolver: IR de 4 canais (true stereo) na ordem E->E, E->D, D->E, D->D");
+
+            std::vector<float> st2(len * 2);
+            for (std::size_t i = 0; i < len; ++i) {
+                st2[i * 2] = p[0][i];
+                st2[i * 2 + 1] = p[3][i];
+            }
+            resonare::PartitionedConvolver::create(st2.data(), len, 2, kRate, kRate, 2, conv);
+            const double s2 = 1.0 / std::sqrt(std::fmax(energy(p[0]), energy(p[3])));
+            double err2 = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                const double in[2] = {xl[i], xr[i]};
+                double out[2];
+                conv->tick(in, out);
+                err2 = std::fmax(err2, std::fmax(std::fabs(out[0] - ll[i] * s2), std::fabs(out[1] - rr[i] * s2)));
+            }
+            check(err2 < 1e-4, "convolver: IR estéreo (2 canais), cada lado com a sua");
+            std::vector<float> three(30, 0.1f);
+            check(resonare::PartitionedConvolver::create(three.data(), 10, 3, kRate, kRate, 2, conv) ==
+                          resonare::ImpulseStatus::UnsupportedChannels &&
+                      resonare::PartitionedConvolver::create(three.data(), 0, 1, kRate, kRate, 2, conv) ==
+                          resonare::ImpulseStatus::Invalid,
+                  "convolver: recusa 3 canais e IR vazia");
+            std::vector<float> silence(1000, 0.0f);
+            check(resonare::PartitionedConvolver::create(silence.data(), 1000, 1, kRate, kRate, 2, conv) ==
+                      resonare::ImpulseStatus::Invalid,
+                  "convolver: recusa IR em silêncio");
+        }
+        // 3) Silêncio no fim é cortado; IR de 44,1 kHz é reamostrada.
+        {
+            std::vector<float> h(44100, 0.0f);
+            h[0] = 1.0f;
+            resonare::Engine e(kRate, 2);
+            check(e.setConvolverImpulse(h.data(), h.size(), 1, 44100.0) == resonare::ImpulseStatus::Ok,
+                  "convolver: aceita IR de 44,1 kHz");
+            std::printf("        dirac de 1 s a 44,1 kHz virou %zu amostras a 48 kHz\n", e.convolverLength());
+            check(e.convolverLength() < 200, "convolver: silêncio do fim da IR é cortado");
+            resonare::ConvolverParams cp;
+            cp.enabled = true;
+            e.setConvolver(cp);
+            const double db = toDb(rmsAfter(e, 1000));
+            std::printf("        dirac reamostrado, 1 kHz: %+.2f dB\n", db);
+            check(std::fabs(db) < 0.7, "convolver: IR reamostrada mantém o volume (dirac ~0 dB)");
+        }
+        // 4) No motor: ligado sem IR não muda nada; mix 0 = original.
+        {
+            resonare::Engine e(kRate, 2);
+            resonare::ConvolverParams cp;
+            cp.enabled = true;
+            e.setConvolver(cp);
+            check(std::fabs(toDb(peakAfter(e, 1000))) < 0.05, "convolver ligado sem IR: som inalterado");
+            const auto h = noise(4800, 5.0);
+            e.setConvolverImpulse(h.data(), h.size(), 1, kRate);
+            cp.mix = 0.0;
+            e.setConvolver(cp);
+            check(std::fabs(toDb(peakAfter(e, 1000))) < 0.05, "convolver com mix 0: só o original");
+            cp.mix = 1.0;
+            cp.gainDb = -6.0;
+            e.setConvolver(cp);
+            std::vector<float> dirac(1, 1.0f);
+            e.setConvolverImpulse(dirac.data(), 1, 1, kRate);
+            const double db = toDb(rmsAfter(e, 1000));
+            check(std::fabs(db + 6.0) < 0.1, "convolver: ganho -6 dB no som convolvido");
+            cp.gainDb = 0.0;
+            cp.crossChannel = 1.0;
+            e.setConvolver(cp);
+            const auto [l, r] = stereoPeak(e, 1000, 0.25, 0.0);
+            std::printf("        cross-channel 100%%: L %.3f R %.3f\n", l, r);
+            check(std::fabs(l - 0.125) < 0.005 && std::fabs(r - 0.125) < 0.005, "convolver: cross-channel 100% = mono");
+        }
+        // 5) Sem estalo: ligar, trocar de IR tocando, desligar.
+        {
+            const auto room = noise(14400, 6.0);  // "sala" de 0,3 s
+            const auto other = noise(24000, 4.0);
+            double worst = 0;
+            {
+                resonare::Engine e(kRate, 2);
+                e.setConvolverImpulse(room.data(), room.size(), 1, kRate);
+                worst = std::fmax(worst, clickPeak(e, [&](resonare::Engine& en) {
+                    resonare::ConvolverParams cp;
+                    cp.enabled = true;
+                    en.setConvolver(cp);
+                }));
+            }
+            std::printf("        ligar o convolver: estalo %.2e\n", worst);
+            check(worst < 1e-4, "ligar o convolver sem estalo");
+            {
+                resonare::Engine e(kRate, 2);
+                e.setConvolverImpulse(room.data(), room.size(), 1, kRate);
+                resonare::ConvolverParams cp;
+                cp.enabled = true;
+                e.setConvolver(cp);
+                const double c = clickPeak(e, [&](resonare::Engine& en) {
+                    en.setConvolverImpulse(other.data(), other.size(), 1, kRate);
+                });
+                std::printf("        trocar de IR tocando: estalo %.2e\n", c);
+                check(c < 1e-4, "trocar de IR com o som tocando sem estalo");
+                const double off = clickPeak(e, [&](resonare::Engine& en) {
+                    cp.enabled = false;
+                    en.setConvolver(cp);
+                });
+                std::printf("        desligar o convolver: estalo %.2e\n", off);
+                check(off < 1e-4, "desligar o convolver sem estalo");
+            }
+        }
+        // 6) process() não aloca nem libera nada, mesmo trocando de IR.
+        {
+            resonare::Engine e(kRate, 2);
+            std::vector<float> buf(960 * 2, 0.1f);
+            const auto a = noise(30000, 4.0), b = noise(9000, 4.0);
+            resonare::ConvolverParams cp;
+            cp.enabled = true;
+            e.setConvolver(cp);
+            e.setConvolverImpulse(a.data(), a.size(), 1, kRate);
+            e.process(buf.data(), 960);
+            long during = 0;
+            for (int k = 0; k < 40; ++k) {
+                if (k % 10 == 5) e.setConvolverImpulse((k % 20 == 5 ? b : a).data(), (k % 20 == 5 ? b : a).size(), 1, kRate);
+                cp.mix = 0.5 + 0.01 * k;
+                cp.crossChannel = 0.02 * k;
+                cp.enabled = k % 13 != 0;
+                e.setConvolver(cp);
+                const long before = gAllocations.load();
+                e.process(buf.data(), 960);
+                during += gAllocations.load() - before;
+            }
+            check(during == 0, "convolver: process() não aloca, nem trocando de IR");
+        }
+        // 7) Threads: interface trocando de IR sem parar enquanto o áudio roda.
+        {
+            resonare::Engine e(kRate, 2);
+            resonare::ConvolverParams cp;
+            cp.enabled = true;
+            e.setConvolver(cp);
+            std::atomic<bool> stop{false};
+            std::thread audio([&] {
+                std::vector<float> buf(256 * 2, 0.05f);
+                while (!stop.load()) e.process(buf.data(), 256);
+            });
+            for (int k = 0; k < 60; ++k) {
+                const auto h = noise(1000 + 997 * (k % 13), 3.0);
+                e.setConvolverImpulse(h.data(), h.size() / (1 + k % 2), 1 + (k % 2), kRate);
+                if (k % 7 == 0) e.setConvolverImpulse(nullptr, 0, 1, kRate);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            stop.store(true);
+            audio.join();
+            check(true, "convolver: troca de IR com o áudio rodando em outro thread");
+        }
+        // 8) Desempenho: IR true stereo de 5 s, blocos de 20 ms (como no Android).
+        {
+            const std::size_t len = 5 * 48000;
+            std::vector<float> h(len * 4);
+            for (std::size_t i = 0; i < len; ++i)
+                for (std::size_t c = 0; c < 4; ++c) h[i * 4 + c] = static_cast<float>(uni(rng) * std::exp(-5.0 * double(i) / len));
+            resonare::Engine e(kRate, 2);
+            const auto t0 = std::chrono::steady_clock::now();
+            e.setConvolverImpulse(h.data(), len, 4, kRate);
+            const double prepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            resonare::ConvolverParams cp;
+            cp.enabled = true;
+            e.setConvolver(cp);
+            std::vector<float> buf(960 * 2);
+            SineSource src;
+            double total = 0, worstBlock = 0;
+#ifdef NDEBUG
+            const int blocks = 500;  // 10 s de áudio
+#else
+            const int blocks = 25;  // build de debug/sanitizers: só confere que roda
+#endif
+            for (int b = 0; b < blocks; ++b) {
+                src.fill(buf.data(), 960, 2);
+                const auto s = std::chrono::steady_clock::now();
+                e.process(buf.data(), 960);
+                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s).count();
+                total += ms;
+                worstBlock = std::fmax(worstBlock, ms);
+            }
+            std::printf("        IR 4 canais de 5 s: preparo %.0f ms; %.1f s de áudio em %.0f ms (%.1f%% do tempo real), "
+                        "pior bloco de 20 ms: %.2f ms\n", prepMs, blocks * 0.02, total, total / (blocks * 0.2), worstBlock);
+#ifdef NDEBUG
+            check(total < 2500.0 && worstBlock < 10.0, "convolver: IR longa roda em tempo real com folga");
+#endif
+        }
+        // 9) API C.
+        {
+            resonare_engine* h = resonare_create(kRate, 2);
+            std::vector<float> ir(480, 0.0f);
+            ir[0] = 1.0f;
+            const int ok = resonare_set_convolver_impulse(h, ir.data(), 480, 1, kRate);
+            const int bad = resonare_set_convolver_impulse(h, ir.data(), 160, 3, kRate);
+            resonare_set_convolver(h, 1, 1.0, 0.0, 0.0);
+            float frame[2] = {0.1f, 0.1f};
+            for (int i = 0; i < 100; ++i) resonare_process(h, frame, 1);
+            check(ok == 0 && bad == -2 && resonare_convolver_length(h) == 1 && std::isfinite(frame[0]),
+                  "API C: convolver");
+            resonare_destroy(h);
+        }
+    }
+
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;
 }

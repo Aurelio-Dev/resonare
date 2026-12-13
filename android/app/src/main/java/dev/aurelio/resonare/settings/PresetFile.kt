@@ -70,12 +70,16 @@ object PresetFile {
         return clean.take(60) + EXTENSION
     }
 
-    /** Lê qualquer arquivo de preset que o Resonare entende. Nunca lança exceção. */
-    fun read(fileName: String, bytes: ByteArray): FileImport {
+    /**
+     * Lê qualquer arquivo de preset que o Resonare entende. Nunca lança exceção.
+     * [impulses]: arquivos .irs/.wav do convolver que já estão no app (um
+     * preset do Viper que cita um deles liga o convolver com ele).
+     */
+    fun read(fileName: String, bytes: ByteArray, impulses: Collection<String> = emptyList()): FileImport {
         val lower = fileName.lowercase()
         if (bytes.size > MAX_BYTES) return FileImport.Failed(fileName, "Arquivo grande demais para ser um preset.")
         if (lower.endsWith(".irs") || lower.endsWith(".wav")) {
-            return FileImport.Failed(fileName, "Arquivos .irs são do convolver do Viper, que chega na v2 do Resonare.")
+            return FileImport.Failed(fileName, "Esse é um arquivo de resposta ao impulso: ele vai para o convolver (Efeitos > Convolver), não para os presets.")
         }
         if (lower.endsWith(".vdc")) {
             return FileImport.Failed(fileName, "Arquivos .vdc (ViPER-DDC) ainda não são lidos pelo Resonare.")
@@ -88,9 +92,9 @@ object PresetFile {
                 start.startsWith("<") -> {
                     val v = ViperImport.parseXml(bytes)
                         ?: return FileImport.Failed(fileName, "Esse XML não parece um preset do ViPER4Android.")
-                    FileImport.Ok(fileName, listOf(fromViper(base, v)))
+                    FileImport.Ok(fileName, listOf(fromViper(base, v, impulses)))
                 }
-                start.startsWith("{") -> readJson(fileName, base, JSONObject(start))
+                start.startsWith("{") -> readJson(fileName, base, JSONObject(start), impulses)
                 EqApoImport.looksLike(text) -> {
                     val p = EqApoImport.toPreset(text, fileName)
                         ?: return FileImport.Failed(fileName, "O arquivo do Equalizer APO não tem nenhum filtro.")
@@ -100,7 +104,7 @@ object PresetFile {
                 else -> {
                     val v = ViperImport.parsePrf(text)
                         ?: return FileImport.Failed(fileName, UNKNOWN)
-                    FileImport.Ok(fileName, listOf(fromViper(base, v)))
+                    FileImport.Ok(fileName, listOf(fromViper(base, v, impulses)))
                 }
             }
         }.getOrElse { e ->
@@ -112,7 +116,7 @@ object PresetFile {
         "Formato não reconhecido. O Resonare lê presets do próprio Resonare (.json), do ViPER4Android " +
             "(.xml, .json ou .prf) e do Equalizer APO / AutoEQ (.txt)."
 
-    private fun readJson(fileName: String, base: String, o: JSONObject): FileImport {
+    private fun readJson(fileName: String, base: String, o: JSONObject, impulses: Collection<String>): FileImport {
         when (o.optString("format")) {
             FORMAT -> {
                 val arr = o.optJSONArray("presets") ?: JSONArray()
@@ -134,7 +138,7 @@ object PresetFile {
             }
         }
         val v = ViperImport.parseJson(o) ?: return FileImport.Failed(fileName, UNKNOWN)
-        return FileImport.Ok(fileName, listOf(fromViper(base, v)))
+        return FileImport.Ok(fileName, listOf(fromViper(base, v, impulses)))
     }
 
     private fun resonareNotes(o: JSONObject): List<ImportNote> {
@@ -144,8 +148,8 @@ object PresetFile {
         } else emptyList()
     }
 
-    private fun fromViper(base: String, v: ViperImport.Values): ImportedPreset {
-        val (settings, notes) = ViperImport.toResonare(v)
+    private fun fromViper(base: String, v: ViperImport.Values, impulses: Collection<String>): ImportedPreset {
+        val (settings, notes) = ViperImport.toResonare(v, impulses)
         return ImportedPreset(viperName(base), Presets.normalize(settings), v.source, notes)
     }
 

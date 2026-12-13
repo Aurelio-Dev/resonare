@@ -44,7 +44,7 @@ internal object Infos {
     val PRESETS = InfoContent(
         title = "Presets",
         icon = RIcons.Save,
-        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, crossfeed, alto-falante, volume e " +
+        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, convolver, crossfeed, alto-falante, volume e " +
             "limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
             "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
             "entrou e o que foi ignorado antes de salvar.",
@@ -111,6 +111,24 @@ internal object Infos {
             "Separação menor = mais mistura (som mais \"no meio\" da cabeça).",
         where = listOf(captureYes, sessionNo("Não existe no modo sessão")),
         tip = "Use só no fone. Comece pelo \"Padrão\"; o \"Jan Meier\" é o mais forte.",
+    )
+
+    val CONVOLVER = InfoContent(
+        title = "Convolver",
+        icon = RIcons.Convolver,
+        body = "Aplica ao som uma \"resposta ao impulso\" (IR): a gravação de como uma sala, uma caixa de som ou um " +
+            "fone soam. É o efeito dos arquivos .irs do ViPER4Android; também aceita .wav.\n\n" +
+            "Com a IR de uma sala você ouve a música como se estivesse nela; com a de uma caixa de som ou de um fone, " +
+            "o timbre dela. Importe pelo botão da janela, ou abra o .irs com o Resonare (\"Abrir com\").",
+        points = listOf(
+            "Mistura" to "Quanto do som convolvido entra. 100% = só ele; abaixe para misturar com o original (bom para salas e reverbs).",
+            "Ganho" to "Volume do som convolvido. O Resonare já ajusta o volume de cada IR; use para afinar.",
+            "Cross-channel" to "Mistura o outro canal antes da convolução (como no Viper). 100% = mono.",
+            "Arquivos" to "IR mono, estéreo ou true stereo (4 canais), até 10 s, qualquer taxa (é convertida).",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não tem convolução no DynamicsProcessing")),
+        tip = "IRs longas (salas grandes) gastam mais bateria. Presets do Viper que usam um .irs ligam o convolver " +
+            "sozinhos quando o arquivo já está no app.",
     )
 
     val SPEAKER = InfoContent(

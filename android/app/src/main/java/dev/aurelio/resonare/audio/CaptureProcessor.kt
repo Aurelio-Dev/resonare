@@ -31,6 +31,14 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     }
 
     /**
+     * Troca a resposta ao impulso do convolver (null tira). Prepara a IR no
+     * thread que chama: chamar fora do thread principal e do de áudio.
+     * Devolve 0 (ok) ou o código de erro do núcleo.
+     */
+    fun setImpulse(samples: FloatArray?, frames: Int, channels: Int, sampleRate: Int): Int =
+        nativeSetImpulse(handle, samples, frames, channels, sampleRate)
+
+    /**
      * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
      * limitador, ganho do nivelador, redução de cada banda do compressor e
      * redução da proteção do alto-falante, em dB. Não aloca: chamar no thread de áudio logo depois do process.
@@ -53,6 +61,9 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeSetParams(
         handle: Long, enabled: Boolean, preampDb: Double, bands: DoubleArray, effects: DoubleArray,
     )
+    private external fun nativeSetImpulse(
+        handle: Long, samples: FloatArray?, frames: Int, channels: Int, sampleRate: Int,
+    ): Int
     private external fun nativeMeters(handle: Long, out: FloatArray)
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
@@ -90,6 +101,8 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             val sp = s.speaker
             out += listOf(sp.enabled.d(), sp.cutoffHz.toDouble(), sp.virtualBass.toDouble(), sp.protect.d())
             out += listOf(s.output.volumeDb.toDouble(), s.output.balance.toDouble())
+            val cv = s.convolver
+            out += listOf(cv.enabled.d(), cv.mix.toDouble(), cv.gainDb.toDouble(), cv.crossChannel.toDouble())
             return out.toDoubleArray()
         }
 

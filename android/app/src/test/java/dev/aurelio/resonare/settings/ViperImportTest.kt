@@ -67,7 +67,10 @@ class ViperImportTest {
         assertEquals(-1.9f, s.limiter.ceilingDb, 0.05f)
         assertEquals(-3.1f, s.output.volumeDb, 0.05f) // volume de saída 70%
         assertEquals(0f, s.output.balance)
-        assertTrue(p.has(ImportNote.Kind.IGNORED, "Convolver (Studio.irs)"))
+        // Convolver: o Studio.irs ainda não está no app. Fica escolhido, mas desligado.
+        assertFalse(s.convolver.enabled)
+        assertEquals("Studio.irs", s.convolver.irName)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "\"Studio.irs\" ainda não está no app"))
         // Clarity sem modo nem ganho no arquivo: Natural com o padrão do Viper (50 = 3,5 dB).
         assertTrue(s.clarity.enabled)
         assertEquals(ClarityMode.NATURAL, s.clarity.mode)
@@ -219,8 +222,38 @@ class ViperImportTest {
         assertTrue(s.crossfeed.enabled)
         assertEquals(9.5f, s.crossfeed.feedDb) // leve = Jan Meier
         assertFalse(s.bass.enabled)
-        assertTrue(p.has(ImportNote.Kind.IGNORED, "Convolver (Studer.irs)"))
+        assertFalse(s.convolver.enabled)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Studer.irs"))
         assertTrue(p.has(ImportNote.Kind.IGNORED, "Field Surround"))
+    }
+
+    @Test
+    fun convolverTurnsOnWhenTheIrsIsInTheApp() {
+        // O arquivo está no app com outra caixa: liga mesmo assim, com o nome de lá.
+        val p = ok(PresetFile.read("Grave forte.xml", legacyXml.toByteArray(), listOf("studio.IRS", "Outra.wav")))
+        val c = p.settings.convolver
+        assertTrue(c.enabled)
+        assertEquals("studio.IRS", c.irName)
+        assertTrue(p.has(ImportNote.Kind.OK, "Convolver ligado com \"studio.IRS\""))
+        assertFalse(p.notes.any { it.kind == ImportNote.Kind.IGNORED && it.text.contains("Convolver") })
+
+        // Viper 2.7 (ids numéricos): kernel em "65540;65541;65542", cross-channel em 65543.
+        val xml27 = """
+            <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+            <map>
+                <boolean name="36868" value="true" />
+                <boolean name="65538" value="true" />
+                <string name="65540;65541;65542">/storage/emulated/0/Android/data/com.pittvandewitt.viperfx/files/Kernel/Sala grande.wav</string>
+                <string name="65543">40</string>
+                <boolean name="65551" value="false" />
+                <string name="65552">0;0;0;0;0;0;0;0;0;0;</string>
+            </map>
+        """.trimIndent()
+        val q = ok(PresetFile.read("sala.xml", xml27.toByteArray(), listOf("Sala grande.irs")))
+        assertTrue(q.settings.convolver.enabled)
+        assertEquals("Sala grande.irs", q.settings.convolver.irName) // mesma base, outra extensão
+        assertEquals(0.4f, q.settings.convolver.crossChannel, 1e-4f)
+        assertTrue(q.has(ImportNote.Kind.OK, "cross-channel 40%"))
     }
 
     @Test

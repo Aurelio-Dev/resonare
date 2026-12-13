@@ -102,6 +102,7 @@ enum Effect : int {
     kClarityEnabled = kCompBands + 3 * 3, kClarityMode, kClarityGain, kClarityFreq,
     kSpkEnabled, kSpkCutoff, kSpkVirtualBass, kSpkProtect,
     kOutVolume, kOutBalance,
+    kConvEnabled, kConvMix, kConvGain, kConvCross,
     kEffectCount,
 };
 
@@ -169,8 +170,34 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
     m.speaker.protect = fx[kSpkProtect] != 0.0;
     m.output.gainDb = fx[kOutVolume];
     m.output.balance = fx[kOutBalance];
+    m.convolver.enabled = fx[kConvEnabled] != 0.0;
+    m.convolver.mix = fx[kConvMix];
+    m.convolver.gainDb = fx[kConvGain];
+    m.convolver.crossChannel = fx[kConvCross];
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
+}
+
+// Thread de controle (fora do principal: preparar uma IR longa leva alguns ms).
+// samples: float intercalado; null ou frames = 0 tira a IR. Devolve o código do
+// núcleo (0 ok, -1 inválida, -2 canais não suportados, -3 sem memória).
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetImpulse(JNIEnv* env, jobject, jlong handle,
+                                                                   jfloatArray samples, jint frames, jint channels,
+                                                                   jint sampleRate) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p) return static_cast<jint>(resonare::ImpulseStatus::Invalid);
+    if (!samples || frames <= 0 || channels <= 0) {
+        return static_cast<jint>(p->engine.setConvolverImpulse(nullptr, 0, 1, 48000.0));
+    }
+    const jsize len = env->GetArrayLength(samples);
+    if (static_cast<long long>(frames) * channels > len) return static_cast<jint>(resonare::ImpulseStatus::Invalid);
+    jfloat* raw = env->GetFloatArrayElements(samples, nullptr);
+    if (!raw) return static_cast<jint>(resonare::ImpulseStatus::NoMemory);
+    const auto st = p->engine.setConvolverImpulse(raw, static_cast<std::size_t>(frames),
+                                                  static_cast<std::size_t>(channels), static_cast<double>(sampleRate));
+    env->ReleaseFloatArrayElements(samples, raw, JNI_ABORT);
+    return static_cast<jint>(st);
 }
 
 // Thread de áudio (logo depois do process). Só lê atômicos; não aloca.

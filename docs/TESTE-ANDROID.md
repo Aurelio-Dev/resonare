@@ -524,6 +524,71 @@ ou sessão) e uma dica. O som e os ajustes salvos não mudam.
    primeira vez: Configurações do Android > Apps > Resonare > Armazenamento >
    Limpar dados (isso apaga presets e ajustes; exporte antes se quiser).
 
+## 12. Convolver com arquivos .irs do Viper (app 0.13.0)
+
+O convolver aplica uma "resposta ao impulso" (IR): a gravação de como uma
+sala, uma caixa de som ou um fone soam. **Só funciona no modo captura** (no
+Spotify, que usa o modo sessão, ele não existe).
+
+**Arquivos para testar.** No repositório, pasta `docs/exemplos/` (abra no
+GitHub, clique no arquivo e em "Download raw file"):
+
+- `sala-pequena.irs`: sala pequena, 0,6 s, estéreo, 44,1 kHz. Dá para ouvir
+  bem a diferença.
+- `caixas-true-stereo.wav`: 4 canais (true stereo), duas caixas de som na
+  frente. Efeito sutil: o som sai um pouco "de dentro da cabeça".
+- `dirac.irs`: não muda nada no som. Serve para conferir que ligar e
+  trocar não estala nem muda o volume.
+- `viper-convolver-exemplo.xml`: preset do Viper 2.5 que usa
+  `sala-pequena.irs` (cross-channel 20%).
+
+IRs de verdade, feitas para o Viper:
+
+- Coleção com ~390 IRs no XDA ("Collection of convolver samples for
+  ViPER4Android"): https://forum.xda-developers.com/t/collection-of-convolver-samples-around-390-for-viper4android.3140299/
+- Repositório no GitHub com IRs em .irs: https://github.com/eedeidk/PulseAudio-IRSs
+- Se você ainda tem a pasta `ViPER4Android/Kernel` de antigamente no
+  celular, os arquivos dela servem direto.
+
+Passos:
+
+1. Instale o APK por cima. Ligue o **modo captura** (Ajustes) e toque uma
+   música no Samsung Music ou YouTube (não no Spotify).
+2. **Efeitos > Espaço > Convolver.** Toque no ⓘ: a janela deve explicar o
+   efeito e mostrar ✓ modo captura e ✕ modo sessão.
+3. Toque no convolver para abrir a janela. **Importar .irs / .wav** e escolha
+   `sala-pequena.irs`. Deve aparecer na lista com "600 ms · estéreo ·
+   44,1 kHz", escolhida (✓), o convolver ligado e o aviso em ciano
+   "Tocando sala-pequena ...". Ouça a sala; desligue e ligue a chave:
+   **não pode estalar**.
+4. **Mistura:** em 100% só o som da sala; vá baixando até 30-40%, deve
+   misturar com o original. **Ganho:** sobe e desce o som da sala.
+5. **Trocar de IR tocando:** importe `caixas-true-stereo.wav` e `dirac.irs`
+   e toque em cada um na lista com a música tocando. A troca deve ser suave
+   (crossfade), sem estalo. Com o `dirac.irs`, mistura 100% e ganho 0 dB, o
+   som deve ficar **igual** ao do convolver desligado.
+6. **"Abrir com":** no gerenciador de arquivos (Meus Arquivos), toque e
+   segure um `.irs`, "Abrir com" > Resonare. Ele entra no acervo, fica
+   escolhido e o convolver liga (aparece um aviso embaixo da tela).
+7. **Preset do Viper:** apague a `sala-pequena` da lista (✕). Em EQ >
+   Importar, abra `viper-convolver-exemplo.xml`: o relatório deve dizer (≈)
+   que o arquivo "sala-pequena.irs" ainda não está no app. Aplique o preset:
+   a janela do convolver avisa que o arquivo falta. Importe o
+   `sala-pequena.irs` de novo: ele aparece já escolhido; ligue a chave.
+   Agora importe o preset outra vez: o relatório deve dizer (✓) "Convolver
+   ligado com sala-pequena.irs (cross-channel 20%)".
+8. **IR longa:** teste uma IR grande da coleção (sala/catedral de 3 a 5 s)
+   por alguns minutos. Não pode falhar o som nem esquentar demais. Se
+   falhar, me diga qual arquivo era.
+9. **Sem captura:** pare o modo captura e abra o convolver: deve aparecer o
+   aviso "O convolver só toca no modo captura".
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -542,6 +607,8 @@ ou sessão) e uma dica. O som e os ajustes salvos não mudam.
 - Perfis por conteúdo: quais perfis prontos ficaram bons? A troca automática
   acertou o app (Spotify, YouTube, jogo)? Demorou demais ou trocou com
   notificação?
+- Convolver: estalou ao ligar, desligar ou trocar de IR? Alguma IR deu erro
+  ao importar (qual)? IR longa falhou o som ou esquentou?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,

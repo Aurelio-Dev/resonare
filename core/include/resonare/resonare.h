@@ -99,6 +99,25 @@ typedef struct {
 void resonare_set_compressor(resonare_engine* engine, int enabled, double low_crossover_hz,
                              double high_crossover_hz, double attack_ms, double release_ms,
                              const resonare_compressor_band* bands);
+/*
+ * Convolver (resposta ao impulso, arquivos .irs/.wav). mix: 0 (só original) a
+ * 1 (só convolvido). gain_db: -24 a +24 dB no som convolvido. cross_channel:
+ * 0 a 1, quanto do outro canal entra na convolução (1 = mono). Sem latência.
+ */
+void resonare_set_convolver(resonare_engine* engine, int enabled, double mix, double gain_db,
+                            double cross_channel);
+/*
+ * Troca a resposta ao impulso: amostras float intercaladas, channels = 1, 2 ou
+ * 4 (true stereo: E->E, E->D, D->E, D->D), na taxa sample_rate (reamostrada
+ * para a do motor). frames = 0 tira a IR. Aloca e prepara no thread que chama
+ * (thread de controle); o áudio troca com crossfade.
+ * Retorna 0 (ok), -1 (IR inválida ou em silêncio), -2 (número de canais não
+ * suportado) ou -3 (sem memória).
+ */
+int resonare_set_convolver_impulse(resonare_engine* engine, const float* interleaved, size_t frames,
+                                   size_t channels, double sample_rate);
+/* Duração da IR atual em quadros, na taxa do motor (0 = nenhuma). */
+size_t resonare_convolver_length(const resonare_engine* engine);
 /* Ganho atual do nivelador em dB. Qualquer thread. */
 float resonare_leveler_gain_db(const resonare_engine* engine);
 /* Redução de ganho de uma banda do compressor no último bloco, em dB (<= 0). */

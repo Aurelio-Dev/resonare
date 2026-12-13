@@ -140,6 +140,24 @@ void resonare_set_compressor(resonare_engine* e, int enabled, double low_crossov
     e->engine.setCompressor(p);
 }
 
+void resonare_set_convolver(resonare_engine* e, int enabled, double mix, double gain_db, double cross_channel) {
+    if (!e) return;
+    resonare::ConvolverParams p;
+    p.enabled = enabled != 0;
+    p.mix = mix;
+    p.gainDb = gain_db;
+    p.crossChannel = cross_channel;
+    e->engine.setConvolver(p);
+}
+
+int resonare_set_convolver_impulse(resonare_engine* e, const float* interleaved, size_t frames, size_t channels,
+                                   double sample_rate) {
+    if (!e) return static_cast<int>(resonare::ImpulseStatus::Invalid);
+    return static_cast<int>(e->engine.setConvolverImpulse(interleaved, frames, channels, sample_rate));
+}
+
+size_t resonare_convolver_length(const resonare_engine* e) { return e ? e->engine.convolverLength() : 0; }
+
 float resonare_leveler_gain_db(const resonare_engine* e) { return e ? e->engine.levelerGainDb() : 0.0f; }
 
 float resonare_compressor_reduction_db(const resonare_engine* e, size_t band) {
@@ -158,6 +176,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.6.0"; }
+const char* resonare_version(void) { return "0.7.0"; }
 
 }  // extern "C"

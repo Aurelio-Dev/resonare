@@ -10,6 +10,7 @@
 #include "resonare/biquad.hpp"
 #include "resonare/clarity.hpp"
 #include "resonare/compressor.hpp"
+#include "resonare/convolver.hpp"
 #include "resonare/crossfeed.hpp"
 #include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
@@ -39,6 +40,7 @@ struct EngineParams {
     std::array<BiquadParams, kMaxBands> bands{};
     BassParams bass{};
     ClarityParams clarity{};
+    ConvolverParams convolver{};
     CrossfeedParams crossfeed{};
     LevelerParams leveler{};
     CompressorParams compressor{};
@@ -48,12 +50,12 @@ struct EngineParams {
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
-// graves -> clarity -> crossfeed -> nivelador de volume -> compressor
+// graves -> clarity -> convolver -> crossfeed -> nivelador de volume -> compressor
 // multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
 //
 // Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
-// existe sempre, com o limitador ligado ou não.
+// existe sempre, com o limitador ligado ou não. O convolver não soma latência.
 //
 // Threads:
 //  - set*() podem ser chamados de qualquer thread de controle (ex.: interface),
@@ -97,6 +99,14 @@ public:
     void setLeveler(const LevelerParams& leveler);
     void setCompressor(const CompressorParams& compressor);
     void setLimiter(const LimiterParams& limiter);
+    void setConvolver(const ConvolverParams& convolver);
+    // Troca a resposta ao impulso do convolver (frames = 0 tira). Prepara tudo
+    // aqui (aloca; pode levar alguns ms com IR longa) e o áudio troca com
+    // crossfade. Pode rodar junto com os outros set* (não usa o mutex deles).
+    ImpulseStatus setConvolverImpulse(const float* interleaved, std::size_t frames, std::size_t irChannels,
+                                      double irSampleRate);
+    // Duração da IR atual em amostras (na taxa do motor). 0 = nenhuma.
+    std::size_t convolverLength() const { return convolver_.impulseLength(); }
     // Redução de ganho do limitador no último bloco, em dB (0 = sem redução,
     // negativo = limitando). Pode ser lido de qualquer thread (para medidores).
     float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
@@ -169,6 +179,7 @@ private:
     std::size_t active_ = 0;
     BassBoost bass_;
     Clarity clarity_;
+    ConvolverStage convolver_;
     SpeakerOptimizer speaker_;
     // Ganho de saída de cada canal (volume x balanço), linear.
     std::array<Ramp, kMaxChannels> outGain_{};

@@ -72,6 +72,7 @@ fun MainScreen(
     onStopCapture: () -> Unit,
     onImport: () -> Unit,
     onImportCorrection: () -> Unit,
+    onImportImpulse: () -> Unit,
     onExportFile: (List<UserPreset>) -> Unit,
     onShare: (List<UserPreset>) -> Unit,
 ) {
@@ -124,12 +125,15 @@ fun MainScreen(
             }
         }
     }
-    sheet?.let { EffectSheet(it) { sheet = null } }
+    sheet?.let { EffectSheet(it, onImportImpulse) { sheet = null } }
 }
 
 // -------------------------------------------------------------------- Início
 
 private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
+
+/** Os efeitos da aba Efeitos (os do Início mais o convolver). */
+private val EFFECTS_TAB = HOME_TILES + Effect.CONVOLVER
 
 @Composable
 private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
@@ -288,9 +292,9 @@ private fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
 @Composable
 private fun EffectsTab(onOpen: (Effect) -> Unit) {
     val eq by ResonareState.eq.collectAsState()
-    val count = HOME_TILES.count { it.isOn(eq) }
+    val count = EFFECTS_TAB.count { it.isOn(eq) }
     ScreenHeader("Efeitos") {
-        Text("$count de ${HOME_TILES.size} ligados", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        Text("$count de ${EFFECTS_TAB.size} ligados", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
     }
     SectionLabel("Tom")
     EffectListRow(Effect.BASS, onOpen)
@@ -300,6 +304,7 @@ private fun EffectsTab(onOpen: (Effect) -> Unit) {
     EffectListRow(Effect.LEVELER, onOpen)
     EffectListRow(Effect.LIMITER, onOpen)
     SectionLabel("Espaço")
+    EffectListRow(Effect.CONVOLVER, onOpen)
     EffectListRow(Effect.CROSSFEED, onOpen)
     Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz.")
 }

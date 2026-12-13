@@ -40,38 +40,52 @@ interno e mantém a ABI estável.
      harmônicos pares de um retificador sobre os agudos, ~15 dB abaixo deles)
      e Presença (XHiFi: passa-faixa de uma oitava e meia em volta da
      frequência). Troca de modo por crossfade dos ganhos.
-  5. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  5. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
+     .wav; mono, estéreo ou true stereo de 4 canais na ordem E->E, E->D,
+     D->E, D->D) com convolução particionada **sem latência**: as primeiras
+     64 amostras da IR são um FIR direto e o resto vai em segmentos FFT
+     uniformes (overlap-save) de blocos 64, 1024 e 8192, cada um começando
+     na posição igual ao próprio bloco (o atraso da FFT fica "escondido"). As
+     partições antigas dos blocos grandes são somadas aos poucos a cada 64
+     amostras, sem picos de CPU. A IR é preparada no thread de controle
+     (reamostragem por sinc janelado, corte do silêncio final, normalização
+     pela energia, FFT das partições; até 10 s) e entregue por ponteiro
+     atômico; o áudio troca de IR com crossfade de 80 ms e a IR nova começa
+     com a entrada subindo em rampa (sem degrau = sem estalo). A IR velha
+     volta por uma fila atômica e é apagada no thread de controle: o áudio
+     nunca aloca nem libera. Mistura, ganho e cross-channel com rampa. FFT
+     real própria (`fft.hpp`, radix-2).
+  6. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  6. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
+  7. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
      parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
      1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
      Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
      mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
      alvo), para não puxar chiado.
-  7. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+  8. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  8. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+  9. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
      4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
      retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
      proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
      faixa de baixo é abaixada quando passaria de -9 dBFS.
-  9. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
-  10. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+  10. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  11. Mistura liga/desliga do motor (volume e balanço também ficam de fora
      com a chave geral desligada).
-  11. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  12. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
      antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
      com o limitador desligado), para ligar/desligar não pular no tempo.
-- Planejado (provisório): convolução (impulsos `.wav`, como no Viper),
-  surround virtual. O grave psicoacústico completo (para fone) fica para a
+- Planejado (provisório): surround virtual. O grave psicoacústico completo (para fone) fica para a
   v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do
   nivelador, redução de cada banda do compressor e da proteção do
@@ -133,7 +147,7 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   parâmetros; o Galaxy S25 recusa qualquer banda do MBC, então lá o compressor
   só existe no modo captura e o app avisa no cartão); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
-  um pico muito rápido ainda pode passar um pouco do teto). Crossfeed,
+  um pico muito rápido ainda pode passar um pouco do teto). Convolver, crossfeed,
   nivelador, os harmônicos do clarity "Brilho", o grave virtual e a proteção
   do alto-falante não existem nesse modo (o efeito do Android não mistura
   canais, não tem controle de ganho lento e não gera harmônicos).

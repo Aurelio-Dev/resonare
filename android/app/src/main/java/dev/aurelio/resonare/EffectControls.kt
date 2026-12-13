@@ -3,6 +3,7 @@ package dev.aurelio.resonare
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.aurelio.resonare.ResonareState.CaptureStatus
@@ -37,12 +39,15 @@ import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
+import dev.aurelio.resonare.settings.ImpulseLibrary
+import dev.aurelio.resonare.settings.ImpulseNames
 import dev.aurelio.resonare.settings.OutputKind
 import kotlinx.coroutines.flow.update
 import java.util.Locale
@@ -62,6 +67,7 @@ internal enum class Effect(
     COMPRESSOR("Compressor", "Compressor", RIcons.Compressor, false),
     LEVELER("Nivelador de volume", "Nivelador", RIcons.Leveler, true),
     LIMITER("Limitador", "Limitador", RIcons.Limiter, false),
+    CONVOLVER("Convolver", "Convolver", RIcons.Convolver, true),
     CROSSFEED("Crossfeed", "Crossfeed", RIcons.Crossfeed, true),
     SPEAKER("Otimização de alto-falante", "Alto-falante", RIcons.Phone, false),
     OUTPUT("Volume e balanço", "Volume", RIcons.Volume, false, hasSwitch = false),
@@ -73,6 +79,7 @@ internal enum class Effect(
         COMPRESSOR -> eq.compressor.enabled
         LEVELER -> eq.leveler.enabled
         LIMITER -> eq.limiter.enabled
+        CONVOLVER -> eq.convolver.enabled
         CROSSFEED -> eq.crossfeed.enabled
         SPEAKER -> eq.speaker.enabled
         OUTPUT -> true
@@ -84,6 +91,7 @@ internal enum class Effect(
         COMPRESSOR -> eq.copy(compressor = eq.compressor.copy(enabled = on))
         LEVELER -> eq.copy(leveler = eq.leveler.copy(enabled = on))
         LIMITER -> eq.copy(limiter = eq.limiter.copy(enabled = on))
+        CONVOLVER -> eq.copy(convolver = eq.convolver.copy(enabled = on))
         CROSSFEED -> eq.copy(crossfeed = eq.crossfeed.copy(enabled = on))
         SPEAKER -> eq.copy(speaker = eq.speaker.copy(enabled = on))
         OUTPUT -> eq
@@ -96,6 +104,8 @@ internal enum class Effect(
         COMPRESSOR -> "3 bandas · " + (CompressorSettings.PRESETS.firstOrNull { eq.compressor.withPreset(it) == eq.compressor }?.label ?: "Personalizado")
         LEVELER -> "Alvo ${fmtDb(eq.leveler.targetDb)} · ${levelerSpeedLabel(eq.leveler.speedDbPerS)}"
         LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}" + if (eq.limiter.driveDb > 0f) " · ganho ${fmtDb(eq.limiter.driveDb)}" else ""
+        CONVOLVER -> (eq.convolver.irName?.let { ImpulseNames.display(it) } ?: "Nenhum arquivo") +
+            if (eq.convolver.mix < 1f) " · mistura ${(eq.convolver.mix * 100).roundToInt()}%" else ""
         CROSSFEED -> (CrossfeedSettings.PRESETS.firstOrNull { it.cutoffHz == eq.crossfeed.cutoffHz && it.feedDb == eq.crossfeed.feedDb }?.label ?: "Personalizado") + " · só no fone"
         SPEAKER -> "Corte ${fmtHz(eq.speaker.cutoffHz)}" + if (eq.speaker.onlySpeaker) " · só no alto-falante" else ""
         OUTPUT -> "Volume ${fmtDb(eq.output.volumeDb)} · ${balanceLabel(eq.output.balance * 100f)}"
@@ -120,6 +130,7 @@ internal enum class Effect(
         }
         LEVELER -> Infos.LEVELER
         LIMITER -> Infos.LIMITER
+        CONVOLVER -> Infos.CONVOLVER
         CROSSFEED -> Infos.CROSSFEED
         SPEAKER -> Infos.SPEAKER
         OUTPUT -> Infos.OUTPUT
@@ -163,7 +174,7 @@ internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
 /** Janela de ajuste de um efeito: cabeçalho com ⓘ e chave, controles principais, avançado recolhido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EffectSheet(effect: Effect, onDismiss: () -> Unit) {
+internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onDismiss: () -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Rc.surface) {
@@ -192,6 +203,7 @@ internal fun EffectSheet(effect: Effect, onDismiss: () -> Unit) {
                 Effect.COMPRESSOR -> CompressorControls(eq.compressor)
                 Effect.LEVELER -> LevelerControls(eq.leveler)
                 Effect.LIMITER -> LimiterControls(eq.limiter)
+                Effect.CONVOLVER -> ConvolverControls(eq.convolver, onImportImpulse)
                 Effect.CROSSFEED -> CrossfeedControls(eq.crossfeed)
                 Effect.SPEAKER -> SpeakerControls(eq.speaker)
                 Effect.OUTPUT -> OutputControls(eq.output)
@@ -355,6 +367,82 @@ private fun LimiterControls(lim: LimiterSettings) {
     if (status is CaptureStatus.Running) {
         val r = rememberMeter { ResonareState.limiterReductionDb }
         MeterRow("Redução", -r / 12f, String.format(Locale.ROOT, "%.1f dB", r).replace('.', ','))
+    }
+}
+
+@Composable
+private fun ConvolverControls(conv: ConvolverSettings, onImportImpulse: () -> Unit) {
+    val status by ResonareState.capture.collectAsState()
+    val loaded by ResonareState.convolverStatus.collectAsState()
+    val library by ResonareState.impulses.collectAsState()
+    val context = LocalContext.current.applicationContext
+    fun update(c: ConvolverSettings) = updateEq { it.copy(convolver = c) }
+    val selected = conv.irName
+    val inLibrary = selected != null && library.any { it.name.equals(selected, ignoreCase = true) }
+
+    when {
+        status !is CaptureStatus.Running ->
+            Note("O convolver só toca no modo captura. Ligue a captura em Ajustes para ouvir.", Rc.warn)
+        selected != null && !inLibrary -> Unit // aviso logo abaixo
+        conv.enabled -> when (val l = loaded) {
+            is ResonareState.ImpulseStatus.Loaded -> Note("Tocando ${ImpulseNames.display(l.name)} · ${l.info}", Rc.cyan)
+            is ResonareState.ImpulseStatus.Failed -> Note(l.message, Rc.warn)
+            ResonareState.ImpulseStatus.None -> if (selected == null) Note("Escolha um arquivo abaixo.", Rc.muted)
+        }
+    }
+    if (selected != null && !inLibrary) {
+        Note("Este som usa \"$selected\", que ainda não está no app. Importe o arquivo para o convolver funcionar.", Rc.warn)
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SubTitle("Arquivo (IR)")
+        Grow()
+        SmallButton("Importar .irs / .wav", soft = false, onClick = onImportImpulse)
+    }
+    if (library.isEmpty()) {
+        Note("Nenhum arquivo ainda. Importe um .irs do ViPER4Android ou um .wav (veja ⓘ).")
+    }
+    library.forEach { entry ->
+        val isSel = entry.name.equals(selected, ignoreCase = true)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isSel) Rc.accentSoft else Rc.surface2)
+                .clickable { update(conv.copy(irName = entry.name, enabled = true)) }
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    ImpulseNames.display(entry.name),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Text(entry.info ?: "Arquivo com problema", style = MaterialTheme.typography.bodySmall, color = if (entry.info == null) Rc.warn else Rc.muted)
+            }
+            if (isSel) Icon(RIcons.Check, "Escolhido", tint = Rc.accent, modifier = Modifier.size(20.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (isSel) update(conv.copy(irName = null, enabled = false))
+                        Thread { ImpulseLibrary.delete(context, entry.name) }.start()
+                    }
+                    .padding(10.dp),
+            ) { Icon(RIcons.Close, "Apagar ${entry.name}", tint = Rc.muted, modifier = Modifier.size(18.dp)) }
+        }
+    }
+
+    ValueSlider("Mistura", conv.mix * 100f, 0f, 100f, 5f, { String.format(Locale.ROOT, "%.0f%%", it) }) {
+        update(conv.copy(mix = it / 100f))
+    }
+    DbSlider("Ganho", conv.gainDb, ConvolverSettings.MIN_GAIN_DB, ConvolverSettings.MAX_GAIN_DB) { update(conv.copy(gainDb = it)) }
+    Advanced("Cross-channel") {
+        ValueSlider("Cross-channel", conv.crossChannel * 100f, 0f, 100f, 5f, { String.format(Locale.ROOT, "%.0f%%", it) }) {
+            update(conv.copy(crossChannel = it / 100f))
+        }
+        Note("Mistura o outro canal antes da convolução. 100% = mono (útil com IR feita para um canal só).")
     }
 }
 

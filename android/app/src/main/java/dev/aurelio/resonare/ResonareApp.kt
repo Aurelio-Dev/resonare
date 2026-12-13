@@ -12,6 +12,7 @@ import dev.aurelio.resonare.audio.SessionEffectController
 import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.settings.AudioOutputs
 import dev.aurelio.resonare.settings.ContentProfiles
+import dev.aurelio.resonare.settings.ImpulseLibrary
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfiles
 import dev.aurelio.resonare.settings.SettingsStore
@@ -50,6 +51,8 @@ class ResonareApp : Application() {
         // O processo pode ter recomeçado no meio da música (ex.: depois de
         // atualizar o app): recupera as sessões que os players já anunciaram.
         scope.launch { withContext(Dispatchers.IO) { SessionRecovery.recover(this@ResonareApp) } }
+        // Acervo do convolver (arquivos .irs/.wav importados).
+        scope.launch { withContext(Dispatchers.IO) { ImpulseLibrary.refresh(this@ResonareApp) } }
 
         // Modo sessão: mantém o DynamicsProcessing de cada sessão anunciada em dia com o EQ.
         scope.launch {
