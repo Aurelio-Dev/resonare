@@ -51,6 +51,38 @@ void resonare_set_smoothing_ms(resonare_engine* engine, double ms);
  */
 void resonare_set_bass(resonare_engine* engine, int enabled, double gain_db, double frequency_hz, int dynamic);
 /*
+ * Crossfeed para fone (estilo bs2b): mistura em cada canal uma cópia sem
+ * agudos do canal oposto. cutoff_hz: 300 a 1000 Hz. feed_db: 1 a 15 dB de
+ * separação (menos = mais mistura). Só faz efeito em estéreo.
+ */
+void resonare_set_crossfeed(resonare_engine* engine, int enabled, double cutoff_hz, double feed_db);
+/*
+ * Nivelador de volume: leva o volume médio (aprox. LUFS) devagar até
+ * target_db (-30 a -6). Sobe no máximo max_gain_db (0 a 18), desce no máximo
+ * 12 dB. speed_db_per_s: 0,5 a 20 dB/s para subir (desce 4x mais rápido).
+ */
+void resonare_set_leveler(resonare_engine* engine, int enabled, double target_db, double max_gain_db,
+                          double speed_db_per_s);
+/* Uma banda do compressor multibanda. */
+typedef struct {
+    double threshold_db; /* -60 a 0 dBFS */
+    double ratio;        /* 1 a 20 */
+    double gain_db;      /* compensação, -12 a +18 dB */
+} resonare_compressor_band;
+#define RESONARE_COMPRESSOR_BANDS 3
+/*
+ * Compressor multibanda de 3 bandas (graves | médios | agudos), cruzamentos
+ * Linkwitz-Riley em low_crossover_hz (60 a 800) e high_crossover_hz
+ * (1000 a 8000). bands: RESONARE_COMPRESSOR_BANDS itens, dos graves aos agudos.
+ */
+void resonare_set_compressor(resonare_engine* engine, int enabled, double low_crossover_hz,
+                             double high_crossover_hz, double attack_ms, double release_ms,
+                             const resonare_compressor_band* bands);
+/* Ganho atual do nivelador em dB. Qualquer thread. */
+float resonare_leveler_gain_db(const resonare_engine* engine);
+/* Redução de ganho de uma banda do compressor no último bloco, em dB (<= 0). */
+float resonare_compressor_reduction_db(const resonare_engine* engine, size_t band);
+/*
  * Limitador final com antecipação: nenhuma amostra passa de ceiling_db
  * (-24 a 0 dBFS). drive_db (0 a 24 dB) empurra o sinal contra o teto
  * (maximizador). release_ms: 1 a 2000 ms.

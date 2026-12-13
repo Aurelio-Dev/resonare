@@ -31,6 +31,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
     private val record: AudioRecord
     private val track: AudioTrack
     private val processor: CaptureProcessor
+    private val meters = FloatArray(CaptureProcessor.METERS)
     private val buffer: ByteBuffer
     private val frameBytes: Int
 
@@ -131,7 +132,12 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
                 val frames = n / frameBytes
                 ResonareState.inputPeak =
                     if (isFloat) processor.processFloat(buffer, frames) else processor.processPcm16(buffer, frames)
-                ResonareState.limiterReductionDb = processor.limiterReductionDb()
+                processor.readMeters(meters)
+                ResonareState.limiterReductionDb = meters[0]
+                ResonareState.levelerGainDb = meters[1]
+                ResonareState.compressorLowDb = meters[2]
+                ResonareState.compressorMidDb = meters[3]
+                ResonareState.compressorHighDb = meters[4]
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
                 track.write(buffer, frames * frameBytes, AudioTrack.WRITE_BLOCKING)
@@ -152,6 +158,10 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         processor.close()
         ResonareState.inputPeak = 0f
         ResonareState.limiterReductionDb = 0f
+        ResonareState.levelerGainDb = 0f
+        ResonareState.compressorLowDb = 0f
+        ResonareState.compressorMidDb = 0f
+        ResonareState.compressorHighDb = 0f
     }
 
     companion object {

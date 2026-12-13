@@ -16,6 +16,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +50,11 @@ import androidx.core.net.toUri
 import dev.aurelio.resonare.ResonareState.CaptureStatus
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CaptureService
+import dev.aurelio.resonare.audio.CompressorBandSettings
+import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.setup.SetupScreen
@@ -222,13 +228,17 @@ fun HomeScreen(
                 Text(if (pendingSetup == 0) "Permissões ✓" else "Permissões: $pendingSetup pendentes")
             }
             OutlinedButton(onClick = {
-                // Volta tudo ao padrão (EQ plano, graves desligados, limitador de
-                // fábrica), mantendo a chave geral. Entra com rampa, sem estalo.
+                // Volta tudo ao padrão (EQ plano; graves, compressor, nivelador e
+                // crossfeed desligados; limitador de fábrica), mantendo a chave
+                // geral. Entra com rampa, sem estalo.
                 ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
             }) { Text("Zerar tudo") }
         }
         EqCard()
         BassCard()
+        CompressorCard()
+        LevelerCard()
+        CrossfeedCard()
         LimiterCard()
         SessionCard()
         CaptureCard(onStartCapture, onStopCapture)
@@ -285,6 +295,207 @@ private fun BassCard() {
                 "O modo dinâmico só existe no modo captura.",
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+@Composable
+private fun CompressorCard() {
+    val eq by ResonareState.eq.collectAsState()
+    val status by ResonareState.capture.collectAsState()
+    val comp = eq.compressor
+    var advanced by remember { mutableStateOf(false) }
+    fun update(c: CompressorSettings) {
+        ResonareState.eq.value = ResonareState.eq.value.copy(compressor = c)
+    }
+    Section("Compressor multibanda") {
+        LabeledSwitch("Ligado", comp.enabled) { update(comp.copy(enabled = it)) }
+        Text(
+            "Divide o som em graves, médios e agudos e comprime cada parte sozinha: o que é baixo sobe, " +
+                "o que é alto segura. Deixa o som mais \"cheio\" e constante, bom para ouvir com barulho " +
+                "em volta e no alto-falante do celular.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        ChoiceRow(
+            options = CompressorSettings.PRESETS.map { it.label },
+            selected = CompressorSettings.PRESETS.indexOfFirst { comp.withPreset(it) == comp },
+        ) { i -> update(comp.withPreset(CompressorSettings.PRESETS[i])) }
+        if (status is CaptureStatus.Running && comp.enabled) {
+            val low = rememberMeter { ResonareState.compressorLowDb }
+            val mid = rememberMeter { ResonareState.compressorMidDb }
+            val high = rememberMeter { ResonareState.compressorHighDb }
+            listOf(low, mid, high).forEachIndexed { i, r ->
+                Text(
+                    String.format(Locale.ROOT, "%s: redução %.1f dB", CompressorSettings.BAND_LABELS[i], -r),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                LinearProgressIndicator(progress = { (-r / 18f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        OutlinedButton(onClick = { advanced = !advanced }) {
+            Text(if (advanced) "Esconder ajustes" else "Ajustes por banda")
+        }
+        if (advanced) {
+            comp.bands.forEachIndexed { i, band ->
+                fun updateBand(b: CompressorBandSettings) = update(comp.withBand(i, b))
+                Text(CompressorSettings.BAND_LABELS[i], style = MaterialTheme.typography.titleSmall)
+                DbSlider("Limiar", band.thresholdDb, CompressorSettings.MIN_THRESHOLD_DB, 0f) {
+                    updateBand(band.copy(thresholdDb = it))
+                }
+                ValueSlider(
+                    label = "Razão",
+                    value = band.ratio,
+                    min = 1f,
+                    max = CompressorSettings.MAX_RATIO,
+                    step = 0.5f,
+                    format = { String.format(Locale.ROOT, "%.1f:1", it) },
+                ) { updateBand(band.copy(ratio = it)) }
+                DbSlider("Ganho", band.gainDb, CompressorSettings.MIN_GAIN_DB, CompressorSettings.MAX_GAIN_DB) {
+                    updateBand(band.copy(gainDb = it))
+                }
+            }
+            Text("Divisão e tempos", style = MaterialTheme.typography.titleSmall)
+            ValueSlider(
+                label = "Graves até",
+                value = comp.lowCrossoverHz,
+                min = CompressorSettings.MIN_LOW_CROSSOVER_HZ,
+                max = CompressorSettings.MAX_LOW_CROSSOVER_HZ,
+                step = 10f,
+                format = { String.format(Locale.ROOT, "%.0f Hz", it) },
+            ) { update(comp.copy(lowCrossoverHz = it)) }
+            ValueSlider(
+                label = "Agudos de",
+                value = comp.highCrossoverHz,
+                min = CompressorSettings.MIN_HIGH_CROSSOVER_HZ,
+                max = CompressorSettings.MAX_HIGH_CROSSOVER_HZ,
+                step = 100f,
+                format = { String.format(Locale.ROOT, "%.1f kHz", it / 1000f) },
+            ) { update(comp.copy(highCrossoverHz = it)) }
+            ValueSlider(
+                label = "Ataque",
+                value = comp.attackMs,
+                min = CompressorSettings.MIN_ATTACK_MS,
+                max = CompressorSettings.MAX_ATTACK_MS,
+                step = 1f,
+                format = { String.format(Locale.ROOT, "%.0f ms", it) },
+            ) { update(comp.copy(attackMs = it)) }
+            ValueSlider(
+                label = "Soltura",
+                value = comp.releaseMs,
+                min = CompressorSettings.MIN_RELEASE_MS,
+                max = CompressorSettings.MAX_RELEASE_MS,
+                step = 10f,
+                format = { String.format(Locale.ROOT, "%.0f ms", it) },
+            ) { update(comp.copy(releaseMs = it)) }
+            Text(
+                "Limiar: a partir de onde comprime. Razão: quanto comprime (4:1 = cada 4 dB acima do limiar " +
+                    "viram 1). Ganho: sobe a banda depois de comprimir. Ataque curto segura picos; soltura " +
+                    "longa soa mais natural.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LevelerCard() {
+    val eq by ResonareState.eq.collectAsState()
+    val status by ResonareState.capture.collectAsState()
+    val lev = eq.leveler
+    fun update(l: LevelerSettings) {
+        ResonareState.eq.value = ResonareState.eq.value.copy(leveler = l)
+    }
+    Section("Nivelador de volume") {
+        LabeledSwitch("Ligado", lev.enabled) { update(lev.copy(enabled = it)) }
+        Text(
+            "Deixa músicas e vídeos com volume parecido: o que está baixo sobe devagar, o que está alto " +
+                "desce. Só no modo captura.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        DbSlider("Alvo", lev.targetDb, LevelerSettings.MIN_TARGET_DB, LevelerSettings.MAX_TARGET_DB) {
+            update(lev.copy(targetDb = it))
+        }
+        DbSlider("Sobe até", lev.maxGainDb, 0f, LevelerSettings.MAX_GAIN_DB) { update(lev.copy(maxGainDb = it)) }
+        val speeds = listOf(LevelerSettings.SLOW, LevelerSettings.NORMAL, LevelerSettings.FAST)
+        ChoiceRow(listOf("Lento", "Normal", "Rápido"), speeds.indexOf(lev.speedDbPerS)) { i ->
+            update(lev.copy(speedDbPerS = speeds[i]))
+        }
+        if (status is CaptureStatus.Running && lev.enabled) {
+            val gain = rememberMeter { ResonareState.levelerGainDb }
+            Text(String.format(Locale.ROOT, "Ganho agora: %+.1f dB", gain), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun CrossfeedCard() {
+    val eq by ResonareState.eq.collectAsState()
+    val xf = eq.crossfeed
+    fun update(x: CrossfeedSettings) {
+        ResonareState.eq.value = ResonareState.eq.value.copy(crossfeed = x)
+    }
+    Section("Crossfeed (fone)") {
+        LabeledSwitch("Ligado", xf.enabled) { update(xf.copy(enabled = it)) }
+        Text(
+            "No fone, cada ouvido só escuta o seu lado. O crossfeed passa um pouco de cada lado para o " +
+                "outro, como numa caixa de som: músicas com instrumento só de um lado cansam menos. " +
+                "Use só no fone. Só no modo captura.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        ChoiceRow(
+            options = CrossfeedSettings.PRESETS.map { it.label },
+            selected = CrossfeedSettings.PRESETS.indexOfFirst { it.cutoffHz == xf.cutoffHz && it.feedDb == xf.feedDb },
+        ) { i ->
+            val p = CrossfeedSettings.PRESETS[i]
+            update(xf.copy(cutoffHz = p.cutoffHz, feedDb = p.feedDb))
+        }
+        ValueSlider(
+            label = "Corte",
+            value = xf.cutoffHz,
+            min = CrossfeedSettings.MIN_CUTOFF_HZ,
+            max = CrossfeedSettings.MAX_CUTOFF_HZ,
+            step = 10f,
+            format = { String.format(Locale.ROOT, "%.0f Hz", it) },
+        ) { update(xf.copy(cutoffHz = it)) }
+        ValueSlider(
+            label = "Separação",
+            value = xf.feedDb,
+            min = CrossfeedSettings.MIN_FEED_DB,
+            max = CrossfeedSettings.MAX_FEED_DB,
+            step = 0.5f,
+            format = { String.format(Locale.ROOT, "%.1f dB", it) },
+        ) { update(xf.copy(feedDb = it)) }
+        Text(
+            "Separação menor = mais mistura (som mais \"no meio\" da cabeça).",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** Lê um medidor escrito pelo thread de áudio, 10 vezes por segundo. */
+@Composable
+private fun rememberMeter(read: () -> Float): Float {
+    var value by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            value = read()
+            delay(100)
+        }
+    }
+    return value
+}
+
+/** Linha de botões em que um está escolhido (ou nenhum, com selected = -1). Quebra a linha se não couber. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, label ->
+            if (i == selected) {
+                Button(onClick = { onSelect(i) }) { Text(label) }
+            } else {
+                OutlinedButton(onClick = { onSelect(i) }) { Text(label) }
+            }
+        }
     }
 }
 
@@ -429,7 +640,7 @@ private fun ValueSlider(
     onChange: (Float) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodySmall)
+        Text(label, modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodySmall)
         Slider(
             value = value,
             onValueChange = { onChange((Math.round(it / step) * step).coerceIn(min, max)) },

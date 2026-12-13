@@ -64,6 +64,14 @@ BiquadCoeffs BiquadCoeffs::design(const BiquadParams& p, double sampleRate) {
             a1 = -2 * cosw;
             a2 = 1 - alpha;
             break;
+        case FilterType::AllPass:
+            b0 = 1 - alpha;
+            b1 = -2 * cosw;
+            b2 = 1 + alpha;
+            a0 = 1 + alpha;
+            a1 = -2 * cosw;
+            a2 = 1 - alpha;
+            break;
     }
 
     BiquadCoeffs c;

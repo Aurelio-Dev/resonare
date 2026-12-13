@@ -40,6 +40,10 @@ Engine::Engine(double sampleRate, std::size_t channels)
     wet_.snap(1.0);
     crossfade_.snap(1.0);
     bass_.prepare(sampleRate_, channels_);
+    crossfeed_.prepare(sampleRate_, channels_);
+    leveler_.prepare(sampleRate_, channels_);
+    compressor_.prepare(sampleRate_, channels_);
+    for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
     limiter_.prepare(sampleRate_, channels_);
 }
 
@@ -91,6 +95,24 @@ void Engine::setSmoothingMs(double ms) {
 void Engine::setBass(const BassParams& bass) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.bass = bass;
+    publishLocked();
+}
+
+void Engine::setCrossfeed(const CrossfeedParams& crossfeed) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.crossfeed = crossfeed;
+    publishLocked();
+}
+
+void Engine::setLeveler(const LevelerParams& leveler) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.leveler = leveler;
+    publishLocked();
+}
+
+void Engine::setCompressor(const CompressorParams& compressor) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.compressor = compressor;
     publishLocked();
 }
 
@@ -174,11 +196,17 @@ void Engine::applyTarget() {
     if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) {
         bank.resetState();
         bass_.reset();
+        crossfeed_.reset();
+        leveler_.reset();
+        compressor_.reset();
     }
 
     preamp_.moveTo(dbToGain(target_.preampDb), n);
     wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
     bass_.setTarget(target_.bass, n);
+    crossfeed_.setTarget(target_.crossfeed, n);
+    leveler_.setTarget(target_.leveler, n);
+    compressor_.setTarget(target_.compressor, n);
     limiter_.setTarget(target_.limiter, n);
 
     if (n == 0) {
@@ -245,7 +273,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
             for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
         limiter_.takeMinGain();
-        gainReductionDb_.store(0.0f, std::memory_order_relaxed);
+        publishMeters(true);
         return;
     }
 
@@ -256,6 +284,8 @@ void Engine::process(float* interleaved, std::size_t frames) {
         Bank& old = banks_[1 - active_];
         advanceBankRamp(cur, chunk);
         bass_.beginBlock(chunk);
+        crossfeed_.beginBlock(chunk);
+        compressor_.beginBlock(chunk);
         const std::size_t curBands = cur.count;
         const std::size_t oldBands = old.count;
 
@@ -279,6 +309,9 @@ void Engine::process(float* interleaved, std::size_t frames) {
                 y[ch] = v;
             }
             bass_.tick(y);
+            crossfeed_.tick(y);
+            leveler_.tick(y);
+            compressor_.tick(y);
             for (std::size_t ch = 0; ch < nch; ++ch) {
                 const double x = frame[ch];
                 y[ch] = x + (y[ch] - x) * w;
@@ -287,6 +320,8 @@ void Engine::process(float* interleaved, std::size_t frames) {
             for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
         bass_.endBlock();
+        crossfeed_.endBlock();
+        compressor_.endBlock();
         done += chunk;
         if (cur.stepping) {
             // Corrige o arredondamento acumulado: termina no valor exato.
@@ -305,9 +340,24 @@ void Engine::process(float* interleaved, std::size_t frames) {
             }
         }
     }
+    publishMeters(false);
+}
+
+void Engine::publishMeters(bool bypassed) {
     const double minGain = limiter_.takeMinGain();
+    const auto comp = compressor_.takeReduction();
+    if (bypassed) {
+        gainReductionDb_.store(0.0f, std::memory_order_relaxed);
+        levelerGainDb_.store(0.0f, std::memory_order_relaxed);
+        for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
+        return;
+    }
     gainReductionDb_.store(static_cast<float>(20.0 * std::log10(std::max(minGain, 1e-6))),
                            std::memory_order_relaxed);
+    levelerGainDb_.store(static_cast<float>(leveler_.gainDb() * wet_.current), std::memory_order_relaxed);
+    for (std::size_t b = 0; b < comp.size(); ++b) {
+        compressorReductionDb_[b].store(static_cast<float>(comp[b]), std::memory_order_relaxed);
+    }
 }
 
 void Engine::reset() {
@@ -322,9 +372,15 @@ void Engine::reset() {
     setBankInstant(banks_[active_], target_);
     bass_.reset();
     bass_.setTarget(target_.bass, 0);
+    crossfeed_.reset();
+    crossfeed_.setTarget(target_.crossfeed, 0);
+    leveler_.reset();
+    leveler_.setTarget(target_.leveler, 0);
+    compressor_.reset();
+    compressor_.setTarget(target_.compressor, 0);
     limiter_.reset();
     limiter_.setTarget(target_.limiter, 0);
-    gainReductionDb_.store(0.0f, std::memory_order_relaxed);
+    publishMeters(true);
 }
 
 }  // namespace resonare

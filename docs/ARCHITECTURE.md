@@ -34,16 +34,33 @@ interno e mantém a ABI estável.
      O modo dinâmico acompanha o nível dos graves e reduz o reforço quando o
      grave reforçado passaria de -6 dBFS (evita distorção, sobretudo no
      alto-falante do celular).
-  4. Mistura liga/desliga do motor.
-  5. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  4. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+     recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
+     e o canal direto ganha um realce de agudos; o resultado é normalizado
+     para um som mono sair com o mesmo volume nos graves. Só em estéreo.
+  5. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
+     parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
+     1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
+     Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
+     mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
+     alvo), para não puxar chiado.
+  6. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+     Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
+     agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
+     voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
+     de compensação; detector de pico ligado entre os canais, ataque e
+     soltura comuns.
+  7. Mistura liga/desliga do motor.
+  8. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
      antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
      com o limitador desligado), para ligar/desligar não pular no tempo.
-- Planejado, entre o graves e o limitador (provisório): compressor
-  multibanda, crossfeed/surround virtual, convolução (impulsos `.wav`, como no
-  Viper). Graves psicoacústicos (harmônicos) ficam para a v2.
+- Planejado (provisório): convolução (impulsos `.wav`, como no Viper),
+  surround virtual. Graves psicoacústicos (harmônicos) ficam para a v2.
+- Medidores (qualquer thread, atômicos): redução do limitador, ganho do
+  nivelador e redução de cada banda do compressor.
 
 ### Troca de parâmetros (sem alocação, sem lock, sem estalos)
 
@@ -65,6 +82,10 @@ interno e mantém a ABI estável.
     rampa, que já se ouviria num reforço grande); a frequência dos graves anda
     em escala log com coeficientes interpolados, como as bandas;
   - ganho, teto e liga/desliga do limitador são rampas por amostra;
+  - no compressor, limiar, razão, ganho e liga/desliga são rampas por amostra
+    e os cruzamentos andam em escala log com coeficientes interpolados; no
+    crossfeed, corte e separação andam com coeficientes interpolados; o
+    nivelador já anda poucos dB por segundo por natureza;
   - mudar a estrutura (tipo de filtro ou número de bandas) faz um crossfade
     entre a cadeia antiga e a nova, que rodam juntas só durante a transição.
 - Antes do primeiro bloco, os parâmetros entram direto (não há som para estalar).
@@ -89,9 +110,12 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - Limite: só usa o que o `DynamicsProcessing` oferece (EQ multibanda,
   compressor multibanda, limitador). O núcleo C++ **não** roda nesse modo.
   Mapeamento: pré-amp + ganho do maximizador vão no ganho de entrada; o EQ no
-  pré-EQ; o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
+  pré-EQ; o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
+  parâmetros); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
-  um pico muito rápido ainda pode passar um pouco do teto).
+  um pico muito rápido ainda pode passar um pouco do teto). Crossfeed e
+  nivelador não existem nesse modo (o efeito do Android não mistura canais
+  nem tem controle de ganho lento).
   E só funciona nos players que anunciam a sessão.
 - A sessão global 0 está obsoleta e não é confiável em aparelhos recentes,
   por isso não é usada.

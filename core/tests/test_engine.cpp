@@ -9,6 +9,7 @@
 #include <new>
 #include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "resonare/engine.hpp"
@@ -110,6 +111,42 @@ double clickPeak(resonare::Engine& e, Change change) {
         det.feed(buf.data(), 240, 2);
     }
     return det.peak;
+}
+
+// Como peakAfter, mas mede o valor RMS (não depende da fase das amostras, que
+// muda quando um filtro passa-tudo mexe na fase de agudos).
+double rmsAfter(resonare::Engine& engine, double freq) {
+    const std::size_t frames = 48000;
+    std::vector<float> buf(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const float s = static_cast<float>(0.25 * std::sin(2 * kPi * freq * i / kRate));
+        buf[2 * i] = s;
+        buf[2 * i + 1] = s;
+    }
+    engine.process(buf.data(), frames);
+    double sum = 0;
+    for (std::size_t i = frames / 2; i < frames; ++i) sum += double(buf[2 * i]) * buf[2 * i];
+    return std::sqrt(sum / (frames / 2)) / (0.25 / std::sqrt(2.0));
+}
+
+// Seno com amplitudes diferentes em cada canal; devolve a amplitude (linear) de
+// L e R na segunda metade (depois do transiente), medida pelo RMS.
+std::pair<double, double> stereoPeak(resonare::Engine& e, double freq, double ampL, double ampR,
+                                     std::size_t frames = 48000) {
+    std::vector<float> buf(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const double s = std::sin(2 * kPi * freq * static_cast<double>(i) / kRate);
+        buf[2 * i] = static_cast<float>(ampL * s);
+        buf[2 * i + 1] = static_cast<float>(ampR * s);
+    }
+    e.process(buf.data(), frames);
+    double l = 0, r = 0;
+    for (std::size_t i = frames / 2; i < frames; ++i) {
+        l += double(buf[2 * i]) * buf[2 * i];
+        r += double(buf[2 * i + 1]) * buf[2 * i + 1];
+    }
+    const double n = static_cast<double>(frames / 2);
+    return {std::sqrt(2.0 * l / n), std::sqrt(2.0 * r / n)};
 }
 
 }  // namespace
@@ -450,6 +487,217 @@ int main() {
         resonare_destroy(h);
     }
 
+    // --- Compressor multibanda ---
+    auto flatCompressor = [] {
+        resonare::CompressorParams c;
+        c.enabled = true;
+        for (auto& b : c.bands) {
+            b.thresholdDb = 0.0;
+            b.ratio = 1.0;
+            b.gainDb = 0.0;
+        }
+        return c;
+    };
+    {
+        // Sem comprimir, as 3 bandas somadas voltam planas (só a fase muda).
+        double worst = 0.0;
+        for (double f : {40.0, 200.0, 600.0, 3000.0, 12000.0}) {
+            resonare::Engine e(kRate, 2);
+            e.setCompressor(flatCompressor());
+            worst = std::fmax(worst, std::fabs(toDb(rmsAfter(e, f))));
+        }
+        std::printf("        compressor sem atuar: desvio máximo %.3f dB (40 Hz a 12 kHz)\n", worst);
+        check(worst < 0.1, "compressor: bandas somadas voltam planas");
+    }
+    {
+        // Médios: limiar -30, razão 4. Seno de 1 kHz a -12 dBFS: 18 dB acima,
+        // redução esperada 18 * (1 - 1/4) = 13,5 dB.
+        resonare::Engine e(kRate, 2);
+        auto c = flatCompressor();
+        c.bands[1].thresholdDb = -30.0;
+        c.bands[1].ratio = 4.0;
+        e.setCompressor(c);
+        const double mid = toDb(peakAfter(e, 1000));
+        const float meter = e.compressorReductionDb(1);
+        const double low = toDb(peakAfter(e, 40));
+        std::printf("        médios -30 dB 4:1: 1 kHz %+.2f dB (medidor %.1f dB), 40 Hz %+.2f dB\n", mid, meter, low);
+        check(std::fabs(mid + 13.5) < 1.0, "compressor: médios comprimidos na razão pedida");
+        check(std::fabs(meter + 13.5) < 1.5, "compressor: medidor da banda mostra a redução");
+        check(std::fabs(low) < 0.5, "compressor: graves não são afetados pela banda dos médios");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        auto c = flatCompressor();
+        c.bands[2].gainDb = 6.0;
+        e.setCompressor(c);
+        const double hi = toDb(rmsAfter(e, 12000));
+        const double lo = toDb(rmsAfter(e, 60));
+        check(std::fabs(hi - 6.0) < 0.3 && std::fabs(lo) < 0.3, "compressor: ganho de compensação só na banda dele");
+    }
+    {
+        auto run = [&](double smoothingMs) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            return clickPeak(e, [&](resonare::Engine& en) {
+                resonare::CompressorParams c;
+                c.enabled = true;
+                c.bands[1].thresholdDb = -30.0;
+                c.bands[1].ratio = 4.0;
+                en.setCompressor(c);
+            });
+        };
+        const double hard = run(0.0), soft = run(20.0);
+        std::printf("        ligar o compressor: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
+        check(soft < hard / 10.0 && soft < 2e-4, "ligar o compressor sem estalo");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        auto c = flatCompressor();
+        e.setCompressor(c);
+        const double click = clickPeak(e, [&](resonare::Engine& en) {
+            auto m = c;
+            m.lowCrossoverHz = 700.0;
+            m.highCrossoverHz = 6000.0;
+            m.bands[1].thresholdDb = -20.0;
+            m.bands[1].ratio = 3.0;
+            m.bands[1].gainDb = 4.0;
+            en.setCompressor(m);
+        });
+        std::printf("        mexer em cruzamentos, limiar e ganho: estalo %.2e\n", click);
+        check(click < 1e-4, "mudar cruzamentos e parâmetros do compressor sem estalo");
+    }
+
+    // --- Nivelador de volume ---
+    auto runLeveler = [&](double amp, double seconds, resonare::Engine& e) {
+        SineSource src;
+        src.freq = 1000.0;
+        src.amp = amp;
+        std::vector<float> buf(480 * 2);
+        const int blocks = static_cast<int>(seconds * 100);
+        double peak = 0.0;
+        for (int b = 0; b < blocks; ++b) {
+            src.fill(buf.data(), 480, 2);
+            e.process(buf.data(), 480);
+            if (b >= blocks - 20) {
+                for (std::size_t i = 0; i < 480; ++i) peak = std::fmax(peak, std::fabs(buf[2 * i]));
+            }
+        }
+        return peak / amp;
+    };
+    resonare::LevelerParams fastLeveler;
+    fastLeveler.enabled = true;
+    fastLeveler.speedDbPerS = 20.0;
+    {
+        resonare::Engine e(kRate, 2);
+        e.setLeveler(fastLeveler);
+        const double g = toDb(runLeveler(0.01, 3.0, e));
+        std::printf("        música baixa (-40 dBFS): ganho %+.1f dB (medidor %+.1f)\n", g, e.levelerGainDb());
+        check(std::fabs(g - 12.0) < 0.3, "nivelador: som baixo sobe até o ganho máximo");
+        check(std::fabs(e.levelerGainDb() - 12.0) < 0.3, "nivelador: medidor mostra o ganho");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setLeveler(fastLeveler);
+        const double g = toDb(runLeveler(0.5, 2.0, e));
+        // Seno de 0,5 ~ -9 dB de volume medido; alvo -16: desce ~7 dB.
+        std::printf("        música alta (-6 dBFS de pico): ganho %+.1f dB\n", g);
+        check(g < -5.0 && g > -9.0, "nivelador: som alto desce até perto do alvo");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setLeveler(fastLeveler);
+        runLeveler(0.00005, 2.0, e);  // -86 dBFS: ruído de fundo
+        check(std::fabs(e.levelerGainDb()) < 0.01, "nivelador: silêncio/ruído não puxa o ganho");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        resonare::LevelerParams slow;
+        slow.enabled = true;
+        slow.speedDbPerS = 3.0;
+        e.setLeveler(slow);
+        const double g = toDb(runLeveler(0.01, 1.0, e));
+        check(g > 1.5 && g < 4.5, "nivelador: velocidade de subida respeitada (~3 dB/s)");
+    }
+    {
+        auto run = [&](double smoothingMs) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            return clickPeak(e, [&](resonare::Engine& en) { en.setLeveler(fastLeveler); });
+        };
+        const double click = run(20.0);
+        std::printf("        ligar o nivelador: estalo %.2e\n", click);
+        check(click < 1e-5, "ligar o nivelador sem estalo");
+    }
+
+    // --- Crossfeed ---
+    {
+        resonare::Engine e(kRate, 2);
+        resonare::CrossfeedParams x;
+        x.enabled = true;
+        e.setCrossfeed(x);
+        const auto [l100, r100] = stereoPeak(e, 100, 0.25, 0.25);
+        const auto [l8k, r8k] = stereoPeak(e, 8000, 0.25, 0.25);
+        std::printf("        crossfeed, som mono: 100 Hz %+.2f dB, 8 kHz %+.2f dB\n", toDb(l100 / 0.25),
+                    toDb(l8k / 0.25));
+        check(std::fabs(toDb(l100 / 0.25)) < 0.3 && std::fabs(toDb(r100 / 0.25)) < 0.3,
+              "crossfeed: som mono mantém o volume nos graves");
+        check(toDb(l8k / 0.25) > -2.5 && toDb(l8k / 0.25) < 0.5, "crossfeed: som mono quase intacto nos agudos");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        resonare::CrossfeedParams x;
+        x.enabled = true;
+        x.feedDb = 4.5;
+        e.setCrossfeed(x);
+        const auto [l, r] = stereoPeak(e, 100, 0.25, 0.0);
+        const auto [lh, rh] = stereoPeak(e, 8000, 0.25, 0.0);
+        const double sepLow = toDb(l / r), sepHigh = toDb(lh / rh);
+        std::printf("        só no canal esquerdo: separação %.1f dB em 100 Hz, %.1f dB em 8 kHz\n", sepLow, sepHigh);
+        check(std::fabs(sepLow - 4.5) < 0.5, "crossfeed: graves passam para o outro lado com a separação pedida");
+        check(sepHigh > 15.0, "crossfeed: agudos quase não passam para o outro lado");
+    }
+    {
+        auto run = [&](double smoothingMs) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            return clickPeak(e, [&](resonare::Engine& en) {
+                resonare::CrossfeedParams x;
+                x.enabled = true;
+                x.feedDb = 1.0;
+                en.setCrossfeed(x);
+            });
+        };
+        const double hard = run(0.0), soft = run(20.0);
+        std::printf("        ligar o crossfeed: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
+        check(soft < 1e-4, "ligar o crossfeed sem estalo");
+        resonare::Engine e(kRate, 2);
+        resonare::CrossfeedParams x;
+        x.enabled = true;
+        e.setCrossfeed(x);
+        const double move = clickPeak(e, [&](resonare::Engine& en) {
+            auto m = x;
+            m.cutoffHz = 300.0;
+            m.feedDb = 12.0;
+            en.setCrossfeed(m);
+        });
+        std::printf("        mexer no corte e no nível do crossfeed: estalo %.2e\n", move);
+        check(move < 1e-4, "mudar corte e nível do crossfeed sem estalo");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        const resonare_compressor_band bands[RESONARE_COMPRESSOR_BANDS] = {
+            {-20.0, 4.0, 0.0}, {-20.0, 4.0, 0.0}, {-20.0, 4.0, 0.0}};
+        resonare_set_compressor(h, 1, 150.0, 4000.0, 5.0, 100.0, bands);
+        resonare_set_leveler(h, 1, -16.0, 6.0, 3.0);
+        resonare_set_crossfeed(h, 1, 700.0, 4.5);
+        std::vector<float> buf(4800 * 2);
+        for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.5 * std::sin(i * 0.1));
+        resonare_process(h, buf.data(), 4800);
+        check(resonare_compressor_reduction_db(h, 1) < -1.0f && resonare_leveler_gain_db(h) <= 0.0f,
+              "API C: compressor, nivelador e crossfeed");
+        resonare_destroy(h);
+    }
+
     // --- Sem alocação ---
     {
         resonare::Engine e(kRate, 2);
@@ -477,6 +725,19 @@ int main() {
             lp.driveDb = k % 10;
             lp.ceilingDb = -(k % 5);
             e.setLimiter(lp);
+            resonare::CompressorParams cp;
+            cp.enabled = k % 5 != 0;
+            cp.lowCrossoverHz = 60.0 + 20.0 * k;
+            cp.bands[k % 3].ratio = 1.0 + k % 8;
+            e.setCompressor(cp);
+            resonare::LevelerParams lv;
+            lv.enabled = k % 7 != 0;
+            lv.targetDb = -10.0 - k % 15;
+            e.setLeveler(lv);
+            resonare::CrossfeedParams xf;
+            xf.enabled = k % 2 == 0;
+            xf.feedDb = 1.0 + k % 14;
+            e.setCrossfeed(xf);
             e.process(buf.data(), 480);
         }
         e.reset();
@@ -539,7 +800,26 @@ int main() {
                 lp.driveDb = gain(rng) + 12.0;
                 lp.ceilingDb = -gain(rng) / 2 - 6.0;
                 e.setLimiter(lp);
+                resonare::CompressorParams cp;
+                cp.enabled = rng() % 3 != 0;
+                cp.highCrossoverHz = 1000.0 + rng() % 7000;
+                for (auto& b : cp.bands) {
+                    b.thresholdDb = -gain(rng) * 2 - 24.0;
+                    b.ratio = 1.0 + rng() % 10;
+                    b.gainDb = gain(rng) / 2;
+                }
+                e.setCompressor(cp);
+                resonare::LevelerParams lv;
+                lv.enabled = rng() % 2 == 0;
+                lv.maxGainDb = gain(rng) + 12.0;
+                e.setLeveler(lv);
+                resonare::CrossfeedParams xf;
+                xf.enabled = rng() % 2 == 0;
+                xf.cutoffHz = 300.0 + rng() % 700;
+                e.setCrossfeed(xf);
                 (void)e.limiterGainReductionDb();
+                (void)e.levelerGainDb();
+                (void)e.compressorReductionDb(1);
             }
         });
         SineSource src;

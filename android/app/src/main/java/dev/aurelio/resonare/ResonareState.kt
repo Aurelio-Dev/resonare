@@ -45,6 +45,20 @@ object ResonareState {
     @Volatile
     var limiterReductionDb: Float = 0f
 
+    /** Ganho atual do nivelador (dB). Escrito pelo thread de áudio. */
+    @Volatile
+    var levelerGainDb: Float = 0f
+
+    /** Redução de cada banda do compressor (dB, <= 0) no último bloco. Escritos pelo thread de áudio. */
+    @Volatile
+    var compressorLowDb: Float = 0f
+
+    @Volatile
+    var compressorMidDb: Float = 0f
+
+    @Volatile
+    var compressorHighDb: Float = 0f
+
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)
 

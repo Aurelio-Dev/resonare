@@ -14,12 +14,13 @@ enum class FilterType {
     HighShelf,
     LowPass,
     HighPass,
+    AllPass,  // só fase (usado nos cruzamentos do compressor multibanda)
 };
 
 struct BiquadParams {
     FilterType type = FilterType::Peaking;
     double frequencyHz = 1000.0;
-    double gainDb = 0.0;  // ignorado em LowPass/HighPass
+    double gainDb = 0.0;  // ignorado em LowPass/HighPass/AllPass
     double q = 0.7071;
 };
 

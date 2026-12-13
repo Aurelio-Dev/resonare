@@ -27,17 +27,15 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             flat[i * 4 + 2] = b.gainDb
             flat[i * 4 + 3] = b.q
         }
-        val bass = settings.bass
-        val lim = settings.limiter
-        nativeSetParams(
-            handle, settings.enabled, settings.preampDb.toDouble(), flat,
-            bass.enabled, bass.gainDb.toDouble(), bass.frequencyHz.toDouble(), bass.dynamic,
-            lim.enabled, lim.driveDb.toDouble(), lim.ceilingDb.toDouble(), lim.releaseMs.toDouble(),
-        )
+        nativeSetParams(handle, settings.enabled, settings.preampDb.toDouble(), flat, effects(settings))
     }
 
-    /** Redução de ganho do limitador no último bloco, em dB (0 = nada; negativo = limitando). */
-    fun limiterReductionDb(): Float = nativeLimiterReduction(handle)
+    /**
+     * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
+     * limitador, ganho do nivelador e redução de cada banda do compressor, em
+     * dB. Não aloca: chamar no thread de áudio logo depois do process.
+     */
+    fun readMeters(out: FloatArray) = nativeMeters(handle, out)
 
     fun processFloat(buffer: ByteBuffer, frames: Int): Float = nativeProcessFloat(handle, buffer, frames)
 
@@ -53,15 +51,43 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeCreate(sampleRate: Int, channels: Int, maxFrames: Int): Long
     private external fun nativeDestroy(handle: Long)
     private external fun nativeSetParams(
-        handle: Long, enabled: Boolean, preampDb: Double, bands: DoubleArray,
-        bassEnabled: Boolean, bassGainDb: Double, bassFreqHz: Double, bassDynamic: Boolean,
-        limiterEnabled: Boolean, limiterDriveDb: Double, limiterCeilingDb: Double, limiterReleaseMs: Double,
+        handle: Long, enabled: Boolean, preampDb: Double, bands: DoubleArray, effects: DoubleArray,
     )
-    private external fun nativeLimiterReduction(handle: Long): Float
+    private external fun nativeMeters(handle: Long, out: FloatArray)
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
     companion object {
+        /** Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves, médios, agudos). */
+        const val METERS = 5
+
+        private fun Boolean.d() = if (this) 1.0 else 0.0
+
+        /**
+         * Ajustes dos efeitos num vetor só, na ordem que o C++ espera
+         * (enum Effect em capture_processor.cpp). Mudar os dois juntos.
+         */
+        fun effects(s: EqSettings): DoubleArray {
+            val b = s.bass
+            val l = s.limiter
+            val x = s.crossfeed
+            val v = s.leveler
+            val c = s.compressor
+            val out = mutableListOf(
+                b.enabled.d(), b.gainDb.toDouble(), b.frequencyHz.toDouble(), b.dynamic.d(),
+                l.enabled.d(), l.driveDb.toDouble(), l.ceilingDb.toDouble(), l.releaseMs.toDouble(),
+                x.enabled.d(), x.cutoffHz.toDouble(), x.feedDb.toDouble(),
+                v.enabled.d(), v.targetDb.toDouble(), v.maxGainDb.toDouble(), v.speedDbPerS.toDouble(),
+                c.enabled.d(), c.lowCrossoverHz.toDouble(), c.highCrossoverHz.toDouble(),
+                c.attackMs.toDouble(), c.releaseMs.toDouble(),
+            )
+            for (i in 0 until 3) {
+                val band = c.bands.getOrElse(i) { CompressorBandSettings(ratio = 1f) }
+                out += listOf(band.thresholdDb.toDouble(), band.ratio.toDouble(), band.gainDb.toDouble())
+            }
+            return out.toDoubleArray()
+        }
+
         init {
             System.loadLibrary("resonare_jni")
         }

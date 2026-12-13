@@ -10,13 +10,18 @@ import kotlin.math.sqrt
  * Só oferece o que o DynamicsProcessing tem (EQ multibanda, compressor
  * multibanda, limitador), mas não precisa de captura. É o caminho do Spotify.
  *
- * Cadeia do DynamicsProcessing: ganho de entrada -> pré-EQ -> (compressor, não
- * usado) -> pós-EQ -> limitador. Usamos:
+ * Cadeia do DynamicsProcessing: ganho de entrada -> pré-EQ -> compressor
+ * multibanda -> pós-EQ -> limitador. Usamos:
  *  - ganho de entrada: pré-amp + ganho do maximizador;
  *  - pré-EQ: as 5 bandas do EQ gráfico;
+ *  - compressor multibanda (MBC): as 3 bandas do nosso compressor, com os
+ *    mesmos cruzamentos, limiar, razão, ataque, soltura e ganho;
  *  - pós-EQ (2 bandas): reforço de graves estático (sem modo dinâmico aqui);
  *  - limitador: teto e soltura do nosso limitador (sem antecipação, então um
  *    pico muito rápido ainda pode passar um pouco do teto).
+ * Crossfeed e nivelador de volume não têm equivalente no DynamicsProcessing
+ * (ele não mistura canais nem tem controle automático de ganho lento): só
+ * existem no modo captura.
  */
 class SessionEffectController {
 
@@ -48,7 +53,7 @@ class SessionEffectController {
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
             /* channelCount = */ 2,
             /* preEqInUse = */ true, bandCount,
-            /* mbcInUse = */ false, 0,
+            /* mbcInUse = */ true, COMPRESSOR_BANDS,
             /* postEqInUse = */ true, BASS_BANDS,
             /* limiterInUse = */ true,
         ).build()
@@ -77,6 +82,7 @@ class SessionEffectController {
                 eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff.toFloat(), b.gainDb.toFloat()))
             }
             dp.setPreEqAllChannelsTo(eq)
+            applyCompressor(dp, settings.compressor)
             applyBass(dp, settings.bass)
             val lim = settings.limiter
             val drive = if (lim.enabled) lim.driveDb else 0f
@@ -95,6 +101,27 @@ class SessionEffectController {
         }
     }
 
+    // MBC de 3 bandas: cada banda vai até a sua frequência de corte.
+    private fun applyCompressor(dp: DynamicsProcessing, c: CompressorSettings) {
+        val mbc = DynamicsProcessing.Mbc(true, c.enabled, COMPRESSOR_BANDS)
+        val cutoffs = listOf(c.lowCrossoverHz, c.highCrossoverHz, 20_000f)
+        for (i in 0 until COMPRESSOR_BANDS) {
+            val band = c.bands.getOrElse(i) { CompressorBandSettings(ratio = 1f) }
+            mbc.setBand(
+                i,
+                DynamicsProcessing.MbcBand(
+                    /* inUse = */ true, /* enabled = */ c.enabled, /* cutoffFrequency = */ cutoffs[i],
+                    /* attackTime = */ c.attackMs, /* releaseTime = */ c.releaseMs,
+                    /* ratio = */ band.ratio, /* threshold = */ band.thresholdDb,
+                    /* kneeWidth = */ COMPRESSOR_KNEE_DB, /* noiseGateThreshold = */ -90f,
+                    /* expanderRatio = */ 1f, /* preGain = */ 0f,
+                    /* postGain = */ if (c.enabled) band.gainDb else 0f,
+                ),
+            )
+        }
+        dp.setMbcAllChannelsTo(mbc)
+    }
+
     // Pós-EQ de 2 bandas: tudo até a frequência dos graves recebe o reforço; o
     // resto fica em 0 dB.
     private fun applyBass(dp: DynamicsProcessing, bass: BassSettings) {
@@ -108,6 +135,8 @@ class SessionEffectController {
     private companion object {
         const val TAG = "Resonare"
         const val BASS_BANDS = 2
+        const val COMPRESSOR_BANDS = 3
+        const val COMPRESSOR_KNEE_DB = 6f
         const val LIMITER_ATTACK_MS = 1f
         const val LIMITER_RATIO = 10f
     }
