@@ -44,7 +44,7 @@ internal object Infos {
     val PRESETS = InfoContent(
         title = "Presets",
         icon = RIcons.Save,
-        body = "Guarde o som atual (EQ, EQ dinâmico, graves, grave psicoacústico, clarity, compressor, nivelador, imagem estéreo, " +
+        body = "Guarde o som atual (EQ, EQ dinâmico, graves, grave psicoacústico, clarity, realce de diálogo, modo jogo, compressor, volume uniforme, imagem estéreo, " +
             "convolver, surround, crossfeed, alto-falante, volume e limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
             "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
             "entrou e o que foi ignorado antes de salvar.",
@@ -107,12 +107,68 @@ internal object Infos {
     )
 
     val LEVELER = InfoContent(
-        title = "Nivelador de volume",
+        title = "Volume uniforme",
         icon = RIcons.Leveler,
-        body = "Deixa músicas e vídeos com volume parecido: o que está baixo sobe devagar, o que está alto desce.\n\n" +
-            "Alvo: o volume que ele busca. Sobe até: o máximo que ele pode aumentar. Velocidade: quão rápido ele corrige.",
-        where = listOf(captureYes, sessionNo("Não existe no modo sessão")),
-        tip = "\"Normal\" serve para quase tudo. Use \"Lento\" em música, para não mexer na dinâmica de cada faixa.",
+        subtitle = "Nivelador de volume por LUFS",
+        body = "Deixa músicas, vídeos e apps com o mesmo volume: o que está baixo sobe devagar, o que está alto desce. " +
+            "Ele mede o volume do jeito do Spotify, do YouTube e das TVs (LUFS, norma ITU-R BS.1770), que é o volume " +
+            "que o ouvido sente, e não o pico do sinal.\n\n" +
+            "Se algo fica muito mais alto de repente (propaganda, vídeo estourado), ele desce bem mais rápido, para não assustar.",
+        points = listOf(
+            "Entre músicas" to "Mede os últimos 3 s. Música baixa e música alta acabam no mesmo volume, mas o refrão continua " +
+                "mais forte que a estrofe: a dinâmica de cada faixa fica.",
+            "Constante" to "Mede os últimos 0,4 s e segura o volume quase o tempo todo. Bom para TV e vídeo à noite (diálogo " +
+                "baixo e explosão alta ficam parecidos).",
+            "Alvo" to "O volume que ele busca, em LUFS. -14 é o do Spotify e do YouTube; -16, o da Apple Music; -18 a -23, " +
+                "mais baixo e com mais folga.",
+            "Sobe até" to "O máximo que ele pode aumentar (para não subir demais um áudio muito baixo ou o chiado).",
+            "Medidores" to "Na janela: o volume medido agora (LUFS), quanto ele está somando ou tirando e o volume que sai.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não mede o volume ali")),
+        tip = "Para ouvir música no aleatório ou trocar de app sem mexer no volume: \"Entre músicas\", alvo -16, velocidade " +
+            "Normal. Com o limitador ligado, alvos acima de -12 podem ficar achatados.",
+    )
+
+    val DIALOGUE = InfoContent(
+        title = "Realce de diálogo",
+        icon = RIcons.Dialogue,
+        body = "Deixa a fala mais clara em filmes, séries, vídeos e podcasts. Nos filmes a voz fica no centro e a trilha e os " +
+            "efeitos ficam espalhados; o Resonare realça a faixa da voz (em volta de 2,5 kHz, onde ficam as consoantes) " +
+            "no centro e pode abaixar o que está nos lados.",
+        points = listOf(
+            "Voz" to "Quanto a voz sobe (até +9 dB na faixa da fala).",
+            "Fundo" to "Quanto a trilha e a ambiência (os lados) descem enquanto alguém fala (até -8 dB).",
+            "Automático" to "Só age quando detecta fala no centro. Em música, silêncio ou som muito aberto, o realce recua " +
+                "sozinho. Desligado, age o tempo todo.",
+            "Medidor" to "Na janela: a barra \"Voz agora\" sobe quando ele detecta fala.",
+        ),
+        where = listOf(
+            captureYes,
+            sessionPartial("Só o realce fixo da voz (vira EQ); detectar a fala e abaixar o fundo ficam no modo captura"),
+        ),
+        tip = "Comece no \"Médio\". Filme com trilha alta: \"Forte\". Ouvindo música, deixe o automático ligado ou desligue o " +
+            "efeito. Combina com o Volume uniforme em \"Constante\" para ver filme à noite.",
+    )
+
+    val GAME = InfoContent(
+        title = "Modo jogo",
+        icon = RIcons.Game,
+        body = "Ajuda a ouvir o que importa no jogo: passos, recargas e sons ao longe ficam mais fáceis de ouvir, e as " +
+            "explosões não abafam o resto. Não usa antecipação, então não soma atraso.",
+        points = listOf(
+            "Passos" to "Realça os agudos (acima de 1,5 kHz) e, mais ainda, o \"toc\" de cada passo (até +9 dB no ataque).",
+            "Explosões" to "Segura os graves fortes (abaixo de 200 Hz): explosão e tiro grave não estouram nem cobrem o resto.",
+            "Sons baixos" to "O que está baixo sobe (até +12 dB); o que já está alto não muda. O silêncio não sobe (sem chiado).",
+            "Posição" to "Abre os lados de médios e agudos: fica mais fácil saber se o passo vem da esquerda ou da direita.",
+            "Baixa latência" to "No modo captura, usa blocos de 5 ms e um buffer pequeno, que cresce sozinho se o som falhar. " +
+                "Vale só enquanto o modo jogo está ligado.",
+        ),
+        where = listOf(
+            captureYes,
+            sessionPartial("Só a presença dos passos e um corte leve de graves (viram EQ); o resto fica no modo captura"),
+        ),
+        tip = "\"Competitivo\" para jogo de tiro com fone; \"Imersivo\" para jogo de história. O perfil \"Jogo\" já vem com ele " +
+            "ligado. O modo sessão não atrasa nada, mas a maioria dos jogos não anuncia a sessão: no celular, use o modo captura.",
     )
 
     val LIMITER = InfoContent(
@@ -282,7 +338,7 @@ internal object Infos {
         icon = RIcons.Wave,
         body = "Usa o efeito do próprio Android nos players que anunciam a sessão de áudio. É o caminho do Spotify, que " +
             "bloqueia a captura. Abra o player, dê play e veja se ele aparece na lista.\n\nAlguns efeitos não existem " +
-            "neste modo (nivelador, crossfeed, Brilho, grave virtual) e o EQ vai em faixas.",
+            "neste modo (volume uniforme, crossfeed, Brilho, grave virtual), o diálogo e o modo jogo ficam só com a parte de EQ, e o EQ vai em faixas.",
         tip = "Se um player aparecer \"sem EQ\", feche ele (deslize nos recentes) e abra de novo.",
     )
 
@@ -305,7 +361,7 @@ internal object Infos {
     val RESET_ALL = InfoContent(
         title = "Zerar tudo",
         icon = RIcons.Reset,
-        body = "Volta o perfil atual ao padrão: EQ plano; graves, clarity, compressor, nivelador, crossfeed e " +
+        body = "Volta o perfil atual ao padrão: EQ plano; graves, clarity, diálogo, modo jogo, compressor, volume uniforme, crossfeed e " +
             "alto-falante desligados; volume 0 dB e balanço no centro; limitador de fábrica. A chave geral fica como está.",
     )
 

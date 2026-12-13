@@ -13,7 +13,9 @@
 #include "resonare/compressor.hpp"
 #include "resonare/convolver.hpp"
 #include "resonare/crossfeed.hpp"
+#include "resonare/dialogue.hpp"
 #include "resonare/dynamic_eq.hpp"
+#include "resonare/game_mode.hpp"
 #include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
 #include "resonare/psycho_bass.hpp"
@@ -47,6 +49,8 @@ struct EngineParams {
     BassParams bass{};
     PsychoBassParams psychoBass{};
     ClarityParams clarity{};
+    DialogueParams dialogue{};
+    GameModeParams gameMode{};
     StereoImageParams stereoImage{};
     ConvolverParams convolver{};
     SurroundParams surround{};
@@ -59,7 +63,8 @@ struct EngineParams {
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> EQ dinâmico
-// -> reforço de graves -> grave psicoacústico -> clarity -> imagem estéreo ->
+// -> reforço de graves -> grave psicoacústico -> clarity -> realce de diálogo
+// -> modo jogo -> imagem estéreo ->
 // convolver -> surround virtual -> crossfeed -> nivelador de volume ->
 // compressor multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
@@ -105,6 +110,8 @@ public:
     void setPsychoBass(const PsychoBassParams& psychoBass);
     void setDynamicEq(const DynamicEqParams& dynamicEq);
     void setClarity(const ClarityParams& clarity);
+    void setDialogue(const DialogueParams& dialogue);
+    void setGameMode(const GameModeParams& gameMode);
     void setStereoImage(const StereoImageParams& stereoImage);
     void setSpeaker(const SpeakerParams& speaker);
     void setOutput(const OutputParams& output);
@@ -139,6 +146,15 @@ public:
     float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
     // Ganho atual do nivelador, em dB (positivo = subindo o volume).
     float levelerGainDb() const { return levelerGainDb_.load(std::memory_order_relaxed); }
+    // Volume medido pelo nivelador na entrada dele, em LUFS (-70 = silêncio ou desligado).
+    float levelerLoudnessLufs() const { return levelerLoudness_.load(std::memory_order_relaxed); }
+    // Realce de diálogo agindo agora: 0 a 1 (voz detectada).
+    float dialogueActivity() const { return dialogueActivity_.load(std::memory_order_relaxed); }
+    // Modo jogo, em dB: reforço dos passos (>= 0), redução dos graves (<= 0),
+    // reforço dos sons baixos (>= 0).
+    float gameFootstepDb() const { return gameFootstepDb_.load(std::memory_order_relaxed); }
+    float gameBoomDb() const { return gameBoomDb_.load(std::memory_order_relaxed); }
+    float gameQuietDb() const { return gameQuietDb_.load(std::memory_order_relaxed); }
     // Quanto a proteção do alto-falante está abaixando os graves, em dB (<= 0).
     float speakerProtectionDb() const { return speakerProtectionDb_.load(std::memory_order_relaxed); }
     // Maior redução de ganho de uma banda do compressor no último bloco, em dB (<= 0).
@@ -217,6 +233,8 @@ private:
     BassBoost bass_;
     PsychoBass psychoBass_;
     Clarity clarity_;
+    DialogueEnhancer dialogue_;
+    GameMode gameMode_;
     StereoImage stereoImage_;
     ConvolverStage convolver_;
     // Surround virtual: o mesmo motor de convolução, com a IR montada por
@@ -238,6 +256,11 @@ private:
     Limiter limiter_;
     std::atomic<float> gainReductionDb_{0.0f};
     std::atomic<float> levelerGainDb_{0.0f};
+    std::atomic<float> levelerLoudness_{-70.0f};
+    std::atomic<float> dialogueActivity_{0.0f};
+    std::atomic<float> gameFootstepDb_{0.0f};
+    std::atomic<float> gameBoomDb_{0.0f};
+    std::atomic<float> gameQuietDb_{0.0f};
     std::atomic<float> speakerProtectionDb_{0.0f};
     std::array<std::atomic<float>, MultibandCompressor::kBands> compressorReductionDb_{};
     std::array<std::atomic<float>, DynamicEq::kMaxBands> dynamicEqGainDb_{};

@@ -54,6 +54,8 @@ Engine::Engine(double sampleRate, std::size_t channels)
     bass_.prepare(sampleRate_, channels_);
     psychoBass_.prepare(sampleRate_, channels_);
     clarity_.prepare(sampleRate_, channels_);
+    dialogue_.prepare(sampleRate_, channels_);
+    gameMode_.prepare(sampleRate_, channels_);
     stereoImage_.prepare(sampleRate_, channels_);
     convolver_.prepare(sampleRate_, channels_);
     surround_.prepare(sampleRate_, channels_);
@@ -145,6 +147,18 @@ void Engine::setStereoImage(const StereoImageParams& stereoImage) {
 void Engine::setClarity(const ClarityParams& clarity) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.clarity = clarity;
+    publishLocked();
+}
+
+void Engine::setDialogue(const DialogueParams& dialogue) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.dialogue = dialogue;
+    publishLocked();
+}
+
+void Engine::setGameMode(const GameModeParams& gameMode) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.gameMode = gameMode;
     publishLocked();
 }
 
@@ -336,6 +350,8 @@ void Engine::applyTarget() {
         bass_.reset();
         psychoBass_.reset();
         clarity_.reset();
+        dialogue_.reset();
+        gameMode_.reset();
         stereoImage_.reset();
         convolver_.reset();
         surround_.reset();
@@ -351,6 +367,8 @@ void Engine::applyTarget() {
     bass_.setTarget(target_.bass, n);
     psychoBass_.setTarget(target_.psychoBass, n);
     clarity_.setTarget(target_.clarity, n);
+    dialogue_.setTarget(target_.dialogue, n);
+    gameMode_.setTarget(target_.gameMode, n);
     stereoImage_.setTarget(target_.stereoImage, n);
     convolver_.setTarget(target_.convolver, n);
     surround_.setTarget(surroundStage(target_.surround), n);
@@ -475,6 +493,8 @@ void Engine::process(float* interleaved, std::size_t frames) {
             bass_.tick(y);
             psychoBass_.tick(y);
             clarity_.tick(y);
+            dialogue_.tick(y);
+            gameMode_.tick(y);
             stereoImage_.tick(y);
             convolver_.tick(y);
             surround_.tick(y);
@@ -545,6 +565,11 @@ void Engine::publishMeters(bool bypassed) {
         for (auto& r : dynamicEqGainDb_) r.store(0.0f, std::memory_order_relaxed);
         gainReductionDb_.store(0.0f, std::memory_order_relaxed);
         levelerGainDb_.store(0.0f, std::memory_order_relaxed);
+        levelerLoudness_.store(-70.0f, std::memory_order_relaxed);
+        dialogueActivity_.store(0.0f, std::memory_order_relaxed);
+        gameFootstepDb_.store(0.0f, std::memory_order_relaxed);
+        gameBoomDb_.store(0.0f, std::memory_order_relaxed);
+        gameQuietDb_.store(0.0f, std::memory_order_relaxed);
         speakerProtectionDb_.store(0.0f, std::memory_order_relaxed);
         for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
         return;
@@ -552,6 +577,12 @@ void Engine::publishMeters(bool bypassed) {
     gainReductionDb_.store(static_cast<float>(20.0 * std::log10(std::max(minGain, 1e-6))),
                            std::memory_order_relaxed);
     levelerGainDb_.store(static_cast<float>(leveler_.gainDb() * wet_.current), std::memory_order_relaxed);
+    levelerLoudness_.store(static_cast<float>(leveler_.active() ? leveler_.loudnessLufs() : -70.0),
+                           std::memory_order_relaxed);
+    dialogueActivity_.store(static_cast<float>(dialogue_.activity() * wet_.current), std::memory_order_relaxed);
+    gameFootstepDb_.store(static_cast<float>(gameMode_.footstepDb() * wet_.current), std::memory_order_relaxed);
+    gameBoomDb_.store(static_cast<float>(gameMode_.boomDb() * wet_.current), std::memory_order_relaxed);
+    gameQuietDb_.store(static_cast<float>(gameMode_.quietDb() * wet_.current), std::memory_order_relaxed);
     speakerProtectionDb_.store(static_cast<float>(speaker_.protectionDb() * wet_.current), std::memory_order_relaxed);
     for (std::size_t b = 0; b < comp.size(); ++b) {
         compressorReductionDb_[b].store(static_cast<float>(comp[b]), std::memory_order_relaxed);
@@ -579,6 +610,10 @@ void Engine::reset() {
     psychoBass_.setTarget(target_.psychoBass, 0);
     clarity_.reset();
     clarity_.setTarget(target_.clarity, 0);
+    dialogue_.reset();
+    dialogue_.setTarget(target_.dialogue, 0);
+    gameMode_.reset();
+    gameMode_.setTarget(target_.gameMode, 0);
     stereoImage_.reset();
     stereoImage_.setTarget(target_.stereoImage, 0);
     convolver_.beginBlock();

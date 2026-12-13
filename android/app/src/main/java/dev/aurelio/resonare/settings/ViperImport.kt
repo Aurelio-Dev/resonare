@@ -17,6 +17,7 @@ import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.LevelerSettings
+import dev.aurelio.resonare.audio.LevelerWindow
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
@@ -648,8 +649,12 @@ object ViperImport {
                 targetDb = round1(t.toFloat().coerceIn(LevelerSettings.MIN_TARGET_DB, LevelerSettings.MAX_TARGET_DB)),
                 maxGainDb = round1(g.toFloat().coerceIn(0f, LevelerSettings.MAX_GAIN_DB)),
                 speedDbPerS = LevelerSettings.NORMAL,
+                window = LevelerWindow.SONGS,
             )
-            notes += ImportNote(ImportNote.Kind.APPROX, "LUFS do Viper virou o nivelador de volume (alvo ${fmt(leveler.targetDb)} dB). Só no modo captura.")
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "LUFS do Viper virou o Volume uniforme \"Entre músicas\" (alvo ${fmt(leveler.targetDb)} LUFS). Só no modo captura.",
+            )
         } else if (v.agcOn) {
             val speed = when {
                 (v.agcStrength ?: 100.0) <= 50 -> LevelerSettings.SLOW
@@ -657,10 +662,14 @@ object ViperImport {
                 else -> LevelerSettings.FAST
             }
             val maxGain = pctToDb(v.agcMaxGain ?: 400.0).toFloat().coerceIn(0f, LevelerSettings.MAX_GAIN_DB)
-            leveler = LevelerSettings(enabled = true, targetDb = d.leveler.targetDb, maxGainDb = round1(maxGain), speedDbPerS = speed)
+            // O Playback Gain Control do Viper reage rápido: vira o "Constante" (0,4 s).
+            leveler = LevelerSettings(
+                enabled = true, targetDb = d.leveler.targetDb, maxGainDb = round1(maxGain), speedDbPerS = speed,
+                window = LevelerWindow.CONSTANT,
+            )
             notes += ImportNote(
                 ImportNote.Kind.APPROX,
-                "Playback Gain Control virou o nivelador de volume (ganho máximo ${fmt(leveler.maxGainDb)} dB). Funciona diferente do Viper e só no modo captura.",
+                "Playback Gain Control virou o Volume uniforme \"Constante\" (ganho máximo ${fmt(leveler.maxGainDb)} dB). Funciona diferente do Viper e só no modo captura.",
             )
         }
 

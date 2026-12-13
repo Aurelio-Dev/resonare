@@ -46,6 +46,9 @@ import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.DialogueSettings
+import dev.aurelio.resonare.audio.GameModeSettings
+import dev.aurelio.resonare.audio.LevelerWindow
 import dev.aurelio.resonare.audio.DynamicBandSettings
 import dev.aurelio.resonare.audio.DynamicBandType
 import dev.aurelio.resonare.audio.DynamicEqSettings
@@ -79,9 +82,11 @@ internal enum class Effect(
     BASS("Reforço de graves", "Graves", RIcons.Bass, false),
     PSYCHO_BASS("Grave psicoacústico", "Grave virtual", RIcons.PsychoBass, true),
     CLARITY("Clarity", "Clarity", RIcons.Clarity, false),
+    DIALOGUE("Realce de diálogo", "Diálogo", RIcons.Dialogue, false),
+    GAME("Modo jogo", "Jogo", RIcons.Game, false),
     DYNAMIC_EQ("EQ dinâmico", "EQ dinâmico", RIcons.DynamicEq, true),
     COMPRESSOR("Compressor", "Compressor", RIcons.Compressor, false),
-    LEVELER("Nivelador de volume", "Nivelador", RIcons.Leveler, true),
+    LEVELER("Volume uniforme", "Vol. uniforme", RIcons.Leveler, true),
     LIMITER("Limitador", "Limitador", RIcons.Limiter, false),
     CONVOLVER("Convolver", "Convolver", RIcons.Convolver, true),
     SURROUND("Surround virtual", "Surround", RIcons.Surround, true),
@@ -95,6 +100,8 @@ internal enum class Effect(
         BASS -> eq.bass.enabled
         PSYCHO_BASS -> eq.psychoBass.enabled
         CLARITY -> eq.clarity.enabled
+        DIALOGUE -> eq.dialogue.enabled
+        GAME -> eq.gameMode.enabled
         DYNAMIC_EQ -> eq.dynamicEq.enabled
         STEREO_IMAGE -> eq.stereoImage.enabled
         COMPRESSOR -> eq.compressor.enabled
@@ -111,6 +118,8 @@ internal enum class Effect(
         BASS -> eq.copy(bass = eq.bass.copy(enabled = on))
         PSYCHO_BASS -> eq.copy(psychoBass = eq.psychoBass.copy(enabled = on))
         CLARITY -> eq.copy(clarity = eq.clarity.copy(enabled = on))
+        DIALOGUE -> eq.copy(dialogue = eq.dialogue.copy(enabled = on))
+        GAME -> eq.copy(gameMode = eq.gameMode.copy(enabled = on))
         DYNAMIC_EQ -> eq.copy(dynamicEq = eq.dynamicEq.copy(enabled = on))
         STEREO_IMAGE -> eq.copy(stereoImage = eq.stereoImage.copy(enabled = on))
         COMPRESSOR -> eq.copy(compressor = eq.compressor.copy(enabled = on))
@@ -127,11 +136,13 @@ internal enum class Effect(
     fun summary(eq: EqSettings): String = when (this) {
         BASS -> "${fmtDb(eq.bass.gainDb)} até ${fmtHz(eq.bass.frequencyHz)}" + if (eq.bass.dynamic) " · dinâmico" else ""
         CLARITY -> "${eq.clarity.mode.label} · ${fmtDb(eq.clarity.gainDb)}"
+        DIALOGUE -> (eq.dialogue.preset()?.label ?: "Personalizado") + if (eq.dialogue.adaptive) " · automático" else " · sempre"
+        GAME -> (eq.gameMode.preset()?.label ?: "Personalizado") + if (eq.gameMode.lowLatency) " · baixa latência" else ""
         PSYCHO_BASS -> (eq.psychoBass.preset()?.label ?: "Personalizado") + " · abaixo de ${fmtHz(eq.psychoBass.cutoffHz)}"
         DYNAMIC_EQ -> dynamicSummary(eq.dynamicEq)
         STEREO_IMAGE -> stereoSummary(eq.stereoImage)
         COMPRESSOR -> "3 bandas · " + (CompressorSettings.PRESETS.firstOrNull { eq.compressor.withPreset(it) == eq.compressor }?.label ?: "Personalizado")
-        LEVELER -> "Alvo ${fmtDb(eq.leveler.targetDb)} · ${levelerSpeedLabel(eq.leveler.speedDbPerS)}"
+        LEVELER -> "Alvo ${fmtLufs(eq.leveler.targetDb)} · ${eq.leveler.window.label}"
         LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}" + if (eq.limiter.driveDb > 0f) " · ganho ${fmtDb(eq.limiter.driveDb)}" else ""
         CONVOLVER -> (eq.convolver.irName?.let { ImpulseNames.display(it) } ?: "Nenhum arquivo") +
             if (eq.convolver.mix < 1f) " · mistura ${(eq.convolver.mix * 100).roundToInt()}%" else ""
@@ -154,6 +165,8 @@ internal enum class Effect(
     fun info(): InfoContent = when (this) {
         BASS -> Infos.BASS
         CLARITY -> Infos.CLARITY
+        DIALOGUE -> Infos.DIALOGUE
+        GAME -> Infos.GAME
         PSYCHO_BASS -> Infos.PSYCHO_BASS
         DYNAMIC_EQ -> Infos.DYNAMIC_EQ
         STEREO_IMAGE -> Infos.STEREO_IMAGE
@@ -192,12 +205,8 @@ private fun dynamicSummary(d: DynamicEqSettings): String {
     return count + " · " + (d.preset()?.label ?: "Personalizado")
 }
 
-private fun levelerSpeedLabel(v: Float) = when (v) {
-    LevelerSettings.SLOW -> "Lento"
-    LevelerSettings.FAST -> "Rápido"
-    LevelerSettings.NORMAL -> "Normal"
-    else -> "Personalizado"
-}
+/** "-16 LUFS", "-14,5 LUFS". */
+internal fun fmtLufs(v: Float): String = fmtDb(v).removeSuffix(" dB") + " LUFS"
 
 internal fun balanceLabel(v: Float): String {
     val r = v.roundToInt()
@@ -256,6 +265,8 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
                 Effect.BASS -> BassControls(eq.bass)
                 Effect.PSYCHO_BASS -> PsychoBassControls(eq.psychoBass, eq.bass.enabled)
                 Effect.CLARITY -> ClarityControls(eq.clarity)
+                Effect.DIALOGUE -> DialogueControls(eq.dialogue, eq.clarity.enabled && eq.clarity.mode == ClarityMode.PRESENCE)
+                Effect.GAME -> GameControls(eq.gameMode, eq.compressor.enabled)
                 Effect.DYNAMIC_EQ -> DynamicEqControls(eq.dynamicEq)
                 Effect.STEREO_IMAGE -> StereoImageControls(eq.stereoImage, eq.surround.enabled || eq.crossfeed.enabled)
                 Effect.COMPRESSOR -> CompressorControls(eq.compressor)
@@ -638,14 +649,110 @@ private fun CompressorControls(comp: CompressorSettings) {
 private fun LevelerControls(lev: LevelerSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(l: LevelerSettings) = updateEq { it.copy(leveler = l) }
-    DbSlider("Alvo", lev.targetDb, LevelerSettings.MIN_TARGET_DB, LevelerSettings.MAX_TARGET_DB) { update(lev.copy(targetDb = it)) }
+    CaptureOnlyNote("O volume uniforme")
+    SubTitle("Medida")
+    ChoiceRow(LevelerWindow.entries.map { it.label }, LevelerWindow.entries.indexOf(lev.window)) { i ->
+        update(lev.copy(window = LevelerWindow.entries[i]))
+    }
+    Note(
+        if (lev.window == LevelerWindow.SONGS) {
+            "Mede os últimos 3 s: iguala músicas, vídeos e apps sem achatar a dinâmica de cada faixa."
+        } else {
+            "Mede os últimos 0,4 s: segura o volume quase o tempo todo (bom para TV e vídeo à noite)."
+        },
+    )
+    ValueSlider("Alvo", lev.targetDb, LevelerSettings.MIN_TARGET_DB, LevelerSettings.MAX_TARGET_DB, 0.5f, { fmtLufs(it) }) {
+        update(lev.copy(targetDb = it))
+    }
     DbSlider("Sobe até", lev.maxGainDb, 0f, LevelerSettings.MAX_GAIN_DB) { update(lev.copy(maxGainDb = it)) }
     SubTitle("Velocidade")
     val speeds = listOf(LevelerSettings.SLOW, LevelerSettings.NORMAL, LevelerSettings.FAST)
     ChoiceRow(listOf("Lento", "Normal", "Rápido"), speeds.indexOf(lev.speedDbPerS)) { i -> update(lev.copy(speedDbPerS = speeds[i])) }
     if (status is CaptureStatus.Running && lev.enabled) {
+        val lufs = rememberMeter { ResonareState.levelerLoudnessLufs }
         val gain = rememberMeter { ResonareState.levelerGainDb }
+        val silent = lufs <= -69.5f
+        MeterRow("Medido", (lufs + 60f) / 60f, if (silent) "silêncio" else fmtLufs(lufs), Rc.cyan)
         MeterRow("Ganho agora", abs(gain) / 12f, fmtDb(gain), Rc.accent)
+        if (!silent) Note("Saída perto de ${fmtLufs(lufs + gain)} (alvo ${fmtLufs(lev.targetDb)}).")
+    }
+}
+
+@Composable
+private fun DialogueControls(d: DialogueSettings, presenceOn: Boolean) {
+    val status by ResonareState.capture.collectAsState()
+    fun update(n: DialogueSettings) = updateEq { it.copy(dialogue = n) }
+    if (status !is CaptureStatus.Running) {
+        Note(
+            "No modo sessão (Spotify) só entra o realce fixo da voz. Detectar a fala e abaixar o fundo só funcionam no modo captura.",
+            Rc.warn,
+        )
+    }
+    SubTitle("Intensidade")
+    ChoiceRow(DialogueSettings.PRESETS.map { it.label }, d.preset()?.let { DialogueSettings.PRESETS.indexOf(it) } ?: -1) { i ->
+        update(d.withPreset(DialogueSettings.PRESETS[i]))
+    }
+    ValueSlider("Voz", d.amount * 100f, 0f, 100f, 5f, { fmtDb(it / 100f * DialogueSettings.MAX_BOOST_DB) }) {
+        update(d.copy(amount = it / 100f))
+    }
+    ValueSlider("Fundo", d.background * 100f, 0f, 100f, 5f, {
+        val k = 1f - DialogueSettings.MAX_DUCK * it / 100f
+        fmtDb((20 * kotlin.math.log10(k.toDouble())).toFloat())
+    }) { update(d.copy(background = it / 100f)) }
+    LabeledSwitch("Só quando houver fala (automático)", d.adaptive) { update(d.copy(adaptive = it)) }
+    if (status is CaptureStatus.Running && d.enabled) {
+        val a = rememberMeter { ResonareState.dialogueActivity }
+        MeterRow("Voz agora", a, pct(a * 100f), Rc.cyan)
+        if (d.adaptive) Note("A barra sobe quando há fala no centro; em música ou silêncio o realce recua sozinho.")
+    }
+    if (d.enabled && presenceOn) {
+        Note("O Clarity em Presença também realça a região da voz. Se ficar estridente, abaixe um dos dois.", Rc.muted)
+    }
+}
+
+@Composable
+private fun GameControls(g: GameModeSettings, compressorOn: Boolean) {
+    val status by ResonareState.capture.collectAsState()
+    fun update(n: GameModeSettings) = updateEq { it.copy(gameMode = n) }
+    val running = status is CaptureStatus.Running
+    if (!running) {
+        Note(
+            "No modo sessão (Spotify) só a presença dos passos e um corte leve de graves funcionam. Para jogos, ligue o modo captura.",
+            Rc.warn,
+        )
+    }
+    SubTitle("Estilo")
+    ChoiceRow(GameModeSettings.PRESETS.map { it.label }, g.preset()?.let { GameModeSettings.PRESETS.indexOf(it) } ?: -1) { i ->
+        update(g.withPreset(GameModeSettings.PRESETS[i]))
+    }
+    ValueSlider("Passos", g.footsteps * 100f, 0f, 100f, 5f, { pct(it) }) { update(g.copy(footsteps = it / 100f)) }
+    ValueSlider("Explosões", g.boom * 100f, 0f, 100f, 5f, { if (it == 0f) "Livres" else pct(it) }) {
+        update(g.copy(boom = it / 100f))
+    }
+    ValueSlider("Sons baixos", g.quiet * 100f, 0f, 100f, 5f, { pct(it) }) { update(g.copy(quiet = it / 100f)) }
+    ValueSlider("Posição", g.spatial * 100f, 0f, 100f, 5f, { pct(it) }) { update(g.copy(spatial = it / 100f)) }
+    LabeledSwitch("Baixa latência (modo captura)", g.lowLatency) { update(g.copy(lowLatency = it)) }
+    if (running) {
+        val ms = rememberMeter { ResonareState.captureLatencyMs }
+        val low = ResonareState.lowLatencyActive
+        Note(
+            "Atraso do Resonare agora: ~${ms.roundToInt()} ms" + (if (low) " (baixa latência)" else "") +
+                ". O Android soma mais um pouco para levar o som até o app e de volta.",
+            Rc.cyan,
+        )
+        if (g.enabled) {
+            val foot = rememberMeter { ResonareState.gameFootstepDb }
+            val boom = rememberMeter { ResonareState.gameBoomDb }
+            val quiet = rememberMeter { ResonareState.gameQuietDb }
+            MeterRow("Passos", foot / 9f, fmtDb(foot), Rc.accent)
+            MeterRow("Explosões", -boom / 12f, fmtDb(boom), Rc.cyan)
+            MeterRow("Baixos", quiet / 12f, fmtDb(quiet), Rc.accent)
+        }
+    } else {
+        Note("O modo sessão não atrasa o som. A baixa latência vale para o modo captura.", Rc.muted)
+    }
+    if (g.enabled && compressorOn && g.quiet > 0f) {
+        Note("O compressor também está ligado. Junto com \"Sons baixos\" o som pode ficar achatado; se cansar, desligue um dos dois.", Rc.muted)
     }
 }
 

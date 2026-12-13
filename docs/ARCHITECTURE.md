@@ -56,13 +56,29 @@ interno e mantém a ABI estável.
      harmônicos pares de um retificador sobre os agudos, ~15 dB abaixo deles)
      e Presença (XHiFi: passa-faixa de uma oitava e meia em volta da
      frequência). Troca de modo por crossfade dos ganhos.
-  7. Imagem estéreo (`stereo_image.hpp`): meio/lados (M/S); os lados são
+  7. Realce de diálogo (`dialogue.hpp`): meio/lados; o meio ganha um realce
+     de presença em paralelo (passa-faixa RBJ de ganho 1 em 2,5 kHz, Q 0,8,
+     até +9 dB) e os lados descem até -8 dB ("abaixar o fundo"). Detector de
+     fala: energia da faixa 250 Hz-4 kHz do meio sobre a energia total
+     (médias de 50 ms); razão de 0,35 a 0,7 vira confiança 0 a 1 (ataque
+     30 ms, soltura 400 ms). Sem o adaptativo, age sempre. Em mono/multicanal
+     cada canal é "meio".
+  8. Modo jogo (`game_mode.hpp`): três faixas por LR4 em 200 Hz e 1,5 kHz
+     (com passa-tudo; zerado = só fase). Graves: compressor rápido (limiar
+     -24 dBFS, razão até 4:1, até -12 dB). Médios + agudos: compressão para
+     cima (abaixo de -35 dBFS sobe metade da distância, até +12 dB, parando
+     entre -65 e -75 dBFS). Agudos: +3 dB fixos e realce de transientes
+     (envelope de pico rápido 1/40 ms sobre lento 50/300 ms, até +6 dB).
+     Estéreo: lados de médios e agudos até +4,6 dB. Detectores ligados entre
+     os canais; ganhos recalculados a cada 8 amostras e interpolados. Sem
+     antecipação (não soma latência).
+  9. Imagem estéreo (`stereo_image.hpp`): meio/lados (M/S); os lados são
      divididos em graves, médios e agudos por cruzamentos Linkwitz-Riley de
      4ª ordem (com passa-tudo de compensação, e o meio passa pelos mesmos
      passa-tudos para ficar em fase) e cada faixa tem sua largura (0 a 200%).
      Mono não muda. Um medidor de correlação estéreo (média de ~300 ms) na
      saída do motor ajuda a evitar fase invertida.
-  8. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
+  10. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
      .wav; mono, estéreo ou true stereo de 4 canais na ordem E->E, E->D,
      D->E, D->D) com convolução particionada **sem latência**: as primeiras
      64 amostras da IR são um FIR direto e o resto vai em segmentos FFT
@@ -77,7 +93,7 @@ interno e mantém a ABI estável.
      volta por uma fila atômica e é apagada no thread de controle: o áudio
      nunca aloca nem libera. Mistura, ganho e cross-channel com rampa. FFT
      real própria (`fft.hpp`, radix-2).
-  9. Surround virtual para fone (`surround.hpp`): virtualização binaural de
+  11. Surround virtual para fone (`surround.hpp`): virtualização binaural de
      duas caixas de som. No thread de controle monta-se uma BRIR de 4 canais
      (true stereo) que toca num segundo `ConvolverStage`, sem latência e com
      crossfade ao trocar. A BRIR soma o som direto das caixas (a ±ângulo, à
@@ -91,31 +107,36 @@ interno e mantém a ABI estável.
      (cepstro, 1/3 de oitava) deixa o resultado plano em média e um ganho de
      compensação mantém o volume do som mono. A HRTF genérica embutida é a
      MIT KEMAR (Gardner e Martin, MIT Media Lab).
-  10. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  12. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  11. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
-     parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
-     1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
+  13. Volume uniforme / nivelador (`leveler.hpp`): mede o volume em LUFS
+     como a ITU-R BS.1770 (ponderação K com os coeficientes exatos da norma
+     em qualquer taxa, blocos de 100 ms, soma dos canais, -0,691 dB): janela
+     momentânea (400 ms, modo "Constante") ou curta (3 s, modo "Entre
+     músicas"; nesse modo a momentânea manda quando passa a curta em mais de
+     3 LU, para reagir a um salto). Leva o ganho devagar (dB/s) até o alvo.
      Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
-     mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
-     alvo), para não puxar chiado.
-  12. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+     mais rápido do que sobe (12x se a saída passaria o alvo em mais de
+     10 LU: "susto") e congela o ganho no silêncio (abaixo de -70 LUFS ou
+     30 dB abaixo do alvo), para não puxar chiado. `LoudnessMeter` é
+     público (testes calibram com o seno de 997 Hz da norma: -3,01 LUFS).
+  14. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  13. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+  15. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
      4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
      retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
      proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
      faixa de baixo é abaixada quando passaria de -9 dBFS.
-  14. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
-  15. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+  16. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  17. Mistura liga/desliga do motor (volume e balanço também ficam de fora
      com a chave geral desligada).
-  16. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  18. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
@@ -124,8 +145,9 @@ interno e mantém a ABI estável.
 - Planejado (provisório): o grave psicoacústico completo (para fone) fica para a
   v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do
-  nivelador, redução de cada banda do compressor e da proteção do
-  alto-falante.
+  nivelador e volume medido (LUFS), redução de cada banda do compressor e da
+  proteção do alto-falante, ganho de cada banda do EQ dinâmico, correlação
+  estéreo, atividade do realce de diálogo e ganhos do modo jogo.
 
 ### Troca de parâmetros (sem alocação, sem lock, sem estalos)
 
@@ -178,8 +200,9 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   entrada, um por canal (é assim que o balanço funciona); o EQ no
   pré-EQ (que só tem faixas de ganho fixo, sem filtros paramétricos: a curva do
   EQ gráfico ou paramétrico é calculada com os mesmos filtros do núcleo e vai
-  em 31 faixas de 1/3 de oitava, ou 16/10 se o aparelho recusar; o clarity e o
-  corte do alto-falante entram somados nessa curva); o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
+  em 31 faixas de 1/3 de oitava, ou 16/10 se o aparelho recusar; o clarity, o
+  corte do alto-falante e a parte fixa do realce de diálogo e do modo jogo
+  entram somados nessa curva); o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
   parâmetros; o Galaxy S25 recusa qualquer banda do MBC, então lá o compressor
   só existe no modo captura e o app avisa no cartão); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
@@ -204,6 +227,12 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   (`capture_processor.cpp`) processa no próprio buffer; o `AudioTrack` (baixa
   latência, `ALLOW_CAPTURE_BY_NONE`) toca. O próprio app fica fora da captura
   (`excludeUid`), para não virar microfonia.
+- Baixa latência (modo jogo ligado com "Baixa latência"): blocos de 5 ms,
+  buffer de saída começando em 15 ms (`setBufferSizeInFrames`) e crescendo
+  um bloco a cada underrun até parar de falhar; a escrita não bloqueia e o
+  excesso é descartado (o atraso não acumula). Ao entrar, o que estava
+  esperando na captura é jogado fora. A troca é feita no próprio laço, sem
+  reiniciar a captura.
 - Thread de áudio sem alocação e sem lock: os ajustes da tela vão direto para
   o núcleo (`Engine::setParams`), que os aplica com transição suave (veja
   "Troca de parâmetros" acima). Mexer nos sliders não deve estalar.

@@ -2,13 +2,15 @@ package dev.aurelio.resonare.audio
 
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), EQ dinâmico,
- * pré-amplificação, reforço de graves, grave psicoacústico, clarity, imagem
- * estéreo, crossfeed, nivelador de volume, compressor multibanda, otimização
- * de alto-falante, volume/balanço, convolver, surround virtual e limitador
- * final. A mesma configuração alimenta o modo sessão (DynamicsProcessing) e o
- * modo captura (núcleo C++). EQ dinâmico, grave psicoacústico, imagem
- * estéreo, convolver, surround, crossfeed, nivelador, o brilho do clarity e o
- * grave virtual/proteção do alto-falante só existem no modo captura.
+ * pré-amplificação, reforço de graves, grave psicoacústico, clarity, realce
+ * de diálogo, modo jogo, imagem estéreo, crossfeed, volume uniforme
+ * (nivelador), compressor multibanda, otimização de alto-falante,
+ * volume/balanço, convolver, surround virtual e limitador final. A mesma
+ * configuração alimenta o modo sessão (DynamicsProcessing) e o modo captura
+ * (núcleo C++). EQ dinâmico, grave psicoacústico, imagem estéreo, convolver,
+ * surround, crossfeed, volume uniforme, o brilho do clarity e o grave
+ * virtual/proteção do alto-falante só existem no modo captura; realce de
+ * diálogo e modo jogo têm no modo sessão só a parte que é EQ fixo.
  *
  * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
  * está valendo. Trocar de modo não perde o que foi ajustado no outro.
@@ -23,6 +25,8 @@ data class EqSettings(
     val bass: BassSettings = BassSettings(),
     val psychoBass: PsychoBassSettings = PsychoBassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
+    val dialogue: DialogueSettings = DialogueSettings(),
+    val gameMode: GameModeSettings = GameModeSettings(),
     val stereoImage: StereoImageSettings = StereoImageSettings(),
     val convolver: ConvolverSettings = ConvolverSettings(),
     val surround: SurroundSettings = SurroundSettings(),
@@ -621,16 +625,20 @@ data class CrossfeedSettings(
 }
 
 /**
- * Nivelador de volume: leva o volume médio devagar até [targetDb] (aprox.
- * LUFS). Música baixa sobe até [maxGainDb]; música alta desce até 12 dB.
- * [speedDbPerS] é a velocidade de subida (a descida é 4x mais rápida). Só no
- * modo captura.
+ * Volume uniforme (nivelador de volume): mede o volume em LUFS (o padrão do
+ * Spotify e do YouTube) e leva o ganho devagar até [targetDb]. Música baixa
+ * sobe até [maxGainDb]; música alta desce até 12 dB. [speedDbPerS] é a
+ * velocidade de subida (a descida é 4x mais rápida, e mais ainda num susto).
+ * [window]: "Entre músicas" mede 3 s (iguala músicas e apps sem mexer na
+ * dinâmica de cada faixa); "Constante" mede 0,4 s (TV à noite). Só no modo
+ * captura.
  */
 data class LevelerSettings(
     val enabled: Boolean = false,
     val targetDb: Float = -16f,
     val maxGainDb: Float = 12f,
     val speedDbPerS: Float = 3f,
+    val window: LevelerWindow = LevelerWindow.SONGS,
 ) {
     companion object {
         const val MIN_TARGET_DB = -30f
@@ -639,6 +647,93 @@ data class LevelerSettings(
         const val SLOW = 1f
         const val NORMAL = 3f
         const val FAST = 8f
+    }
+}
+
+/** Janela de medida do volume uniforme. [id] vai para o arquivo salvo (não mudar). */
+enum class LevelerWindow(val id: String, val label: String) {
+    /** Volume curto do LUFS (3 s). */
+    SONGS("musicas", "Entre músicas"),
+    /** Volume momentâneo do LUFS (0,4 s). Era o único modo até o app 0.15. */
+    CONSTANT("constante", "Constante"),
+    ;
+
+    companion object {
+        fun byId(id: String?): LevelerWindow? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * Realce de diálogo: realça a faixa da voz no centro do estéreo ([amount],
+ * 0 a 1 = 0 a +9 dB em volta de 2,5 kHz) e abaixa os lados, onde ficam
+ * trilha e ambiência ([background], 0 a 1 = 0 a -8 dB). Com [adaptive], só
+ * age quando detecta fala no centro. No modo sessão vira um realce fixo da
+ * faixa da voz (sem detecção e sem abaixar o fundo).
+ */
+data class DialogueSettings(
+    val enabled: Boolean = false,
+    val amount: Float = 0.55f,
+    val background: Float = 0.35f,
+    val adaptive: Boolean = true,
+) {
+    fun withPreset(p: Preset) = copy(amount = p.amount, background = p.background)
+
+    /** O preset que bate com os ajustes, ou null (personalizado). */
+    fun preset(): Preset? = PRESETS.firstOrNull { withPreset(it) == this }
+
+    data class Preset(val label: String, val amount: Float, val background: Float)
+
+    companion object {
+        /** Realce máximo da voz (amount = 1), como no núcleo. */
+        const val MAX_BOOST_DB = 9f
+        /** Quanto os lados descem com background = 1 (fração), como no núcleo. */
+        const val MAX_DUCK = 0.6f
+        const val PRESENCE_HZ = 2500.0
+        const val PRESENCE_Q = 0.8
+        val PRESETS = listOf(
+            Preset("Leve", 0.3f, 0.15f),
+            Preset("Médio", 0.55f, 0.35f),
+            Preset("Forte", 0.85f, 0.6f),
+        )
+    }
+}
+
+/**
+ * Modo jogo. [footsteps]: presença e realce de transientes acima de 1,5 kHz
+ * (passos, recargas); [boom]: compressão dos graves abaixo de 200 Hz
+ * (explosões); [quiet]: compressão para cima (sons baixos sobem); [spatial]:
+ * lados de médios e agudos (posição). Tudo de 0 a 1. [lowLatency]: no modo
+ * captura, blocos e buffer menores enquanto o modo jogo está ligado (menos
+ * atraso, um pouco mais de risco de falhas no som). No modo sessão só a parte
+ * fixa (presença dos passos e um corte leve de graves) existe, como EQ.
+ */
+data class GameModeSettings(
+    val enabled: Boolean = false,
+    val footsteps: Float = 0.6f,
+    val boom: Float = 0.5f,
+    val quiet: Float = 0.5f,
+    val spatial: Float = 0.3f,
+    val lowLatency: Boolean = true,
+) {
+    fun withPreset(p: Preset) = copy(footsteps = p.footsteps, boom = p.boom, quiet = p.quiet, spatial = p.spatial)
+
+    /** O preset que bate com os ajustes, ou null (personalizado). */
+    fun preset(): Preset? = PRESETS.firstOrNull { withPreset(it) == this }
+
+    data class Preset(val label: String, val footsteps: Float, val boom: Float, val quiet: Float, val spatial: Float)
+
+    companion object {
+        /** Presença fixa dos passos com footsteps = 1 (o realce de transientes soma até +6 dB no modo captura). */
+        const val FOOTSTEP_STATIC_DB = 3f
+        /** No modo sessão, o "segurar explosões" vira um corte fixo de graves de até este valor. */
+        const val SESSION_BOOM_CUT_DB = 3f
+        const val LOW_CROSSOVER_HZ = 200.0
+        const val HIGH_CROSSOVER_HZ = 1500.0
+        val PRESETS = listOf(
+            Preset("Competitivo", 0.9f, 0.7f, 0.8f, 0.5f),
+            Preset("Equilibrado", 0.6f, 0.5f, 0.5f, 0.3f),
+            Preset("Imersivo", 0.3f, 0.1f, 0.2f, 0.2f),
+        )
     }
 }
 

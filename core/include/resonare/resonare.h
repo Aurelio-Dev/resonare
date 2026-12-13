@@ -78,12 +78,33 @@ float resonare_speaker_protection_db(const resonare_engine* engine);
  */
 void resonare_set_crossfeed(resonare_engine* engine, int enabled, double cutoff_hz, double feed_db);
 /*
- * Nivelador de volume: leva o volume médio (aprox. LUFS) devagar até
- * target_db (-30 a -6). Sobe no máximo max_gain_db (0 a 18), desce no máximo
- * 12 dB. speed_db_per_s: 0,5 a 20 dB/s para subir (desce 4x mais rápido).
+ * Volume uniforme (nivelador): mede o volume em LUFS (ITU-R BS.1770) e leva o
+ * ganho devagar até target_db (-30 a -6 LUFS). Sobe no máximo max_gain_db (0 a
+ * 18), desce no máximo 12 dB. speed_db_per_s: 0,5 a 20 dB/s para subir (desce
+ * 4x mais rápido). window: 0 = momentânea (400 ms, reage rápido), 1 = curta
+ * (3 s, "entre músicas": não mexe na dinâmica de cada faixa).
  */
 void resonare_set_leveler(resonare_engine* engine, int enabled, double target_db, double max_gain_db,
-                          double speed_db_per_s);
+                          double speed_db_per_s, int window);
+/* Volume medido pelo nivelador (LUFS, na janela escolhida). -70 = silêncio ou desligado. */
+float resonare_leveler_loudness_lufs(const resonare_engine* engine);
+/*
+ * Realce de diálogo: realce de presença no centro (amount 0 a 1 = 0 a +9 dB)
+ * e lados mais baixos (background 0 a 1 = 0 a ~-8 dB). adaptive: só age
+ * quando detecta fala no centro.
+ */
+void resonare_set_dialogue(resonare_engine* engine, int enabled, double amount, double background, int adaptive);
+/* Realce de diálogo agindo agora: 0 a 1. Qualquer thread. */
+float resonare_dialogue_activity(const resonare_engine* engine);
+/*
+ * Modo jogo (0 a 1 cada): footsteps = presença e transientes dos agudos
+ * (passos), boom = compressão dos graves (explosões), quiet = compressão para
+ * cima (sons baixos), spatial = lados de médios e agudos (posição).
+ */
+void resonare_set_game_mode(resonare_engine* engine, int enabled, double footsteps, double boom, double quiet,
+                            double spatial);
+/* Modo jogo agora, em dB: which 0 = reforço dos passos, 1 = redução dos graves, 2 = reforço dos sons baixos. */
+float resonare_game_mode_db(const resonare_engine* engine, int which);
 /* Uma banda do compressor multibanda. */
 typedef struct {
     double threshold_db; /* -60 a 0 dBFS */

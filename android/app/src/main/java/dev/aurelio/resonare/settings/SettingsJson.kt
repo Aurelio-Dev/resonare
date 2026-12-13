@@ -21,6 +21,9 @@ import dev.aurelio.resonare.audio.HeadphoneCorrection
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
 import dev.aurelio.resonare.audio.LevelerSettings
+import dev.aurelio.resonare.audio.LevelerWindow
+import dev.aurelio.resonare.audio.DialogueSettings
+import dev.aurelio.resonare.audio.GameModeSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
@@ -151,6 +154,21 @@ object SettingsJson {
             put("targetDb", s.leveler.targetDb.toDouble())
             put("maxGainDb", s.leveler.maxGainDb.toDouble())
             put("speedDbPerS", s.leveler.speedDbPerS.toDouble())
+            put("window", s.leveler.window.id)
+        })
+        put("dialogue", JSONObject().apply {
+            put("enabled", s.dialogue.enabled)
+            put("amount", s.dialogue.amount.toDouble())
+            put("background", s.dialogue.background.toDouble())
+            put("adaptive", s.dialogue.adaptive)
+        })
+        put("gameMode", JSONObject().apply {
+            put("enabled", s.gameMode.enabled)
+            put("footsteps", s.gameMode.footsteps.toDouble())
+            put("boom", s.gameMode.boom.toDouble())
+            put("quiet", s.gameMode.quiet.toDouble())
+            put("spatial", s.gameMode.spatial.toDouble())
+            put("lowLatency", s.gameMode.lowLatency)
         })
         put("compressor", JSONObject().apply {
             val c = s.compressor
@@ -405,6 +423,32 @@ object SettingsJson {
                 maxGainDb = l.float("maxGainDb", ld.maxGainDb).clamp(0f, LevelerSettings.MAX_GAIN_DB),
                 speedDbPerS = l.float("speedDbPerS", ld.speedDbPerS)
                     .clamp(LevelerSettings.SLOW, LevelerSettings.FAST),
+                // Arquivo do app 0.15 ou antes, com o nivelador ligado: ele media
+                // 0,4 s, que hoje é o "Constante". Não muda o som de quem atualiza.
+                window = LevelerWindow.byId(l?.optString("window"))
+                    ?: if (l != null && l.bool("enabled", false)) LevelerWindow.CONSTANT else ld.window,
+            )
+        }
+
+        val dialogue = o.optJSONObject("dialogue").let { v ->
+            val dd = d.dialogue
+            DialogueSettings(
+                enabled = v.bool("enabled", dd.enabled),
+                amount = v.float("amount", dd.amount).clamp(0f, 1f),
+                background = v.float("background", dd.background).clamp(0f, 1f),
+                adaptive = v.bool("adaptive", dd.adaptive),
+            )
+        }
+
+        val gameMode = o.optJSONObject("gameMode").let { v ->
+            val gd = d.gameMode
+            GameModeSettings(
+                enabled = v.bool("enabled", gd.enabled),
+                footsteps = v.float("footsteps", gd.footsteps).clamp(0f, 1f),
+                boom = v.float("boom", gd.boom).clamp(0f, 1f),
+                quiet = v.float("quiet", gd.quiet).clamp(0f, 1f),
+                spatial = v.float("spatial", gd.spatial).clamp(0f, 1f),
+                lowLatency = v.bool("lowLatency", gd.lowLatency),
             )
         }
 
@@ -459,6 +503,8 @@ object SettingsJson {
             bass = bass,
             psychoBass = psychoBass,
             clarity = clarity,
+            dialogue = dialogue,
+            gameMode = gameMode,
             stereoImage = stereoImage,
             convolver = convolver,
             surround = surround,

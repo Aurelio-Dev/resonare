@@ -58,8 +58,9 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
      * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
      * limitador, ganho do nivelador, redução de cada banda do compressor,
      * redução da proteção do alto-falante (dB), correlação estéreo (-1 a 1)
-     * e ganho de cada banda do EQ dinâmico (dB). Não aloca: chamar no thread
-     * de áudio logo depois do process.
+     * ganho de cada banda do EQ dinâmico (dB), volume medido (LUFS),
+     * atividade do diálogo e medidores do modo jogo. Não aloca: chamar no
+     * thread de áudio logo depois do process.
      */
     fun readMeters(out: FloatArray) = nativeMeters(handle, out)
 
@@ -94,9 +95,11 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
         /**
          * Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves,
          * médios, agudos), [5] alto-falante, [6] correlação estéreo, [7..14]
-         * ganho de cada banda do EQ dinâmico.
+         * ganho de cada banda do EQ dinâmico, [15] volume medido pelo
+         * nivelador (LUFS), [16] atividade do realce de diálogo (0 a 1),
+         * [17..19] modo jogo: passos, graves, sons baixos (dB).
          */
-        const val METERS = 15
+        const val METERS = 20
 
         /** Bandas do EQ dinâmico no núcleo (DynamicEq::kMaxBands). */
         const val DYNAMIC_BANDS = 8
@@ -151,6 +154,11 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
                     b.thresholdDb.toDouble(), b.rangeDb.toDouble(), b.attackMs.toDouble(), b.releaseMs.toDouble(), b.below.d(),
                 )
             }
+            out += if (v.window == LevelerWindow.CONSTANT) 0.0 else 1.0
+            val dl = s.dialogue
+            out += listOf(dl.enabled.d(), dl.amount.toDouble(), dl.background.toDouble(), dl.adaptive.d())
+            val g = s.gameMode
+            out += listOf(g.enabled.d(), g.footsteps.toDouble(), g.boom.toDouble(), g.quiet.toDouble(), g.spatial.toDouble())
             return out.toDoubleArray()
         }
 

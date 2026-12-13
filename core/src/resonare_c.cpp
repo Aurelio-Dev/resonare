@@ -114,14 +114,53 @@ void resonare_set_crossfeed(resonare_engine* e, int enabled, double cutoff_hz, d
 }
 
 void resonare_set_leveler(resonare_engine* e, int enabled, double target_db, double max_gain_db,
-                          double speed_db_per_s) {
+                          double speed_db_per_s, int window) {
     if (!e) return;
     resonare::LevelerParams p;
     p.enabled = enabled != 0;
     p.targetDb = target_db;
     p.maxGainDb = max_gain_db;
     p.speedDbPerS = speed_db_per_s;
+    p.window = window == 0 ? resonare::LevelerWindow::Momentary : resonare::LevelerWindow::ShortTerm;
     e->engine.setLeveler(p);
+}
+
+float resonare_leveler_loudness_lufs(const resonare_engine* e) {
+    return e ? e->engine.levelerLoudnessLufs() : -70.0f;
+}
+
+void resonare_set_dialogue(resonare_engine* e, int enabled, double amount, double background, int adaptive) {
+    if (!e) return;
+    resonare::DialogueParams p;
+    p.enabled = enabled != 0;
+    p.amount = amount;
+    p.background = background;
+    p.adaptive = adaptive != 0;
+    e->engine.setDialogue(p);
+}
+
+float resonare_dialogue_activity(const resonare_engine* e) { return e ? e->engine.dialogueActivity() : 0.0f; }
+
+void resonare_set_game_mode(resonare_engine* e, int enabled, double footsteps, double boom, double quiet,
+                            double spatial) {
+    if (!e) return;
+    resonare::GameModeParams p;
+    p.enabled = enabled != 0;
+    p.footsteps = footsteps;
+    p.boom = boom;
+    p.quiet = quiet;
+    p.spatial = spatial;
+    e->engine.setGameMode(p);
+}
+
+float resonare_game_mode_db(const resonare_engine* e, int which) {
+    if (!e) return 0.0f;
+    switch (which) {
+        case 0: return e->engine.gameFootstepDb();
+        case 1: return e->engine.gameBoomDb();
+        case 2: return e->engine.gameQuietDb();
+        default: return 0.0f;
+    }
 }
 
 void resonare_set_compressor(resonare_engine* e, int enabled, double low_crossover_hz, double high_crossover_hz,
@@ -280,6 +319,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.9.0"; }
+const char* resonare_version(void) { return "0.10.0"; }
 
 }  // extern "C"
