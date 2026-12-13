@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -267,6 +268,9 @@ internal fun StatusBadge(text: String, color: Color) {
         color = color,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
+        // Nunca quebra a linha: sem isso, se faltar largura, o selo vira uma coluna de letras.
+        maxLines = 1,
+        softWrap = false,
     )
 }
 
@@ -315,11 +319,20 @@ internal fun EffectRow(
     ) {
         IconBox(icon, on = on != false)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            // O selo "captura" fica na linha do resumo: ao lado do título ele não cabe em
+            // títulos longos ("Nivelador de volume") e a linha ficava bem mais alta que as outras.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (captureOnly) StatusBadge("captura", Rc.warn)
+                Text(
+                    summary,
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Rc.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = Rc.muted)
         }
         InfoButton(info, size = 20.dp)
         if (on != null) Switch(checked = on, onCheckedChange = onToggle)
