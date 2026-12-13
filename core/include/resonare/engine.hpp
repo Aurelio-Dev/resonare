@@ -8,6 +8,9 @@
 
 #include "resonare/bass.hpp"
 #include "resonare/biquad.hpp"
+#include "resonare/compressor.hpp"
+#include "resonare/crossfeed.hpp"
+#include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
 #include "resonare/ramp.hpp"
 #include "resonare/triple_buffer.hpp"
@@ -26,11 +29,15 @@ struct EngineParams {
     std::size_t bandCount = 0;
     std::array<BiquadParams, kMaxBands> bands{};
     BassParams bass{};
+    CrossfeedParams crossfeed{};
+    LevelerParams leveler{};
+    CompressorParams compressor{};
     LimiterParams limiter{};
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
-// graves -> (mistura liga/desliga) -> limitador final.
+// graves -> crossfeed -> nivelador de volume -> compressor multibanda ->
+// (mistura liga/desliga) -> limitador final.
 //
 // Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
 // existe sempre, com o limitador ligado ou não.
@@ -70,10 +77,20 @@ public:
     void setEnabled(bool enabled);
     void setSmoothingMs(double ms);
     void setBass(const BassParams& bass);
+    void setCrossfeed(const CrossfeedParams& crossfeed);
+    void setLeveler(const LevelerParams& leveler);
+    void setCompressor(const CompressorParams& compressor);
     void setLimiter(const LimiterParams& limiter);
     // Redução de ganho do limitador no último bloco, em dB (0 = sem redução,
     // negativo = limitando). Pode ser lido de qualquer thread (para medidores).
     float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
+    // Ganho atual do nivelador, em dB (positivo = subindo o volume).
+    float levelerGainDb() const { return levelerGainDb_.load(std::memory_order_relaxed); }
+    // Maior redução de ganho de uma banda do compressor no último bloco, em dB (<= 0).
+    float compressorReductionDb(std::size_t band) const {
+        return band < MultibandCompressor::kBands ? compressorReductionDb_[band].load(std::memory_order_relaxed)
+                                                  : 0.0f;
+    }
 
     // --- Thread de áudio ---
     // Processa áudio float intercalado (L R L R ...) no próprio buffer.
@@ -105,6 +122,7 @@ private:
     };
 
     void publishLocked();
+    void publishMeters(bool bypassed);
     void applyTarget();
     bool isStructuralChange(const Bank& bank) const;
     void setBankInstant(Bank& bank, const EngineParams& p);
@@ -131,8 +149,13 @@ private:
     std::array<Bank, 2> banks_{};
     std::size_t active_ = 0;
     BassBoost bass_;
+    Crossfeed crossfeed_;
+    Leveler leveler_;
+    MultibandCompressor compressor_;
     Limiter limiter_;
     std::atomic<float> gainReductionDb_{0.0f};
+    std::atomic<float> levelerGainDb_{0.0f};
+    std::array<std::atomic<float>, MultibandCompressor::kBands> compressorReductionDb_{};
 };
 
 }  // namespace resonare

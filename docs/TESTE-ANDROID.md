@@ -171,6 +171,53 @@ diferentes:
    o ganho devem funcionar; ali o Android pode estalar um pouco ao mexer, isso
    é do efeito do sistema.
 
+### 4.3 Compressor multibanda, nivelador e crossfeed (núcleo 0.4.0)
+
+Três cartões novos, todos começam **desligados** (e o **Zerar tudo** volta
+os três para desligado):
+
+- **Compressor multibanda**: no modo captura roda no núcleo. No modo sessão
+  (Spotify) usaria o compressor multibanda do próprio Android, mas o Galaxy
+  S25 recusa esse ajuste: o cartão avisa e o resto do efeito (EQ, graves,
+  limitador) continua funcionando.
+- **Nivelador de volume** e **Crossfeed (fone)**: só no modo captura (o efeito
+  do Android não tem como fazer igual).
+
+Roteiro no S25 Ultra (uns 15 minutos):
+
+1. **Compressor no alto-falante.** Modo captura, música com bastante variação
+   (YouTube Music, por exemplo). Ligue o Compressor e toque em
+   **Alto-falante**. O som deve ficar mais "cheio" e mais alto nos médios, sem
+   o grave estourar o alto-falante. As três barras de redução devem se mexer.
+2. **Presets.** Troque entre **Suave**, **Médio** e **Alto-falante** com a
+   música tocando: muda sem estalo. Desligue e religue o cartão várias vezes:
+   sem pop.
+3. **Ajustes por banda.** Toque em **Ajustes por banda**. Em **Médios**,
+   desça o **Limiar** até -40 dB e suba a **Razão** para 8:1: a voz fica bem
+   "achatada" e a barra dos médios mostra bastante redução. Arraste **Graves
+   até** e **Agudos de** de ponta a ponta: o som muda de forma contínua, sem
+   estalo.
+4. **Nivelador.** Desligue o compressor. Ligue o **Nivelador** (Normal).
+   Toque um vídeo baixo (ou uma música antiga, mais baixa) e depois uma
+   música atual (alta): em alguns segundos as duas devem ficar com volume
+   parecido. A linha **Ganho agora** mostra quanto ele está subindo ou
+   descendo. Em pausas/silêncio o ganho deve ficar parado (não pode subir o
+   chiado). Compare **Lento** e **Rápido**.
+5. **Crossfeed no fone.** Coloque o fone (QCY ou com fio). Procure uma música
+   com instrumento só de um lado (Beatles antigos são o exemplo clássico, como
+   "Taxman" ou "Come Together"). Ligue o **Crossfeed** em **Padrão**: o som
+   "sai de dentro da cabeça" e o lado exagerado cansa menos. Compare **Chu Moy**
+   e **Jan Meier** e arraste **Corte** e **Separação**: sem estalos.
+6. **Tudo junto.** Ligue graves, compressor (Médio), nivelador e crossfeed ao
+   mesmo tempo por uns minutos: sem falhas no som e sem esquentar o celular
+   mais que o normal.
+7. **Spotify (modo sessão).** Com o Spotify tocando, mexa no EQ: o som muda.
+   Ligue o Compressor: no S25 aparece o aviso de que o aparelho não aceita o
+   compressor nesse modo, e o EQ continua funcionando. Nivelador e crossfeed
+   não fazem nada no Spotify (esperado).
+8. **Zerar tudo.** Com tudo ligado, toque em **Zerar tudo**: os três cartões
+   novos desligam, sem estalo.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -178,6 +225,9 @@ diferentes:
 - Graves e limitador: qual frequência/ganho ficou bom no fone e no
   alto-falante? O dinâmico ajudou no alto-falante? O maximizador estourou ou
   estalou em algum momento?
+- Compressor, nivelador e crossfeed: qual preset do compressor ficou melhor
+  no alto-falante e no fone? O nivelador igualou o volume entre músicas? O
+  crossfeed ficou agradável no fone (e com qual preset)? Algum estalo?
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
   falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
   atrasado em relação à imagem)?

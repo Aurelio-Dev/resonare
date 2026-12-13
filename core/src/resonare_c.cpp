@@ -5,6 +5,8 @@
 
 #include "resonare/engine.hpp"
 
+static_assert(RESONARE_COMPRESSOR_BANDS == resonare::MultibandCompressor::kBands, "bandas do compressor");
+
 struct resonare_engine {
     resonare::Engine engine;
 };
@@ -71,6 +73,49 @@ void resonare_set_limiter(resonare_engine* e, int enabled, double drive_db, doub
     e->engine.setLimiter(p);
 }
 
+void resonare_set_crossfeed(resonare_engine* e, int enabled, double cutoff_hz, double feed_db) {
+    if (!e) return;
+    resonare::CrossfeedParams p;
+    p.enabled = enabled != 0;
+    p.cutoffHz = cutoff_hz;
+    p.feedDb = feed_db;
+    e->engine.setCrossfeed(p);
+}
+
+void resonare_set_leveler(resonare_engine* e, int enabled, double target_db, double max_gain_db,
+                          double speed_db_per_s) {
+    if (!e) return;
+    resonare::LevelerParams p;
+    p.enabled = enabled != 0;
+    p.targetDb = target_db;
+    p.maxGainDb = max_gain_db;
+    p.speedDbPerS = speed_db_per_s;
+    e->engine.setLeveler(p);
+}
+
+void resonare_set_compressor(resonare_engine* e, int enabled, double low_crossover_hz, double high_crossover_hz,
+                             double attack_ms, double release_ms, const resonare_compressor_band* bands) {
+    if (!e) return;
+    resonare::CompressorParams p;
+    p.enabled = enabled != 0 && bands != nullptr;
+    p.lowCrossoverHz = low_crossover_hz;
+    p.highCrossoverHz = high_crossover_hz;
+    p.attackMs = attack_ms;
+    p.releaseMs = release_ms;
+    for (size_t b = 0; bands && b < RESONARE_COMPRESSOR_BANDS; ++b) {
+        p.bands[b].thresholdDb = bands[b].threshold_db;
+        p.bands[b].ratio = bands[b].ratio;
+        p.bands[b].gainDb = bands[b].gain_db;
+    }
+    e->engine.setCompressor(p);
+}
+
+float resonare_leveler_gain_db(const resonare_engine* e) { return e ? e->engine.levelerGainDb() : 0.0f; }
+
+float resonare_compressor_reduction_db(const resonare_engine* e, size_t band) {
+    return e ? e->engine.compressorReductionDb(band) : 0.0f;
+}
+
 float resonare_limiter_reduction_db(const resonare_engine* e) { return e ? e->engine.limiterGainReductionDb() : 0.0f; }
 
 size_t resonare_latency_frames(const resonare_engine* e) { return e ? e->engine.latencyFrames() : 0; }
@@ -83,6 +128,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.3.0"; }
+const char* resonare_version(void) { return "0.4.0"; }
 
 }  // extern "C"

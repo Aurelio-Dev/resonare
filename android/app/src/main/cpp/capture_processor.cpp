@@ -91,14 +91,26 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeDestroy(JNIEnv*, jobject,
     delete fromHandle(handle);
 }
 
-// Thread da interface. bands: [tipo, freq, ganho, q] * n
+// Posições no vetor de efeitos (CaptureProcessor.effects no Kotlin). Mudar os dois juntos.
+enum Effect : int {
+    kBassEnabled, kBassGain, kBassFreq, kBassDynamic,
+    kLimEnabled, kLimDrive, kLimCeiling, kLimRelease,
+    kXfEnabled, kXfCutoff, kXfFeed,
+    kLevEnabled, kLevTarget, kLevMaxGain, kLevSpeed,
+    kCompEnabled, kCompLowX, kCompHighX, kCompAttack, kCompRelease,
+    kCompBands,  // 3 x (limiar, razão, ganho)
+    kEffectCount = kCompBands + 3 * 3,
+};
+
+// Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
 JNIEXPORT void JNICALL
-Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(
-    JNIEnv* env, jobject, jlong handle, jboolean enabled, jdouble preampDb, jdoubleArray bands,
-    jboolean bassEnabled, jdouble bassGainDb, jdouble bassFreqHz, jboolean bassDynamic, jboolean limiterEnabled,
-    jdouble limiterDriveDb, jdouble limiterCeilingDb, jdouble limiterReleaseMs) {
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jobject, jlong handle,
+                                                                  jboolean enabled, jdouble preampDb,
+                                                                  jdoubleArray bands, jdoubleArray effects) {
     CaptureProcessor* p = fromHandle(handle);
-    if (!p) return;
+    if (!p || !effects || env->GetArrayLength(effects) < kEffectCount) return;
+    double fx[kEffectCount];
+    env->GetDoubleArrayRegion(effects, 0, kEffectCount, fx);
     const jsize len = bands ? env->GetArrayLength(bands) : 0;
     jdouble* raw = len > 0 ? env->GetDoubleArrayElements(bands, nullptr) : nullptr;
     EngineParams m;
@@ -117,23 +129,46 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(
         m.bands[m.bandCount++] = b;
     }
     if (raw) env->ReleaseDoubleArrayElements(bands, raw, JNI_ABORT);
-    m.bass.enabled = bassEnabled == JNI_TRUE;
-    m.bass.gainDb = bassGainDb;
-    m.bass.frequencyHz = bassFreqHz;
-    m.bass.dynamic = bassDynamic == JNI_TRUE;
-    m.limiter.enabled = limiterEnabled == JNI_TRUE;
-    m.limiter.driveDb = limiterDriveDb;
-    m.limiter.ceilingDb = limiterCeilingDb;
-    m.limiter.releaseMs = limiterReleaseMs;
+    m.bass.enabled = fx[kBassEnabled] != 0.0;
+    m.bass.gainDb = fx[kBassGain];
+    m.bass.frequencyHz = fx[kBassFreq];
+    m.bass.dynamic = fx[kBassDynamic] != 0.0;
+    m.limiter.enabled = fx[kLimEnabled] != 0.0;
+    m.limiter.driveDb = fx[kLimDrive];
+    m.limiter.ceilingDb = fx[kLimCeiling];
+    m.limiter.releaseMs = fx[kLimRelease];
+    m.crossfeed.enabled = fx[kXfEnabled] != 0.0;
+    m.crossfeed.cutoffHz = fx[kXfCutoff];
+    m.crossfeed.feedDb = fx[kXfFeed];
+    m.leveler.enabled = fx[kLevEnabled] != 0.0;
+    m.leveler.targetDb = fx[kLevTarget];
+    m.leveler.maxGainDb = fx[kLevMaxGain];
+    m.leveler.speedDbPerS = fx[kLevSpeed];
+    m.compressor.enabled = fx[kCompEnabled] != 0.0;
+    m.compressor.lowCrossoverHz = fx[kCompLowX];
+    m.compressor.highCrossoverHz = fx[kCompHighX];
+    m.compressor.attackMs = fx[kCompAttack];
+    m.compressor.releaseMs = fx[kCompRelease];
+    for (std::size_t b = 0; b < m.compressor.bands.size(); ++b) {
+        const double* band = fx + kCompBands + 3 * b;
+        m.compressor.bands[b].thresholdDb = band[0];
+        m.compressor.bands[b].ratio = band[1];
+        m.compressor.bands[b].gainDb = band[2];
+    }
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
 
-// Thread de áudio (logo depois do process). Só lê um atômico.
-JNIEXPORT jfloat JNICALL
-Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeLimiterReduction(JNIEnv*, jobject, jlong handle) {
+// Thread de áudio (logo depois do process). Só lê atômicos; não aloca.
+// out: [limitador, nivelador, compressor graves, médios, agudos] em dB.
+JNIEXPORT void JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
     CaptureProcessor* p = fromHandle(handle);
-    return p ? p->engine.limiterGainReductionDb() : 0.0f;
+    if (!p || !out || env->GetArrayLength(out) < 5) return;
+    const jfloat m[5] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
+                         p->engine.compressorReductionDb(0), p->engine.compressorReductionDb(1),
+                         p->engine.compressorReductionDb(2)};
+    env->SetFloatArrayRegion(out, 0, 5, m);
 }
 
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.

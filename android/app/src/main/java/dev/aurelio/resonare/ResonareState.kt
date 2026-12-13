@@ -15,6 +15,18 @@ object ResonareState {
     /** Sessões que os players anunciaram (id da sessão -> pacote). */
     val announcedSessions = MutableStateFlow<Map<Int, String>>(emptyMap())
 
+    /**
+     * Cada incremento pede para soltar e anexar de novo os efeitos do modo
+     * sessão (chave geral ligada, app voltando para a frente).
+     */
+    val reconnectRequests = MutableStateFlow(0)
+
+    /** O aparelho recusou o compressor multibanda (MBC) do modo sessão. */
+    val sessionCompressorUnsupported = MutableStateFlow(false)
+
+    /** Partes do efeito que o Android recusou em cada sessão (ex.: "compressor"). */
+    val sessionProblems = MutableStateFlow<Map<Int, List<String>>>(emptyMap())
+
     /** Sessões em que o EQ do modo sessão foi anexado com sucesso. */
     val attachedSessions = MutableStateFlow<Set<Int>>(emptySet())
 
@@ -44,6 +56,20 @@ object ResonareState {
     /** Redução de ganho do limitador (dB, <= 0) no último bloco. Escrito pelo thread de áudio. */
     @Volatile
     var limiterReductionDb: Float = 0f
+
+    /** Ganho atual do nivelador (dB). Escrito pelo thread de áudio. */
+    @Volatile
+    var levelerGainDb: Float = 0f
+
+    /** Redução de cada banda do compressor (dB, <= 0) no último bloco. Escritos pelo thread de áudio. */
+    @Volatile
+    var compressorLowDb: Float = 0f
+
+    @Volatile
+    var compressorMidDb: Float = 0f
+
+    @Volatile
+    var compressorHighDb: Float = 0f
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)
