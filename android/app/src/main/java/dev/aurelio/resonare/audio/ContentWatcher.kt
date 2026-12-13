@@ -82,10 +82,12 @@ class ContentWatcher(private val context: Context) {
             .map { ContentDetection.Player(pm.getPackagesForUid(it.uid)?.firstOrNull(), it.usage, it.content) }
     }
 
-    /** Sem DUMP o Android não diz de quem é cada player, só o tipo de áudio. */
+    /**
+     * Sem DUMP o Android não diz de quem é cada player, só o tipo de áudio.
+     * (A lista pode incluir players pausados há pouco: o estado de cada um é API oculta.)
+     */
     private fun playersFromAudioManager(): List<ContentDetection.Player> =
         audio.activePlaybackConfigurations
-            .filter { Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || it.isActive }
             .map { ContentDetection.Player(null, usageName(it.audioAttributes), contentName(it.audioAttributes)) }
 
     private fun foregroundApp(): String? {
