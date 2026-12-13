@@ -72,6 +72,14 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - Ainda não implementado: o manifesto já declara as permissões e o JNI
   (`NativeEngine`) já liga o Kotlin ao núcleo.
 
+### Ideias para testar no futuro
+
+- Spotify no modo captura: existe um patch (ReVanced, "Remove screen capture
+  restriction") que tira o bloqueio de captura do app, como documenta o
+  RootlessJamesDSP. Decisão do projeto: **não aplicar por enquanto**. Mexe no
+  app de terceiros e viola os termos do Spotify. Por ora o Spotify usa só o
+  modo sessão.
+
 ### Stack
 
 - Kotlin, Jetpack Compose (Material 3), minSdk 29, targetSdk/compileSdk 36.
