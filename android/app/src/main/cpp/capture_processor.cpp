@@ -105,7 +105,11 @@ enum Effect : int {
     kOutVolume, kOutBalance,
     kConvEnabled, kConvMix, kConvGain, kConvCross,
     kSurEnabled, kSurMix, kSurGain,
-    kEffectCount,
+    kStereoEnabled, kStereoLow, kStereoMid, kStereoHigh, kStereoLowX, kStereoHighX,
+    kPsyEnabled, kPsyCutoff, kPsyIntensity, kPsyHarmonics, kPsyOriginal,
+    kDynEnabled, kDynCount,
+    kDynBands,  // DynamicEq::kMaxBands x (liga, tipo, freq, Q, limiar, faixa, ataque, soltura, abaixo)
+    kEffectCount = kDynBands + 9 * static_cast<int>(resonare::DynamicEq::kMaxBands),
 };
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
@@ -179,6 +183,34 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
     m.surround.enabled = fx[kSurEnabled] != 0.0;
     m.surround.mix = fx[kSurMix];
     m.surround.gainDb = fx[kSurGain];
+    m.stereoImage.enabled = fx[kStereoEnabled] != 0.0;
+    m.stereoImage.lowWidth = fx[kStereoLow];
+    m.stereoImage.midWidth = fx[kStereoMid];
+    m.stereoImage.highWidth = fx[kStereoHigh];
+    m.stereoImage.lowCrossoverHz = fx[kStereoLowX];
+    m.stereoImage.highCrossoverHz = fx[kStereoHighX];
+    m.psychoBass.enabled = fx[kPsyEnabled] != 0.0;
+    m.psychoBass.cutoffHz = fx[kPsyCutoff];
+    m.psychoBass.intensity = fx[kPsyIntensity];
+    m.psychoBass.harmonics = static_cast<int>(std::lround(fx[kPsyHarmonics]));
+    m.psychoBass.originalLevel = fx[kPsyOriginal];
+    m.dynamicEq.enabled = fx[kDynEnabled] != 0.0;
+    m.dynamicEq.bandCount = static_cast<std::size_t>(
+        std::clamp(fx[kDynCount], 0.0, static_cast<double>(resonare::DynamicEq::kMaxBands)));
+    for (std::size_t b = 0; b < resonare::DynamicEq::kMaxBands; ++b) {
+        const double* d = fx + kDynBands + 9 * b;
+        resonare::DynamicBand& band = m.dynamicEq.bands[b];
+        band.enabled = d[0] != 0.0;
+        const int t = static_cast<int>(d[1]);
+        band.type = (t >= 0 && t <= 2) ? static_cast<resonare::DynamicBandType>(t) : resonare::DynamicBandType::Peak;
+        band.frequencyHz = d[2];
+        band.q = d[3];
+        band.thresholdDb = d[4];
+        band.rangeDb = d[5];
+        band.attackMs = d[6];
+        band.releaseMs = d[7];
+        band.below = d[8] != 0.0;
+    }
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
@@ -277,15 +309,19 @@ Java_dev_aurelio_resonare_audio_SofaNative_nativeInspect(JNIEnv* env, jclass, jb
 }
 
 // Thread de áudio (logo depois do process). Só lê atômicos; não aloca.
-// out: [limitador, nivelador, compressor graves, médios, agudos, proteção do alto-falante] em dB.
+// out: [limitador, nivelador, compressor graves, médios, agudos, proteção do
+// alto-falante] em dB, [correlação estéreo], [ganho das bandas do EQ dinâmico] em dB.
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
+    constexpr jsize kMeters = 7 + static_cast<jsize>(resonare::DynamicEq::kMaxBands);
     CaptureProcessor* p = fromHandle(handle);
-    if (!p || !out || env->GetArrayLength(out) < 6) return;
-    const jfloat m[6] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
+    if (!p || !out || env->GetArrayLength(out) < kMeters) return;
+    jfloat m[kMeters] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
                          p->engine.compressorReductionDb(0), p->engine.compressorReductionDb(1),
-                         p->engine.compressorReductionDb(2), p->engine.speakerProtectionDb()};
-    env->SetFloatArrayRegion(out, 0, 6, m);
+                         p->engine.compressorReductionDb(2), p->engine.speakerProtectionDb(),
+                         p->engine.stereoCorrelation()};
+    for (std::size_t b = 0; b < resonare::DynamicEq::kMaxBands; ++b) m[7 + b] = p->engine.dynamicEqGainDb(b);
+    env->SetFloatArrayRegion(out, 0, kMeters, m);
 }
 
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.

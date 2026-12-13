@@ -50,8 +50,11 @@ Engine::Engine(double sampleRate, std::size_t channels)
     preamp_.snap(1.0);
     wet_.snap(1.0);
     crossfade_.snap(1.0);
+    dynamicEq_.prepare(sampleRate_, channels_);
     bass_.prepare(sampleRate_, channels_);
+    psychoBass_.prepare(sampleRate_, channels_);
     clarity_.prepare(sampleRate_, channels_);
+    stereoImage_.prepare(sampleRate_, channels_);
     convolver_.prepare(sampleRate_, channels_);
     surround_.prepare(sampleRate_, channels_);
     speaker_.prepare(sampleRate_, channels_);
@@ -60,6 +63,9 @@ Engine::Engine(double sampleRate, std::size_t channels)
     leveler_.prepare(sampleRate_, channels_);
     compressor_.prepare(sampleRate_, channels_);
     for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
+    // MSVC (C++17) não zera arrays de std::atomic: zerar à mão.
+    for (auto& r : dynamicEqGainDb_) r.store(0.0f, std::memory_order_relaxed);
+    corrCoeff_ = 1.0 - std::exp(-1.0 / (0.3 * sampleRate_));
     limiter_.prepare(sampleRate_, channels_);
 }
 
@@ -75,6 +81,7 @@ void Engine::setParams(const EngineParams& params) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_ = params;
     control_.bandCount = std::min(control_.bandCount, kMaxBands);
+    control_.dynamicEq.bandCount = std::min(control_.dynamicEq.bandCount, DynamicEq::kMaxBands);
     convolver_.collectGarbage();
     surround_.collectGarbage();
     publishLocked();
@@ -113,6 +120,25 @@ void Engine::setSmoothingMs(double ms) {
 void Engine::setBass(const BassParams& bass) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.bass = bass;
+    publishLocked();
+}
+
+void Engine::setPsychoBass(const PsychoBassParams& psychoBass) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.psychoBass = psychoBass;
+    publishLocked();
+}
+
+void Engine::setDynamicEq(const DynamicEqParams& dynamicEq) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.dynamicEq = dynamicEq;
+    control_.dynamicEq.bandCount = std::min(control_.dynamicEq.bandCount, DynamicEq::kMaxBands);
+    publishLocked();
+}
+
+void Engine::setStereoImage(const StereoImageParams& stereoImage) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.stereoImage = stereoImage;
     publishLocked();
 }
 
@@ -306,8 +332,11 @@ void Engine::applyTarget() {
     // velho. Começa do zero; a rampa de liga/desliga esconde o transiente.
     if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) {
         bank.resetState();
+        dynamicEq_.reset();
         bass_.reset();
+        psychoBass_.reset();
         clarity_.reset();
+        stereoImage_.reset();
         convolver_.reset();
         surround_.reset();
         crossfeed_.reset();
@@ -318,8 +347,11 @@ void Engine::applyTarget() {
 
     preamp_.moveTo(dbToGain(target_.preampDb), n);
     wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
+    dynamicEq_.setTarget(target_.dynamicEq, n);
     bass_.setTarget(target_.bass, n);
+    psychoBass_.setTarget(target_.psychoBass, n);
     clarity_.setTarget(target_.clarity, n);
+    stereoImage_.setTarget(target_.stereoImage, n);
     convolver_.setTarget(target_.convolver, n);
     surround_.setTarget(surroundStage(target_.surround), n);
     crossfeed_.setTarget(target_.crossfeed, n);
@@ -396,6 +428,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
             for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
         limiter_.takeMinGain();
+        measureCorrelation(interleaved, frames);
         publishMeters(true);
         return;
     }
@@ -406,8 +439,11 @@ void Engine::process(float* interleaved, std::size_t frames) {
         Bank& cur = banks_[active_];
         Bank& old = banks_[1 - active_];
         advanceBankRamp(cur, chunk);
+        dynamicEq_.beginBlock(chunk);
         bass_.beginBlock(chunk);
+        psychoBass_.beginBlock(chunk);
         clarity_.beginBlock(chunk);
+        stereoImage_.beginBlock(chunk);
         convolver_.beginBlock();
         surround_.beginBlock();
         crossfeed_.beginBlock(chunk);
@@ -435,8 +471,11 @@ void Engine::process(float* interleaved, std::size_t frames) {
                 }
                 y[ch] = v;
             }
+            dynamicEq_.tick(y);
             bass_.tick(y);
+            psychoBass_.tick(y);
             clarity_.tick(y);
+            stereoImage_.tick(y);
             convolver_.tick(y);
             surround_.tick(y);
             crossfeed_.tick(y);
@@ -450,8 +489,11 @@ void Engine::process(float* interleaved, std::size_t frames) {
             limiter_.tick(y, w);
             for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
+        dynamicEq_.endBlock();
         bass_.endBlock();
+        psychoBass_.endBlock();
         clarity_.endBlock();
+        stereoImage_.endBlock();
         crossfeed_.endBlock();
         compressor_.endBlock();
         speaker_.endBlock();
@@ -473,13 +515,34 @@ void Engine::process(float* interleaved, std::size_t frames) {
             }
         }
     }
+    measureCorrelation(interleaved, frames);
     publishMeters(false);
+}
+
+void Engine::measureCorrelation(const float* interleaved, std::size_t frames) {
+    if (channels_ != 2) return;
+    const double k = corrCoeff_;
+    double lr = corrLR_, ll = corrLL_, rr = corrRR_;
+    for (std::size_t i = 0; i < frames; ++i) {
+        const double l = interleaved[2 * i], r = interleaved[2 * i + 1];
+        lr += (l * r - lr) * k;
+        ll += (l * l - ll) * k;
+        rr += (r * r - rr) * k;
+    }
+    corrLR_ = lr;
+    corrLL_ = ll;
+    corrRR_ = rr;
 }
 
 void Engine::publishMeters(bool bypassed) {
     const double minGain = limiter_.takeMinGain();
     const auto comp = compressor_.takeReduction();
+    // Correlação (nos dois casos: com o efeito desligado mede o som original).
+    const double energy = std::sqrt(corrLL_ * corrRR_);
+    const double corr = energy > 1e-9 ? std::clamp(corrLR_ / energy, -1.0, 1.0) : 1.0;
+    correlation_.store(static_cast<float>(corr), std::memory_order_relaxed);
     if (bypassed) {
+        for (auto& r : dynamicEqGainDb_) r.store(0.0f, std::memory_order_relaxed);
         gainReductionDb_.store(0.0f, std::memory_order_relaxed);
         levelerGainDb_.store(0.0f, std::memory_order_relaxed);
         speakerProtectionDb_.store(0.0f, std::memory_order_relaxed);
@@ -493,6 +556,9 @@ void Engine::publishMeters(bool bypassed) {
     for (std::size_t b = 0; b < comp.size(); ++b) {
         compressorReductionDb_[b].store(static_cast<float>(comp[b]), std::memory_order_relaxed);
     }
+    for (std::size_t b = 0; b < DynamicEq::kMaxBands; ++b) {
+        dynamicEqGainDb_[b].store(static_cast<float>(dynamicEq_.bandGainDb(b) * wet_.current), std::memory_order_relaxed);
+    }
 }
 
 void Engine::reset() {
@@ -505,10 +571,16 @@ void Engine::reset() {
     preamp_.snap(dbToGain(target_.preampDb));
     wet_.snap(target_.enabled ? 1.0 : 0.0);
     setBankInstant(banks_[active_], target_);
+    dynamicEq_.reset();
+    dynamicEq_.setTarget(target_.dynamicEq, 0);
     bass_.reset();
     bass_.setTarget(target_.bass, 0);
+    psychoBass_.reset();
+    psychoBass_.setTarget(target_.psychoBass, 0);
     clarity_.reset();
     clarity_.setTarget(target_.clarity, 0);
+    stereoImage_.reset();
+    stereoImage_.setTarget(target_.stereoImage, 0);
     convolver_.beginBlock();
     convolver_.reset();
     convolver_.setTarget(target_.convolver, 0);
@@ -526,6 +598,7 @@ void Engine::reset() {
     compressor_.setTarget(target_.compressor, 0);
     limiter_.reset();
     limiter_.setTarget(target_.limiter, 0);
+    corrLR_ = corrLL_ = corrRR_ = 0.0;
     publishMeters(true);
 }
 

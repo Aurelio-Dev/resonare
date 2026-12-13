@@ -165,6 +165,8 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
                 ResonareState.compressorMidDb = meters[3]
                 ResonareState.compressorHighDb = meters[4]
                 ResonareState.speakerProtectionDb = meters[5]
+                ResonareState.stereoCorrelation = meters[6]
+                for (b in 0 until CaptureProcessor.DYNAMIC_BANDS) ResonareState.dynamicEqGainDb[b] = meters[7 + b]
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
                 track.write(buffer, frames * frameBytes, AudioTrack.WRITE_BLOCKING)
@@ -193,6 +195,8 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         ResonareState.compressorMidDb = 0f
         ResonareState.compressorHighDb = 0f
         ResonareState.speakerProtectionDb = 0f
+        ResonareState.stereoCorrelation = 1f
+        ResonareState.dynamicEqGainDb.fill(0f)
     }
 
     companion object {

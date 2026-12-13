@@ -13,10 +13,13 @@
 #include "resonare/compressor.hpp"
 #include "resonare/convolver.hpp"
 #include "resonare/crossfeed.hpp"
+#include "resonare/dynamic_eq.hpp"
 #include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
+#include "resonare/psycho_bass.hpp"
 #include "resonare/ramp.hpp"
 #include "resonare/speaker.hpp"
+#include "resonare/stereo_image.hpp"
 #include "resonare/surround.hpp"
 #include "resonare/triple_buffer.hpp"
 
@@ -40,8 +43,11 @@ struct EngineParams {
     double smoothingMs = 20.0;
     std::size_t bandCount = 0;
     std::array<BiquadParams, kMaxBands> bands{};
+    DynamicEqParams dynamicEq{};
     BassParams bass{};
+    PsychoBassParams psychoBass{};
     ClarityParams clarity{};
+    StereoImageParams stereoImage{};
     ConvolverParams convolver{};
     SurroundParams surround{};
     CrossfeedParams crossfeed{};
@@ -52,10 +58,10 @@ struct EngineParams {
     LimiterParams limiter{};
 };
 
-// Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
-// graves -> clarity -> convolver -> surround virtual -> crossfeed -> nivelador
-// de volume -> compressor
-// multibanda -> otimização de alto-falante -> volume e balanço ->
+// Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> EQ dinâmico
+// -> reforço de graves -> grave psicoacústico -> clarity -> imagem estéreo ->
+// convolver -> surround virtual -> crossfeed -> nivelador de volume ->
+// compressor multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
 //
 // Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
@@ -96,7 +102,10 @@ public:
     void setEnabled(bool enabled);
     void setSmoothingMs(double ms);
     void setBass(const BassParams& bass);
+    void setPsychoBass(const PsychoBassParams& psychoBass);
+    void setDynamicEq(const DynamicEqParams& dynamicEq);
     void setClarity(const ClarityParams& clarity);
+    void setStereoImage(const StereoImageParams& stereoImage);
     void setSpeaker(const SpeakerParams& speaker);
     void setOutput(const OutputParams& output);
     void setCrossfeed(const CrossfeedParams& crossfeed);
@@ -137,6 +146,15 @@ public:
         return band < MultibandCompressor::kBands ? compressorReductionDb_[band].load(std::memory_order_relaxed)
                                                   : 0.0f;
     }
+
+    // Ganho atual de uma banda do EQ dinâmico, em dB (0 = parada).
+    float dynamicEqGainDb(std::size_t band) const {
+        return band < DynamicEq::kMaxBands ? dynamicEqGainDb_[band].load(std::memory_order_relaxed) : 0.0f;
+    }
+    // Correlação entre os canais na saída (últimos ~300 ms): +1 = mono,
+    // 0 = canais sem relação (bem aberto), negativo = fase invertida (some no
+    // mono). Em silêncio ou com outro número de canais que não 2: 1.
+    float stereoCorrelation() const { return correlation_.load(std::memory_order_relaxed); }
 
     // --- Thread de áudio ---
     // Processa áudio float intercalado (L R L R ...) no próprio buffer.
@@ -195,8 +213,11 @@ private:
     bool pendingStructural_ = false;
     std::array<Bank, 2> banks_{};
     std::size_t active_ = 0;
+    DynamicEq dynamicEq_;
     BassBoost bass_;
+    PsychoBass psychoBass_;
     Clarity clarity_;
+    StereoImage stereoImage_;
     ConvolverStage convolver_;
     // Surround virtual: o mesmo motor de convolução, com a IR montada por
     // surround::buildImpulse. O lado de controle (HRTF, geometria) tem mutex
@@ -219,6 +240,11 @@ private:
     std::atomic<float> levelerGainDb_{0.0f};
     std::atomic<float> speakerProtectionDb_{0.0f};
     std::array<std::atomic<float>, MultibandCompressor::kBands> compressorReductionDb_{};
+    std::array<std::atomic<float>, DynamicEq::kMaxBands> dynamicEqGainDb_{};
+    // Medidor de correlação: médias (um polo, ~300 ms) de E*D, E² e D².
+    double corrLR_ = 0.0, corrLL_ = 0.0, corrRR_ = 0.0, corrCoeff_ = 0.0;
+    void measureCorrelation(const float* interleaved, std::size_t frames);
+    std::atomic<float> correlation_{1.0f};
 };
 
 }  // namespace resonare

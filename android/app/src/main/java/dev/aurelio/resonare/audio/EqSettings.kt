@@ -1,13 +1,14 @@
 package dev.aurelio.resonare.audio
 
 /**
- * Ajustes do app: equalizador (gráfico ou paramétrico), pré-amplificação,
- * reforço de graves, clarity, crossfeed, nivelador de volume, compressor
- * multibanda, otimização de alto-falante, volume/balanço, convolver, surround
- * virtual e limitador final. A mesma configuração alimenta o modo sessão
- * (DynamicsProcessing) e o modo captura (núcleo C++). Convolver, surround,
- * crossfeed, nivelador, o brilho do clarity e o grave virtual/proteção do
- * alto-falante só existem no modo captura.
+ * Ajustes do app: equalizador (gráfico ou paramétrico), EQ dinâmico,
+ * pré-amplificação, reforço de graves, grave psicoacústico, clarity, imagem
+ * estéreo, crossfeed, nivelador de volume, compressor multibanda, otimização
+ * de alto-falante, volume/balanço, convolver, surround virtual e limitador
+ * final. A mesma configuração alimenta o modo sessão (DynamicsProcessing) e o
+ * modo captura (núcleo C++). EQ dinâmico, grave psicoacústico, imagem
+ * estéreo, convolver, surround, crossfeed, nivelador, o brilho do clarity e o
+ * grave virtual/proteção do alto-falante só existem no modo captura.
  *
  * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
  * está valendo. Trocar de modo não perde o que foi ajustado no outro.
@@ -18,8 +19,11 @@ data class EqSettings(
     val eqMode: EqMode = EqMode.GRAPHIC,
     val graphic: GraphicEq = GraphicEq(),
     val parametric: ParametricEq = ParametricEq(),
+    val dynamicEq: DynamicEqSettings = DynamicEqSettings(),
     val bass: BassSettings = BassSettings(),
+    val psychoBass: PsychoBassSettings = PsychoBassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
+    val stereoImage: StereoImageSettings = StereoImageSettings(),
     val convolver: ConvolverSettings = ConvolverSettings(),
     val surround: SurroundSettings = SurroundSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
@@ -316,6 +320,178 @@ data class BassSettings(
         const val HEADPHONE_FREQ_HZ = 60f
         /** Alto-falante do celular: quase não toca abaixo de ~150 Hz. */
         const val SPEAKER_FREQ_HZ = 160f
+    }
+}
+
+/**
+ * Grave psicoacústico ("grave virtual"): cria os harmônicos (2º até o
+ * [harmonics]º) dos graves abaixo de [cutoffHz]. O ouvido escuta a nota pelos
+ * harmônicos mesmo quando o fone ou o alto-falante não toca a fundamental.
+ * [intensity] de 0 a 1 é o volume do grave virtual; [originalLevel] de 0 a 1
+ * é quanto do grave de verdade fica (0 = tira, para o alto-falante do
+ * celular). Só no modo captura (gerar harmônicos não é um EQ).
+ */
+data class PsychoBassSettings(
+    val enabled: Boolean = false,
+    val cutoffHz: Float = 100f,
+    val intensity: Float = 0.5f,
+    val harmonics: Int = 3,
+    val originalLevel: Float = 1f,
+) {
+    fun withPreset(p: Preset) = copy(cutoffHz = p.cutoffHz, intensity = p.intensity, harmonics = p.harmonics, originalLevel = p.originalLevel)
+
+    /** O preset que bate com os ajustes, ou null (personalizado). */
+    fun preset(): Preset? = PRESETS.firstOrNull { withPreset(it) == this }
+
+    data class Preset(val label: String, val cutoffHz: Float, val intensity: Float, val harmonics: Int, val originalLevel: Float)
+
+    companion object {
+        const val MIN_CUTOFF_HZ = 40f
+        const val MAX_CUTOFF_HZ = 250f
+        const val MIN_HARMONICS = 2
+        const val MAX_HARMONICS = 5
+        val PRESETS = listOf(
+            // Fone pequeno: mantém o grave e soma o "punch" dos harmônicos.
+            Preset("Fone", 90f, 0.5f, 3, 1f),
+            Preset("Forte", 120f, 0.8f, 4, 1f),
+            // Alto-falante do celular: tira metade do grave que ele não toca.
+            Preset("Alto-falante", 160f, 0.7f, 4, 0.4f),
+        )
+    }
+}
+
+/**
+ * Imagem estéreo: largura do palco em três faixas (graves, médios, agudos),
+ * em %: 0 = mono, 100 = original, 200 = lados com o dobro. O centro (voz,
+ * bumbo) não muda. [lowCrossoverHz] e [highCrossoverHz] separam as faixas.
+ * Só no modo captura (o modo sessão não mistura canais).
+ */
+data class StereoImageSettings(
+    val enabled: Boolean = false,
+    val lowWidth: Float = 0f,
+    val midWidth: Float = 140f,
+    val highWidth: Float = 150f,
+    val lowCrossoverHz: Float = 200f,
+    val highCrossoverHz: Float = 4000f,
+) {
+    fun withPreset(p: Preset) = copy(lowWidth = p.low, midWidth = p.mid, highWidth = p.high)
+
+    fun preset(): Preset? = PRESETS.firstOrNull { withPreset(it) == this }
+
+    /** Médios e agudos juntos (o controle principal); mantém a diferença entre eles. */
+    fun withWidth(w: Float): StereoImageSettings {
+        val diff = highWidth - midWidth
+        return copy(midWidth = w.coerceIn(0f, MAX_WIDTH), highWidth = (w + diff).coerceIn(0f, MAX_WIDTH))
+    }
+
+    data class Preset(val label: String, val low: Float, val mid: Float, val high: Float)
+
+    companion object {
+        const val MAX_WIDTH = 200f
+        const val MIN_LOW_CROSSOVER_HZ = 60f
+        const val MAX_LOW_CROSSOVER_HZ = 500f
+        const val MIN_HIGH_CROSSOVER_HZ = 1500f
+        const val MAX_HIGH_CROSSOVER_HZ = 10000f
+        val PRESETS = listOf(
+            Preset("Grave no centro", 0f, 100f, 100f),
+            Preset("Amplo", 0f, 140f, 150f),
+            Preset("Muito amplo", 0f, 170f, 190f),
+            Preset("Mono", 0f, 0f, 0f),
+        )
+    }
+}
+
+/** Tipo de uma banda do EQ dinâmico. [id] vai para o arquivo salvo; a ordem é a do núcleo (e a do Viper). */
+enum class DynamicBandType(val id: String, val label: String) {
+    PEAK("peak", "Sino"),
+    LOW_SHELF("lowShelf", "Graves"),
+    HIGH_SHELF("highShelf", "Agudos"),
+    ;
+
+    companion object {
+        fun byId(id: String?): DynamicBandType? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * Uma banda do EQ dinâmico. Mede o nível da própria faixa; quando ele passa
+ * do [thresholdDb] (ou fica abaixo, com [below]), corta ou reforça até
+ * [rangeDb] (negativo corta, positivo reforça). [attackMs]: quão rápido a
+ * banda entra em ação; [releaseMs]: quão rápido ela solta.
+ */
+data class DynamicBandSettings(
+    val enabled: Boolean = true,
+    val type: DynamicBandType = DynamicBandType.PEAK,
+    val frequencyHz: Float = 1000f,
+    val q: Float = 1f,
+    val thresholdDb: Float = -24f,
+    val rangeDb: Float = -6f,
+    val attackMs: Float = 10f,
+    val releaseMs: Float = 150f,
+    val below: Boolean = false,
+) {
+    companion object {
+        const val MIN_FREQ_HZ = 20f
+        const val MAX_FREQ_HZ = 20000f
+        const val MIN_Q = 0.3f
+        const val MAX_Q = 10f
+        const val MIN_THRESHOLD_DB = -60f
+        const val MAX_RANGE_DB = 18f
+        const val MIN_ATTACK_MS = 0.5f
+        const val MAX_ATTACK_MS = 200f
+        const val MIN_RELEASE_MS = 10f
+        const val MAX_RELEASE_MS = 2000f
+    }
+}
+
+/**
+ * EQ dinâmico: até [MAX_BANDS] bandas que só agem quando o som da faixa
+ * passa do limiar (ou fica abaixo dele). Só no modo captura (o
+ * DynamicsProcessing não tem EQ que reage ao nível por faixa; o compressor
+ * multibanda dele seria o mais perto, e o Galaxy S25 recusa).
+ */
+data class DynamicEqSettings(
+    val enabled: Boolean = false,
+    val bands: List<DynamicBandSettings> = PRESETS[0].bands,
+) {
+    fun withBand(index: Int, band: DynamicBandSettings) = copy(bands = bands.toMutableList().also { it[index] = band })
+
+    fun removeAt(index: Int) = copy(bands = bands.toMutableList().also { it.removeAt(index) })
+
+    /** Banda nova (sino em 1 kHz, corta 4 dB acima de -24 dBFS). */
+    fun added(): DynamicEqSettings =
+        if (bands.size >= MAX_BANDS) this else copy(bands = bands + DynamicBandSettings(rangeDb = -4f))
+
+    fun preset(): Preset? = PRESETS.firstOrNull { it.bands == bands }
+
+    data class Preset(val label: String, val bands: List<DynamicBandSettings>)
+
+    companion object {
+        const val MAX_BANDS = 8
+
+        private val TAME_BASS = DynamicBandSettings(
+            type = DynamicBandType.LOW_SHELF, frequencyHz = 120f, q = 0.7f,
+            thresholdDb = -18f, rangeDb = -5f, attackMs = 20f, releaseMs = 250f,
+        )
+        private val HARSH = DynamicBandSettings(
+            type = DynamicBandType.PEAK, frequencyHz = 3000f, q = 1.4f,
+            thresholdDb = -26f, rangeDb = -4f, attackMs = 5f, releaseMs = 120f,
+        )
+        private val SIBILANCE = DynamicBandSettings(
+            type = DynamicBandType.PEAK, frequencyHz = 7000f, q = 2f,
+            thresholdDb = -32f, rangeDb = -6f, attackMs = 1f, releaseMs = 60f,
+        )
+        private val QUIET_BASS = DynamicBandSettings(
+            type = DynamicBandType.LOW_SHELF, frequencyHz = 100f, q = 0.7f,
+            thresholdDb = -36f, rangeDb = 6f, attackMs = 50f, releaseMs = 500f, below = true,
+        )
+
+        val PRESETS = listOf(
+            Preset("Equilibrado", listOf(TAME_BASS, HARSH, SIBILANCE)),
+            Preset("Sibilância", listOf(SIBILANCE)),
+            Preset("Grave embolado", listOf(TAME_BASS)),
+            Preset("Volume baixo", listOf(QUIET_BASS)),
+        )
     }
 }
 

@@ -56,8 +56,10 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
 
     /**
      * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
-     * limitador, ganho do nivelador, redução de cada banda do compressor e
-     * redução da proteção do alto-falante, em dB. Não aloca: chamar no thread de áudio logo depois do process.
+     * limitador, ganho do nivelador, redução de cada banda do compressor,
+     * redução da proteção do alto-falante (dB), correlação estéreo (-1 a 1)
+     * e ganho de cada banda do EQ dinâmico (dB). Não aloca: chamar no thread
+     * de áudio logo depois do process.
      */
     fun readMeters(out: FloatArray) = nativeMeters(handle, out)
 
@@ -89,8 +91,15 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
     companion object {
-        /** Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves, médios, agudos), [5] alto-falante. */
-        const val METERS = 6
+        /**
+         * Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves,
+         * médios, agudos), [5] alto-falante, [6] correlação estéreo, [7..14]
+         * ganho de cada banda do EQ dinâmico.
+         */
+        const val METERS = 15
+
+        /** Bandas do EQ dinâmico no núcleo (DynamicEq::kMaxBands). */
+        const val DYNAMIC_BANDS = 8
 
         private fun Boolean.d() = if (this) 1.0 else 0.0
 
@@ -125,6 +134,23 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             out += listOf(cv.enabled.d(), cv.mix.toDouble(), cv.gainDb.toDouble(), cv.crossChannel.toDouble())
             val su = s.surround
             out += listOf(su.enabled.d(), su.mix.toDouble(), su.gainDb.toDouble())
+            val st = s.stereoImage
+            out += listOf(
+                st.enabled.d(), st.lowWidth / 100.0, st.midWidth / 100.0, st.highWidth / 100.0,
+                st.lowCrossoverHz.toDouble(), st.highCrossoverHz.toDouble(),
+            )
+            val pb = s.psychoBass
+            out += listOf(pb.enabled.d(), pb.cutoffHz.toDouble(), pb.intensity.toDouble(), pb.harmonics.toDouble(), pb.originalLevel.toDouble())
+            val de = s.dynamicEq
+            val bands = de.bands.take(DYNAMIC_BANDS)
+            out += listOf(de.enabled.d(), bands.size.toDouble())
+            for (i in 0 until DYNAMIC_BANDS) {
+                val b = bands.getOrNull(i) ?: DynamicBandSettings(enabled = false)
+                out += listOf(
+                    b.enabled.d(), b.type.ordinal.toDouble(), b.frequencyHz.toDouble(), b.q.toDouble(),
+                    b.thresholdDb.toDouble(), b.rangeDb.toDouble(), b.attackMs.toDouble(), b.releaseMs.toDouble(), b.below.d(),
+                )
+            }
             return out.toDoubleArray()
         }
 

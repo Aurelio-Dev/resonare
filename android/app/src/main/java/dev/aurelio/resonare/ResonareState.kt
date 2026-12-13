@@ -139,6 +139,13 @@ object ResonareState {
     @Volatile
     var speakerProtectionDb: Float = 0f
 
+    /** Correlação estéreo na saída (+1 mono, 0 bem aberto, < 0 fase invertida). Escrito pelo thread de áudio. */
+    @Volatile
+    var stereoCorrelation: Float = 1f
+
+    /** Ganho atual de cada banda do EQ dinâmico (dB). O thread de áudio escreve os valores (não troca o array). */
+    val dynamicEqGainDb = FloatArray(dev.aurelio.resonare.audio.CaptureProcessor.DYNAMIC_BANDS)
+
     // ---- Convolver ----
     /** Arquivos .irs/.wav guardados no app (ver ImpulseLibrary). */
     val impulses = MutableStateFlow<List<ImpulseEntry>>(emptyList())

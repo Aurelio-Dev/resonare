@@ -44,8 +44,8 @@ internal object Infos {
     val PRESETS = InfoContent(
         title = "Presets",
         icon = RIcons.Save,
-        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, convolver, surround, crossfeed, alto-falante, volume e " +
-            "limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
+        body = "Guarde o som atual (EQ, EQ dinâmico, graves, grave psicoacústico, clarity, compressor, nivelador, imagem estéreo, " +
+            "convolver, surround, crossfeed, alto-falante, volume e limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
             "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
             "entrou e o que foi ignorado antes de salvar.",
     )
@@ -58,6 +58,27 @@ internal object Infos {
         where = listOf(captureYes, sessionPartial("Funciona, mas sem o modo dinâmico")),
         tip = "Fone: reforce embaixo (50 a 80 Hz). Alto-falante do celular: ele quase não toca abaixo de 150 Hz, então " +
             "reforce mais alto (140 a 180 Hz) e deixe o dinâmico ligado.",
+    )
+
+    val PSYCHO_BASS = InfoContent(
+        title = "Grave psicoacústico",
+        icon = RIcons.PsychoBass,
+        body = "Faz um fone pequeno ou o alto-falante do celular parecer ter mais grave do que consegue tocar. O " +
+            "ouvido reconhece uma nota pelos harmônicos dela (o dobro, o triplo da frequência...), mesmo sem a nota " +
+            "em si: é a \"fundamental ausente\". Então, em vez de reforçar um grave que o fone não reproduz (só " +
+            "distorce e gasta volume), o Resonare cria os harmônicos desse grave, numa região que ele toca bem.\n\n" +
+            "Diferente do reforço de graves (que sobe o grave de verdade) e do grave virtual da otimização de " +
+            "alto-falante (que é mais simples e preso ao corte dele): aqui você escolhe a frequência, quantos " +
+            "harmônicos e quanto do grave original fica.",
+        points = listOf(
+            "Abaixo de" to "Os graves abaixo desta frequência viram harmônicos. Fone: 60 a 100 Hz. Alto-falante: 120 a 180 Hz.",
+            "Intensidade" to "Volume do grave virtual.",
+            "Harmônicos" to "Até qual harmônico criar. Menos (2º) = mais limpo e discreto; mais (4º, 5º) = mais \"punch\", mais presente.",
+            "Grave original" to "Quanto do grave de verdade fica. 100% no fone; abaixe no alto-falante do celular, que só distorce com ele.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: criar harmônicos não é um EQ, e o Android só oferece EQ ali")),
+        tip = "Comece pelo pronto \"Fone\" e suba a intensidade aos poucos. Com o reforço de graves ligado junto, " +
+            "abaixe um dos dois para não embolar.",
     )
 
     val CLARITY = InfoContent(
@@ -101,6 +122,46 @@ internal object Infos {
             "sem estourar.\n\nSoltura curta = mais alto e mais \"apertado\"; longa = mais natural.",
         where = listOf(captureYes, sessionYes),
         tip = "Deixe ligado com teto em -1 dB: protege quando você reforça graves ou sobe o volume.",
+    )
+
+    val STEREO_IMAGE = InfoContent(
+        title = "Imagem estéreo",
+        icon = RIcons.StereoImage,
+        body = "Alarga ou estreita o palco. O som é separado em \"centro\" (o que está igual nos dois lados: voz, bumbo, " +
+            "baixo) e \"lados\" (o que difere: ambiência, reverberação, guitarras abertas). A largura sobe ou desce só os " +
+            "lados, então a voz continua no mesmo lugar e com o mesmo volume.\n\n" +
+            "A largura é separada em graves, médios e agudos. O normal é deixar o grave no centro (mais firme, sem " +
+            "\"fase\" estranha) e abrir médios e agudos.",
+        points = listOf(
+            "Largura" to "Médios e agudos. 100% = original; 0% = mono; 200% = lados com o dobro.",
+            "Graves" to "Largura dos graves. 0% = grave no centro (recomendado).",
+            "Correlação" to "Medidor na janela: perto de +1 = quase mono; perto de 0 = bem aberto; negativo = fase invertida " +
+                "(o som some ao tocar em mono, ex.: numa caixinha). Se ficar negativo, abaixe a largura.",
+            "Avançado" to "Agudos separados dos médios e as frequências que dividem as faixas.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não deixa misturar os canais ali")),
+        tip = "Fone: \"Amplo\" abre o palco sem exagero. Ouvindo com um fone só (ou no alto-falante mono): \"Mono\". " +
+            "Com o surround ou o crossfeed ligados, use pouca largura (eles já mexem no palco).",
+    )
+
+    val DYNAMIC_EQ = InfoContent(
+        title = "EQ dinâmico",
+        icon = RIcons.DynamicEq,
+        body = "Bandas de EQ que só agem quando precisam. Cada banda escuta a própria faixa e, quando o som dela passa do " +
+            "limiar, corta (ou reforça) até o máximo que você escolheu. Quando o som volta, ela solta.\n\n" +
+            "Exemplos: cortar o \"s\" ardido da voz (sibilância) só quando ele aparece; segurar o grave que embola só nas " +
+            "notas fortes; e, no modo \"abaixo do limiar\", reforçar o grave só quando a música está baixa.",
+        points = listOf(
+            "Tipo" to "Sino (uma faixa em volta da frequência), Graves (tudo abaixo) ou Agudos (tudo acima).",
+            "Limiar" to "Nível da faixa a partir do qual a banda age. Mais baixo = age mais vezes.",
+            "Faixa" to "O máximo que ela corta (negativo) ou reforça (positivo).",
+            "Ataque e soltura" to "Quão rápido a banda entra em ação e quão rápido ela solta. Sibilância: ataque curto (1 a 3 ms).",
+            "Quando" to "Acima do limiar (o normal) ou abaixo dele (reforçar o que está baixo).",
+            "Medidor" to "Com a captura ligada, a janela mostra quanto cada banda está agindo agora.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não tem EQ que reage ao nível por faixa")),
+        tip = "Comece pelo \"Equilibrado\" (grave embolado, agudo ardido e sibilância). Para afinar, toque a música e " +
+            "baixe o limiar até o medidor da banda mexer só nos trechos que incomodam.",
     )
 
     val CROSSFEED = InfoContent(

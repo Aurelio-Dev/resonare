@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -17,12 +19,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.aurelio.resonare.ResonareState.CaptureStatus
 import dev.aurelio.resonare.audio.BassSettings
@@ -41,6 +46,11 @@ import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.DynamicBandSettings
+import dev.aurelio.resonare.audio.DynamicBandType
+import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
@@ -67,20 +77,26 @@ internal enum class Effect(
     val hasSwitch: Boolean = true,
 ) {
     BASS("Reforço de graves", "Graves", RIcons.Bass, false),
+    PSYCHO_BASS("Grave psicoacústico", "Grave virtual", RIcons.PsychoBass, true),
     CLARITY("Clarity", "Clarity", RIcons.Clarity, false),
+    DYNAMIC_EQ("EQ dinâmico", "EQ dinâmico", RIcons.DynamicEq, true),
     COMPRESSOR("Compressor", "Compressor", RIcons.Compressor, false),
     LEVELER("Nivelador de volume", "Nivelador", RIcons.Leveler, true),
     LIMITER("Limitador", "Limitador", RIcons.Limiter, false),
     CONVOLVER("Convolver", "Convolver", RIcons.Convolver, true),
     SURROUND("Surround virtual", "Surround", RIcons.Surround, true),
     CROSSFEED("Crossfeed", "Crossfeed", RIcons.Crossfeed, true),
+    STEREO_IMAGE("Imagem estéreo", "Imagem", RIcons.StereoImage, true),
     SPEAKER("Otimização de alto-falante", "Alto-falante", RIcons.Phone, false),
     OUTPUT("Volume e balanço", "Volume", RIcons.Volume, false, hasSwitch = false),
     ;
 
     fun isOn(eq: EqSettings): Boolean = when (this) {
         BASS -> eq.bass.enabled
+        PSYCHO_BASS -> eq.psychoBass.enabled
         CLARITY -> eq.clarity.enabled
+        DYNAMIC_EQ -> eq.dynamicEq.enabled
+        STEREO_IMAGE -> eq.stereoImage.enabled
         COMPRESSOR -> eq.compressor.enabled
         LEVELER -> eq.leveler.enabled
         LIMITER -> eq.limiter.enabled
@@ -93,7 +109,10 @@ internal enum class Effect(
 
     fun withOn(eq: EqSettings, on: Boolean): EqSettings = when (this) {
         BASS -> eq.copy(bass = eq.bass.copy(enabled = on))
+        PSYCHO_BASS -> eq.copy(psychoBass = eq.psychoBass.copy(enabled = on))
         CLARITY -> eq.copy(clarity = eq.clarity.copy(enabled = on))
+        DYNAMIC_EQ -> eq.copy(dynamicEq = eq.dynamicEq.copy(enabled = on))
+        STEREO_IMAGE -> eq.copy(stereoImage = eq.stereoImage.copy(enabled = on))
         COMPRESSOR -> eq.copy(compressor = eq.compressor.copy(enabled = on))
         LEVELER -> eq.copy(leveler = eq.leveler.copy(enabled = on))
         LIMITER -> eq.copy(limiter = eq.limiter.copy(enabled = on))
@@ -108,6 +127,9 @@ internal enum class Effect(
     fun summary(eq: EqSettings): String = when (this) {
         BASS -> "${fmtDb(eq.bass.gainDb)} até ${fmtHz(eq.bass.frequencyHz)}" + if (eq.bass.dynamic) " · dinâmico" else ""
         CLARITY -> "${eq.clarity.mode.label} · ${fmtDb(eq.clarity.gainDb)}"
+        PSYCHO_BASS -> (eq.psychoBass.preset()?.label ?: "Personalizado") + " · abaixo de ${fmtHz(eq.psychoBass.cutoffHz)}"
+        DYNAMIC_EQ -> dynamicSummary(eq.dynamicEq)
+        STEREO_IMAGE -> stereoSummary(eq.stereoImage)
         COMPRESSOR -> "3 bandas · " + (CompressorSettings.PRESETS.firstOrNull { eq.compressor.withPreset(it) == eq.compressor }?.label ?: "Personalizado")
         LEVELER -> "Alvo ${fmtDb(eq.leveler.targetDb)} · ${levelerSpeedLabel(eq.leveler.speedDbPerS)}"
         LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}" + if (eq.limiter.driveDb > 0f) " · ganho ${fmtDb(eq.limiter.driveDb)}" else ""
@@ -132,6 +154,9 @@ internal enum class Effect(
     fun info(): InfoContent = when (this) {
         BASS -> Infos.BASS
         CLARITY -> Infos.CLARITY
+        PSYCHO_BASS -> Infos.PSYCHO_BASS
+        DYNAMIC_EQ -> Infos.DYNAMIC_EQ
+        STEREO_IMAGE -> Infos.STEREO_IMAGE
         COMPRESSOR -> {
             val unsupported by ResonareState.sessionCompressorUnsupported.collectAsState()
             Infos.compressor(unsupported)
@@ -153,6 +178,18 @@ private fun surroundSummary(s: SurroundSettings): String {
     }
     val level = s.intensity()?.label ?: "Personalizado"
     return "$source · $level" + if (s.onlyHeadphones) " · só em fones" else ""
+}
+
+private fun pct(v: Float) = String.format(Locale.ROOT, "%.0f%%", v)
+
+private fun stereoSummary(s: StereoImageSettings): String =
+    s.preset()?.label?.let { "$it · ${pct(s.midWidth)}" }
+        ?: ("Largura ${pct(s.midWidth)}" + if (s.lowWidth == 0f) " · grave no centro" else " · graves ${pct(s.lowWidth)}")
+
+private fun dynamicSummary(d: DynamicEqSettings): String {
+    val n = d.bands.count { it.enabled }
+    val count = if (n == 1) "1 banda" else "$n bandas"
+    return count + " · " + (d.preset()?.label ?: "Personalizado")
 }
 
 private fun levelerSpeedLabel(v: Float) = when (v) {
@@ -217,7 +254,10 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
             }
             when (effect) {
                 Effect.BASS -> BassControls(eq.bass)
+                Effect.PSYCHO_BASS -> PsychoBassControls(eq.psychoBass, eq.bass.enabled)
                 Effect.CLARITY -> ClarityControls(eq.clarity)
+                Effect.DYNAMIC_EQ -> DynamicEqControls(eq.dynamicEq)
+                Effect.STEREO_IMAGE -> StereoImageControls(eq.stereoImage, eq.surround.enabled || eq.crossfeed.enabled)
                 Effect.COMPRESSOR -> CompressorControls(eq.compressor)
                 Effect.LEVELER -> LevelerControls(eq.leveler)
                 Effect.LIMITER -> LimiterControls(eq.limiter)
@@ -290,6 +330,241 @@ private fun BassControls(bass: BassSettings) {
         },
     ) { i -> update(bass.copy(frequencyHz = if (i == 0) BassSettings.HEADPHONE_FREQ_HZ else BassSettings.SPEAKER_FREQ_HZ)) }
     LabeledSwitch("Dinâmico (segura grave forte)", bass.dynamic) { update(bass.copy(dynamic = it)) }
+}
+
+/** Aviso dos efeitos que só tocam no modo captura (com a captura parada). */
+@Composable
+private fun CaptureOnlyNote(name: String) {
+    val status by ResonareState.capture.collectAsState()
+    if (status !is CaptureStatus.Running) {
+        Note("$name só toca no modo captura. Ligue a captura em Ajustes para ouvir. No Spotify (modo sessão) fica desligado.", Rc.warn)
+    }
+}
+
+/** Controle em escala log (frequência, Q, tempos), no estilo do ValueSlider. */
+@Composable
+private fun LogValueSlider(
+    label: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    format: (Float) -> String,
+    round: (Float) -> Float = { it },
+    onChange: (Float) -> Unit,
+) {
+    val lmin = kotlin.math.ln(min.toDouble())
+    val lmax = kotlin.math.ln(max.toDouble())
+    val t = ((kotlin.math.ln(value.toDouble().coerceIn(min.toDouble(), max.toDouble())) - lmin) / (lmax - lmin)).toFloat()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        Slider(
+            value = t,
+            onValueChange = { x -> onChange(round(Math.exp(lmin + (lmax - lmin) * x).toFloat()).coerceIn(min, max)) },
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(format(value), modifier = Modifier.width(66.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+    }
+}
+
+private fun roundHz(f: Float): Float = when {
+    f < 100 -> Math.round(f).toFloat()
+    f < 1000 -> Math.round(f / 5) * 5f
+    f < 10000 -> Math.round(f / 50) * 50f
+    else -> Math.round(f / 100) * 100f
+}
+
+private fun fmtMs(v: Float) =
+    if (v < 10f) String.format(Locale.ROOT, "%.1f ms", v).replace('.', ',') else String.format(Locale.ROOT, "%.0f ms", v)
+
+private fun roundMs(v: Float) = if (v < 10f) Math.round(v * 2) / 2f else if (v < 100f) Math.round(v).toFloat() else Math.round(v / 10) * 10f
+
+@Composable
+private fun PsychoBassControls(pb: PsychoBassSettings, bassOn: Boolean) {
+    fun update(n: PsychoBassSettings) = updateEq { it.copy(psychoBass = n) }
+    CaptureOnlyNote("O grave psicoacústico")
+    SubTitle("Pronto para")
+    ChoiceRow(PsychoBassSettings.PRESETS.map { it.label }, pb.preset()?.let { PsychoBassSettings.PRESETS.indexOf(it) } ?: -1) { i ->
+        update(pb.withPreset(PsychoBassSettings.PRESETS[i]))
+    }
+    ValueSlider("Abaixo de", pb.cutoffHz, PsychoBassSettings.MIN_CUTOFF_HZ, PsychoBassSettings.MAX_CUTOFF_HZ, 5f, { fmtHz(it) }) {
+        update(pb.copy(cutoffHz = it))
+    }
+    ValueSlider("Intensidade", pb.intensity * 100f, 0f, 100f, 5f, { pct(it) }) { update(pb.copy(intensity = it / 100f)) }
+    SubTitle("Harmônicos até o")
+    val orders = (PsychoBassSettings.MIN_HARMONICS..PsychoBassSettings.MAX_HARMONICS).toList()
+    ChoiceRow(orders.map { "${it}º" }, orders.indexOf(pb.harmonics)) { i -> update(pb.copy(harmonics = orders[i])) }
+    ValueSlider("Grave original", pb.originalLevel * 100f, 0f, 100f, 5f, { pct(it) }) { update(pb.copy(originalLevel = it / 100f)) }
+    if (pb.enabled && bassOn) {
+        Note("O reforço de graves também está ligado. Se o grave embolar, abaixe um dos dois.", Rc.muted)
+    }
+}
+
+@Composable
+private fun StereoImageControls(st: StereoImageSettings, spaceOn: Boolean) {
+    val status by ResonareState.capture.collectAsState()
+    fun update(n: StereoImageSettings) = updateEq { it.copy(stereoImage = n) }
+    CaptureOnlyNote("A imagem estéreo")
+    if (st.enabled && spaceOn && st.midWidth > 130f) {
+        Note("O surround ou o crossfeed também estão ligados: eles já mexem no palco. Use pouca largura junto com eles.", Rc.muted)
+    }
+    SubTitle("Palco")
+    ChoiceRow(StereoImageSettings.PRESETS.map { it.label }, st.preset()?.let { StereoImageSettings.PRESETS.indexOf(it) } ?: -1) { i ->
+        update(st.withPreset(StereoImageSettings.PRESETS[i]))
+    }
+    ValueSlider("Largura", st.midWidth, 0f, StereoImageSettings.MAX_WIDTH, 5f, { pct(it) }) { update(st.withWidth(it)) }
+    ValueSlider("Graves", st.lowWidth, 0f, StereoImageSettings.MAX_WIDTH, 5f, { if (it == 0f) "Centro" else pct(it) }) {
+        update(st.copy(lowWidth = it))
+    }
+    if (status is CaptureStatus.Running) {
+        val c = rememberMeter { ResonareState.stereoCorrelation }
+        MeterRow(
+            "Correlação",
+            (c + 1f) / 2f,
+            String.format(Locale.ROOT, "%+.2f", c).replace('.', ','),
+            if (c < 0f) Rc.warn else Rc.cyan,
+        )
+        Note("+1 = quase mono · 0 = bem aberto · negativo = fase invertida (abaixe a largura).")
+    }
+    Advanced("Agudos separados · divisão das faixas") {
+        ValueSlider("Agudos", st.highWidth, 0f, StereoImageSettings.MAX_WIDTH, 5f, { pct(it) }) { update(st.copy(highWidth = it)) }
+        ValueSlider(
+            "Graves até", st.lowCrossoverHz, StereoImageSettings.MIN_LOW_CROSSOVER_HZ, StereoImageSettings.MAX_LOW_CROSSOVER_HZ, 10f, { fmtHz(it) },
+        ) { update(st.copy(lowCrossoverHz = it)) }
+        ValueSlider(
+            "Agudos de", st.highCrossoverHz, StereoImageSettings.MIN_HIGH_CROSSOVER_HZ, StereoImageSettings.MAX_HIGH_CROSSOVER_HZ, 100f, { fmtHz(it) },
+        ) { update(st.copy(highCrossoverHz = it)) }
+        Note("\"Largura\" mexe em médios e agudos juntos; aqui os agudos podem ir mais longe (ou menos) que os médios.")
+    }
+}
+
+private fun bandSummary(b: DynamicBandSettings): String {
+    val where = when (b.type) {
+        DynamicBandType.PEAK -> "Sino ${fmtHz(b.frequencyHz)}"
+        DynamicBandType.LOW_SHELF -> "Graves até ${fmtHz(b.frequencyHz)}"
+        DynamicBandType.HIGH_SHELF -> "Agudos de ${fmtHz(b.frequencyHz)}"
+    }
+    val action = if (b.rangeDb < 0f) "corta até ${fmtDb(b.rangeDb)}" else "reforça até ${fmtDb(b.rangeDb)}"
+    val side = if (b.below) "abaixo de" else "acima de"
+    return "$where · $action $side ${fmtDb(b.thresholdDb).removeSuffix(" dB")} dB"
+}
+
+@Composable
+private fun DynamicEqControls(de: DynamicEqSettings) {
+    val status by ResonareState.capture.collectAsState()
+    var open by remember { mutableStateOf(-1) }
+    fun update(n: DynamicEqSettings) = updateEq { it.copy(dynamicEq = n) }
+    CaptureOnlyNote("O EQ dinâmico")
+    SubTitle("Pronto para")
+    ChoiceRow(DynamicEqSettings.PRESETS.map { it.label }, de.preset()?.let { DynamicEqSettings.PRESETS.indexOf(it) } ?: -1) { i ->
+        open = -1
+        update(de.copy(bands = DynamicEqSettings.PRESETS[i].bands))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SubTitle("Bandas")
+        Grow()
+        SmallButton("Adicionar banda", soft = false, enabled = de.bands.size < DynamicEqSettings.MAX_BANDS) {
+            update(de.added())
+            open = de.bands.size
+        }
+    }
+    if (de.bands.isEmpty()) Note("Nenhuma banda. Escolha um pronto acima ou adicione uma banda.")
+    val running = status is CaptureStatus.Running && de.enabled
+    de.bands.forEachIndexed { i, band ->
+        key(i) {
+            DynamicBandCard(
+                index = i,
+                band = band,
+                expanded = open == i,
+                showMeter = running && band.enabled,
+                onToggleOpen = { open = if (open == i) -1 else i },
+                onChange = { update(de.withBand(i, it)) },
+                onRemove = {
+                    open = -1
+                    update(de.removeAt(i))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DynamicBandCard(
+    index: Int,
+    band: DynamicBandSettings,
+    expanded: Boolean,
+    showMeter: Boolean,
+    onToggleOpen: () -> Unit,
+    onChange: (DynamicBandSettings) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface2),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleOpen)
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Banda ${index + 1}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(bandSummary(band), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+            }
+            Icon(if (expanded) RIcons.Close else RIcons.Down, if (expanded) "Fechar" else "Ajustar", tint = Rc.muted, modifier = Modifier.size(18.dp))
+            Switch(checked = band.enabled, onCheckedChange = { onChange(band.copy(enabled = it)) })
+        }
+        Column(
+            Modifier.padding(start = 16.dp, end = 12.dp, bottom = if (expanded || showMeter) 14.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showMeter) {
+                val g = rememberMeter { ResonareState.dynamicEqGainDb.getOrElse(index) { 0f } }
+                val range = kotlin.math.abs(band.rangeDb).coerceAtLeast(1f)
+                MeterRow("Agindo", kotlin.math.abs(g) / range, fmtDb(g), if (g < 0f) Rc.cyan else Rc.accent)
+            }
+            if (expanded) {
+                SubTitle("Tipo")
+                ChoiceRow(DynamicBandType.entries.map { it.label }, DynamicBandType.entries.indexOf(band.type)) { t ->
+                    onChange(band.copy(type = DynamicBandType.entries[t]))
+                }
+                LogValueSlider(
+                    when (band.type) {
+                        DynamicBandType.PEAK -> "Frequência"
+                        DynamicBandType.LOW_SHELF -> "Até"
+                        DynamicBandType.HIGH_SHELF -> "A partir de"
+                    },
+                    band.frequencyHz, DynamicBandSettings.MIN_FREQ_HZ, DynamicBandSettings.MAX_FREQ_HZ, { fmtHz(it) }, ::roundHz,
+                ) { onChange(band.copy(frequencyHz = it)) }
+                if (band.type == DynamicBandType.PEAK) {
+                    LogValueSlider(
+                        "Q", band.q, DynamicBandSettings.MIN_Q, DynamicBandSettings.MAX_Q,
+                        { String.format(Locale.ROOT, "%.2f", it).replace('.', ',') }, { Math.round(it * 20) / 20f },
+                    ) { onChange(band.copy(q = it)) }
+                }
+                DbSlider("Limiar", band.thresholdDb, DynamicBandSettings.MIN_THRESHOLD_DB, 0f) { onChange(band.copy(thresholdDb = it)) }
+                DbSlider("Faixa", band.rangeDb, -DynamicBandSettings.MAX_RANGE_DB, DynamicBandSettings.MAX_RANGE_DB) {
+                    onChange(band.copy(rangeDb = it))
+                }
+                SubTitle("Age quando o som está")
+                ChoiceRow(listOf("Acima do limiar", "Abaixo do limiar"), if (band.below) 1 else 0) { w -> onChange(band.copy(below = w == 1)) }
+                LogValueSlider(
+                    "Ataque", band.attackMs, DynamicBandSettings.MIN_ATTACK_MS, DynamicBandSettings.MAX_ATTACK_MS, ::fmtMs, ::roundMs,
+                ) { onChange(band.copy(attackMs = it)) }
+                LogValueSlider(
+                    "Soltura", band.releaseMs, DynamicBandSettings.MIN_RELEASE_MS, DynamicBandSettings.MAX_RELEASE_MS, ::fmtMs, ::roundMs,
+                ) { onChange(band.copy(releaseMs = it)) }
+                Row {
+                    Grow()
+                    SmallButton("Remover banda", soft = false, onClick = onRemove)
+                }
+            }
+        }
+    }
 }
 
 @Composable

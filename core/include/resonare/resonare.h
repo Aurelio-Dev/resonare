@@ -144,6 +144,43 @@ int resonare_set_surround_hrtf(resonare_engine* engine, const float* positions, 
                                const float* right, size_t count, size_t length, double sample_rate);
 /* Duração da IR atual do surround em quadros (0 = nenhuma). */
 size_t resonare_surround_length(const resonare_engine* engine);
+/*
+ * Imagem estéreo: largura dos lados (0 = mono, 1 = original, 2 = o dobro) em
+ * três faixas, separadas em low_crossover_hz (60 a 500) e high_crossover_hz
+ * (1500 a 10000). O centro não muda. Só faz efeito em estéreo.
+ */
+void resonare_set_stereo_image(resonare_engine* engine, int enabled, double low_width, double mid_width,
+                               double high_width, double low_crossover_hz, double high_crossover_hz);
+/*
+ * Correlação entre os canais na saída (últimos ~300 ms): +1 = mono, 0 = sem
+ * relação, negativo = fase invertida. 1 em silêncio. Qualquer thread.
+ */
+float resonare_stereo_correlation(const resonare_engine* engine);
+/*
+ * Grave psicoacústico: gera harmônicos (do 2º até harmonics, 2 a 5) dos
+ * graves abaixo de cutoff_hz (40 a 250). intensity: 0 a 1 (volume dos
+ * harmônicos). original_level: 0 a 1, quanto do grave original fica (0 = tira,
+ * para alto-falante pequeno).
+ */
+void resonare_set_psycho_bass(resonare_engine* engine, int enabled, double cutoff_hz, double intensity,
+                              int harmonics, double original_level);
+/* Uma banda do EQ dinâmico. */
+typedef struct {
+    int enabled;
+    int type;            /* 0 sino, 1 prateleira de graves, 2 prateleira de agudos */
+    double frequency_hz; /* 20 a 20000 */
+    double q;            /* 0,3 a 10 (só no sino) */
+    double threshold_db; /* -60 a 0 dBFS, nível da faixa */
+    double range_db;     /* -18 a +18: negativo corta, positivo reforça */
+    double attack_ms;    /* 0,5 a 200 */
+    double release_ms;   /* 10 a 2000 */
+    int below;           /* 0: age acima do limiar; 1: abaixo */
+} resonare_dynamic_band;
+#define RESONARE_DYNAMIC_EQ_MAX_BANDS 8
+/* EQ dinâmico: até RESONARE_DYNAMIC_EQ_MAX_BANDS bandas, em série. */
+void resonare_set_dynamic_eq(resonare_engine* engine, int enabled, const resonare_dynamic_band* bands, size_t count);
+/* Ganho atual de uma banda do EQ dinâmico, em dB (0 = parada). Qualquer thread. */
+float resonare_dynamic_eq_gain_db(const resonare_engine* engine, size_t band);
 /* Ganho atual do nivelador em dB. Qualquer thread. */
 float resonare_leveler_gain_db(const resonare_engine* engine);
 /* Redução de ganho de uma banda do compressor no último bloco, em dB (<= 0). */
