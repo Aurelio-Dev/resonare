@@ -106,7 +106,7 @@ private:
 // a troca de IR com crossfade.
 class ConvolverStage {
 public:
-    ConvolverStage() = default;
+    ConvolverStage();
     ConvolverStage(const ConvolverStage&) = delete;
     ConvolverStage& operator=(const ConvolverStage&) = delete;
     ~ConvolverStage();

@@ -328,6 +328,12 @@ void PartitionedConvolver::tick(const double* in, double* out) {
 // ---------------------------------------------------------------------------
 // ConvolverStage
 
+ConvolverStage::ConvolverStage() {
+    // std::atomic em array não é zerado de forma garantida antes do C++20
+    // (no MSVC fica lixo): zera à mão, senão collectGarbage apagaria lixo.
+    for (auto& slot : retired_) slot.store(nullptr, std::memory_order_relaxed);
+}
+
 ConvolverStage::~ConvolverStage() {
     delete cur_;
     delete prev_;
