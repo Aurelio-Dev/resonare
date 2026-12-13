@@ -3,6 +3,7 @@ package dev.aurelio.resonare.settings
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.ClaritySettings
+import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -77,6 +78,11 @@ object ViperImport {
         val outputPercent: Double? = null,
         /** -100 (só esquerda) a 100 (só direita). */
         val pan: Double? = null,
+        val convolverOn: Boolean = false,
+        /** Arquivo .irs citado pelo preset (caminho completo, como estava no aparelho). */
+        val convolverKernel: String? = null,
+        /** Cross-channel do convolver, 0 a 100. */
+        val convolverCross: Double? = null,
         /** Efeitos ligados que não existem no Resonare (nome para mostrar). */
         val ignoredOn: List<String> = emptyList(),
     )
@@ -152,7 +158,6 @@ object ViperImport {
         val bands = bandList(chosen) ?: bandList(e[hp + "fireq.custom"])
 
         val ignored = buildList {
-            if (bool(hp + "convolver.enable")) add(convolverName(e[hp + "convolver.kernel"]))
             if (bool(hp + "viperddc.enable")) add(ddcName(e[hp + "viperddc.device"]))
             if (bool(hp + "vse.enable")) add("Spectrum Extension")
             if (bool(hp + "colorfulmusic.enable")) add("Field Surround")
@@ -185,6 +190,9 @@ object ViperImport {
             limiterPercent = num(spk + "limiter")?.takeIf { isSpeaker } ?: num(hp + "limiter"),
             outputPercent = num(hp + "outvol"),
             pan = num(hp + "channelpan"),
+            convolverOn = bool(hp + "convolver.enable"),
+            convolverKernel = e[hp + "convolver.kernel"],
+            convolverCross = num(hp + "convolver.crosschannel"),
             ignoredOn = ignored,
         )
     }
@@ -223,7 +231,6 @@ object ViperImport {
         }
 
         val ignored = buildList {
-            if (bool("65538")) add(convolverName(e["65540;65541;65542"]))
             if (bool("65546")) add(ddcName(e["65547"]))
             if (bool("65548")) add("Spectrum Extension")
             if (bool("65553")) add("Field Surround")
@@ -263,6 +270,9 @@ object ViperImport {
             limiterPercent = stepped("65588", THRESHOLD_STEPS),
             outputPercent = stepped("65586", VOLUME_STEPS),
             pan = pan,
+            convolverOn = bool("65538"),
+            convolverKernel = e["65540;65541;65542"],
+            convolverCross = num("65543"),
             ignoredOn = ignored,
         )
     }
@@ -291,7 +301,6 @@ object ViperImport {
         fun num(group: String, key: String): Double? = g(group)?.numOrNull(key)
 
         val ignored = buildList {
-            if (on("convolver")) add(convolverName(g("convolver")?.optString("kernelFile")))
             if (on("ddc")) add(ddcName(g("ddc")?.optString("device")))
             GROUPED_IGNORED.forEach { (k, label) -> if (on(k)) add(label) }
         }
@@ -319,6 +328,9 @@ object ViperImport {
             limiterPercent = num("masterLimiter", "threshold"),
             outputPercent = num("masterLimiter", "outputVolume"),
             pan = num("masterLimiter", "channelPan"),
+            convolverOn = on("convolver"),
+            convolverKernel = g("convolver")?.optString("kernelFile"),
+            convolverCross = num("convolver", "crossChannel"),
             ignoredOn = ignored,
         )
     }
@@ -348,7 +360,6 @@ object ViperImport {
         fun num(base: String) = o.numOrNull(key(base))
 
         val ignored = buildList {
-            if (on("convolverEnabled")) add(convolverName(o.optString(key("convolverKernel"))))
             if (on("ddcEnabled")) add(ddcName(o.optString(key("ddcDevice"))))
             FLAT_IGNORED.forEach { (k, label) -> if (on(k)) add(label) }
         }
@@ -377,6 +388,9 @@ object ViperImport {
             limiterPercent = num("limiter"),
             outputPercent = num("outputVolume"),
             pan = num("channelPan"),
+            convolverOn = on("convolverEnabled"),
+            convolverKernel = o.optString(key("convolverKernel")),
+            convolverCross = num("convolverCrossChannel"),
             ignoredOn = ignored,
         )
     }
@@ -396,11 +410,6 @@ object ViperImport {
         }
         if (list.isEmpty() || list.any { it.isNaN() || it.isInfinite() }) return null
         return list
-    }
-
-    private fun convolverName(kernel: String?): String {
-        val file = kernel?.substringAfterLast('/')?.trim().orEmpty()
-        return if (file.isEmpty()) "Convolver" else "Convolver ($file)"
     }
 
     private fun ddcName(device: String?): String {
@@ -432,8 +441,11 @@ object ViperImport {
     /** Ganho dos graves do Viper em dB (50 = 3,5 dB, 100 = 6 dB, 300 = 12 dB, 600 = 17 dB). */
     fun bassGainDb(raw: Double) = 20 * log10(1 + raw.coerceAtLeast(0.0) / 100)
 
-    /** Traduz para os ajustes do Resonare, com as notas do que mudou. */
-    fun toResonare(v: Values): Pair<EqSettings, List<ImportNote>> {
+    /**
+     * Traduz para os ajustes do Resonare, com as notas do que mudou.
+     * [impulses]: arquivos .irs/.wav que já estão no app (para ligar o convolver).
+     */
+    fun toResonare(v: Values, impulses: Collection<String> = emptyList()): Pair<EqSettings, List<ImportNote>> {
         val notes = mutableListOf<ImportNote>()
         val d = EqSettings()
 
@@ -591,10 +603,37 @@ object ViperImport {
             )
         }
 
+        // Convolver: liga com o mesmo arquivo, se ele já estiver no app.
+        var convolver = d.convolver
+        if (v.convolverOn) {
+            val file = v.convolverKernel?.substringAfterLast('/')?.substringAfterLast('\\')?.trim().orEmpty()
+            val cross = ((v.convolverCross ?: 0.0) / 100).toFloat().coerceIn(0f, 1f)
+            val crossTxt = if (cross > 0f) " (cross-channel ${(cross * 100).roundToInt()}%)" else ""
+            if (file.isEmpty()) {
+                notes += ImportNote(ImportNote.Kind.IGNORED, "Convolver: o preset não diz qual arquivo .irs usar.")
+            } else {
+                val found = ImpulseNames.match(impulses, file)
+                if (found != null) {
+                    convolver = ConvolverSettings(enabled = true, irName = found, crossChannel = cross)
+                    notes += ImportNote(
+                        ImportNote.Kind.OK,
+                        "Convolver ligado com \"$found\"$crossTxt. Só funciona no modo captura.",
+                    )
+                } else {
+                    // Guarda o nome: ao importar o arquivo, ele já aparece escolhido.
+                    convolver = ConvolverSettings(enabled = false, irName = ImpulseNames.clean(file), crossChannel = cross)
+                    notes += ImportNote(
+                        ImportNote.Kind.APPROX,
+                        "Convolver: o arquivo \"$file\" ainda não está no app. Importe ele em Efeitos > Convolver " +
+                            "(ou abra o .irs com o Resonare) e ligue o convolver.",
+                    )
+                }
+            }
+        }
+
         // O que não tem equivalente
         v.ignoredOn.forEach { name ->
             val why = when {
-                name.startsWith("Convolver") -> "o convolver (arquivos .irs) chega na v2 do Resonare."
                 name.startsWith("ViPER-DDC") -> "o Resonare não lê arquivos .vdc; use o EQ (o AutoEQ está nos planos)."
                 name.contains("Surround") || name == "Imagem estéreo" -> "surround e imagem estéreo chegam na v2."
                 name.startsWith("Compressor") -> "o compressor do Resonare funciona diferente; ligue o compressor multibanda se quiser."
@@ -610,6 +649,7 @@ object ViperImport {
             graphic = graphic,
             bass = bass,
             clarity = clarity,
+            convolver = convolver,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = d.compressor,

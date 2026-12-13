@@ -3,10 +3,11 @@ package dev.aurelio.resonare.audio
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), pré-amplificação,
  * reforço de graves, clarity, crossfeed, nivelador de volume, compressor
- * multibanda, otimização de alto-falante, volume/balanço e limitador final. A
- * mesma configuração alimenta o modo sessão (DynamicsProcessing) e o modo
- * captura (núcleo C++). Crossfeed, nivelador, o brilho do clarity e o grave
- * virtual/proteção do alto-falante só existem no modo captura.
+ * multibanda, otimização de alto-falante, volume/balanço, convolver e
+ * limitador final. A mesma configuração alimenta o modo sessão
+ * (DynamicsProcessing) e o modo captura (núcleo C++). Convolver, crossfeed,
+ * nivelador, o brilho do clarity e o grave virtual/proteção do alto-falante só
+ * existem no modo captura.
  *
  * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
  * está valendo. Trocar de modo não perde o que foi ajustado no outro.
@@ -19,6 +20,7 @@ data class EqSettings(
     val parametric: ParametricEq = ParametricEq(),
     val bass: BassSettings = BassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
+    val convolver: ConvolverSettings = ConvolverSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
     val leveler: LevelerSettings = LevelerSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
@@ -325,6 +327,28 @@ data class LimiterSettings(
         const val MIN_CEILING_DB = -12f
         const val MIN_RELEASE_MS = 10f
         const val MAX_RELEASE_MS = 500f
+    }
+}
+
+/**
+ * Convolver: aplica uma resposta ao impulso (arquivo .irs do ViPER4Android ou
+ * .wav) ao som: sala, caixa de som, fone virtual, correção por medição...
+ * [irName] é o nome do arquivo no acervo do app (null = nenhum escolhido); se
+ * o arquivo não estiver lá, o convolver deixa o som passar como está.
+ * [mix] de 0 (só o original) a 1 (só o convolvido); [gainDb] no som
+ * convolvido; [crossChannel] de 0 a 1 mistura o outro canal na entrada
+ * (1 = mono), como o "cross-channel" do Viper. Só no modo captura.
+ */
+data class ConvolverSettings(
+    val enabled: Boolean = false,
+    val irName: String? = null,
+    val mix: Float = 1f,
+    val gainDb: Float = 0f,
+    val crossChannel: Float = 0f,
+) {
+    companion object {
+        const val MIN_GAIN_DB = -12f
+        const val MAX_GAIN_DB = 12f
     }
 }
 

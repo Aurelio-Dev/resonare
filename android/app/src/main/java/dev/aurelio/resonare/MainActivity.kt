@@ -62,6 +62,8 @@ import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.ImportedPreset
+import dev.aurelio.resonare.settings.ImpulseLibrary
+import dev.aurelio.resonare.settings.ImpulseNames
 import dev.aurelio.resonare.settings.PresetFile
 import dev.aurelio.resonare.settings.PresetTransfer
 import dev.aurelio.resonare.settings.Presets
@@ -103,6 +105,12 @@ class MainActivity : ComponentActivity() {
     private val correctionLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) startCorrectionImport(uri)
+        }
+
+    // ---- Convolver: arquivos .irs / .wav ----
+    private val impulseLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) startImpulseImport(uris, select = true)
         }
 
     /** Texto esperando o usuário escolher onde salvar. */
@@ -188,6 +196,7 @@ class MainActivity : ComponentActivity() {
                         onStopCapture = { CaptureService.stop(this) },
                         onImport = { importLauncher.launch(arrayOf("*/*")) },
                         onImportCorrection = { correctionLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                        onImportImpulse = { impulseLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "application/octet-stream", "*/*")) },
                         onExportFile = ::exportToFile,
                         onShare = ::sharePresets,
                     )
@@ -210,7 +219,41 @@ class MainActivity : ComponentActivity() {
     private fun startImport(uris: List<Uri>) {
         val ctx = applicationContext
         // Precisa ler aqui (a permissão do arquivo vale para esta tela), mas fora do thread principal.
-        Thread { ResonareState.pendingImport.value = PresetTransfer.read(ctx, uris) }.start()
+        Thread {
+            // .irs/.wav vão para o convolver; o resto é preset.
+            val (irs, presets) = uris.distinct().partition { PresetTransfer.isImpulse(ctx, it) }
+            if (irs.isNotEmpty()) importImpulses(ctx, irs, select = presets.isEmpty())
+            if (presets.isNotEmpty()) {
+                ResonareState.pendingImport.value = PresetTransfer.read(ctx, presets, ImpulseLibrary.names(ctx))
+            }
+        }.start()
+    }
+
+    private fun startImpulseImport(uris: List<Uri>, select: Boolean) {
+        val ctx = applicationContext
+        Thread { importImpulses(ctx, uris, select) }.start()
+    }
+
+    /**
+     * Copia as IRs para o acervo. Com [select], a primeira que deu certo passa
+     * a ser a do convolver, que liga. Roda fora do thread principal.
+     */
+    private fun importImpulses(ctx: android.content.Context, uris: List<Uri>, select: Boolean) {
+        val results = uris.map { ImpulseLibrary.import(ctx, it) }
+        val ok = results.filterIsInstance<ImpulseLibrary.ImportResult.Ok>()
+        val failed = results.filterIsInstance<ImpulseLibrary.ImportResult.Failed>()
+        if (select) ok.firstOrNull()?.let { first ->
+            ResonareState.eq.update { it.copy(convolver = it.convolver.copy(enabled = true, irName = first.name)) }
+        }
+        val msg = buildList {
+            when {
+                ok.size == 1 && select -> add("Convolver: ${ImpulseNames.display(ok[0].name)} (${ok[0].info}). Só funciona no modo captura.")
+                ok.size == 1 -> add("IR \"${ImpulseNames.display(ok[0].name)}\" importada para o convolver.")
+                ok.size > 1 -> add("${ok.size} IRs importadas para o convolver.")
+            }
+            failed.forEach { add("${it.fileName}: ${it.message}") }
+        }.joinToString("\n")
+        if (msg.isNotEmpty()) runOnUiThread { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
     }
 
     private fun startCorrectionImport(uri: Uri) {

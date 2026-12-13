@@ -41,6 +41,7 @@ Engine::Engine(double sampleRate, std::size_t channels)
     crossfade_.snap(1.0);
     bass_.prepare(sampleRate_, channels_);
     clarity_.prepare(sampleRate_, channels_);
+    convolver_.prepare(sampleRate_, channels_);
     speaker_.prepare(sampleRate_, channels_);
     for (auto& g : outGain_) g.snap(1.0);
     crossfeed_.prepare(sampleRate_, channels_);
@@ -62,6 +63,7 @@ void Engine::setParams(const EngineParams& params) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_ = params;
     control_.bandCount = std::min(control_.bandCount, kMaxBands);
+    convolver_.collectGarbage();
     publishLocked();
 }
 
@@ -141,6 +143,20 @@ void Engine::setLimiter(const LimiterParams& limiter) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.limiter = limiter;
     publishLocked();
+}
+
+void Engine::setConvolver(const ConvolverParams& convolver) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.convolver = convolver;
+    convolver_.collectGarbage();
+    publishLocked();
+}
+
+ImpulseStatus Engine::setConvolverImpulse(const float* interleaved, std::size_t frames, std::size_t irChannels,
+                                          double irSampleRate) {
+    // Sem o mutex: preparar uma IR longa leva alguns ms e não pode travar a
+    // interface (os outros set*). A entrega ao áudio é por ponteiro atômico.
+    return convolver_.setImpulse(interleaved, frames, irChannels, irSampleRate);
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +246,7 @@ void Engine::applyTarget() {
         bank.resetState();
         bass_.reset();
         clarity_.reset();
+        convolver_.reset();
         crossfeed_.reset();
         leveler_.reset();
         compressor_.reset();
@@ -240,6 +257,7 @@ void Engine::applyTarget() {
     wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
     bass_.setTarget(target_.bass, n);
     clarity_.setTarget(target_.clarity, n);
+    convolver_.setTarget(target_.convolver, n);
     crossfeed_.setTarget(target_.crossfeed, n);
     leveler_.setTarget(target_.leveler, n);
     compressor_.setTarget(target_.compressor, n);
@@ -326,6 +344,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         advanceBankRamp(cur, chunk);
         bass_.beginBlock(chunk);
         clarity_.beginBlock(chunk);
+        convolver_.beginBlock();
         crossfeed_.beginBlock(chunk);
         compressor_.beginBlock(chunk);
         speaker_.beginBlock(chunk);
@@ -353,6 +372,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
             }
             bass_.tick(y);
             clarity_.tick(y);
+            convolver_.tick(y);
             crossfeed_.tick(y);
             leveler_.tick(y);
             compressor_.tick(y);
@@ -423,6 +443,9 @@ void Engine::reset() {
     bass_.setTarget(target_.bass, 0);
     clarity_.reset();
     clarity_.setTarget(target_.clarity, 0);
+    convolver_.beginBlock();
+    convolver_.reset();
+    convolver_.setTarget(target_.convolver, 0);
     speaker_.reset();
     speaker_.setTarget(target_.speaker, 0);
     setOutputTarget(0);

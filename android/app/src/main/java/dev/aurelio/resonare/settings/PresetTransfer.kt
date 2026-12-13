@@ -15,15 +15,28 @@ object PresetTransfer {
     private const val TAG = "Resonare"
     private const val EXPORT_DIR = "exports"
 
-    /** Lê os arquivos (chamar fora do thread principal). */
-    fun read(context: Context, uris: List<Uri>): List<FileImport> = uris.distinct().map { uri ->
+    /** É uma resposta ao impulso (.irs/.wav, ou um WAV com outro nome)? Lê só o começo. */
+    fun isImpulse(context: Context, uri: Uri): Boolean {
+        val name = displayName(context, uri)
+        if (ImpulseFile.looksLikeImpulse(name)) return true
+        val head = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(12) }
+        }.getOrNull()
+        return ImpulseFile.looksLikeImpulse(name, head)
+    }
+
+    /**
+     * Lê os arquivos (chamar fora do thread principal). [impulses]: arquivos
+     * do convolver que já estão no app (ver [PresetFile.read]).
+     */
+    fun read(context: Context, uris: List<Uri>, impulses: Collection<String> = emptyList()): List<FileImport> = uris.distinct().map { uri ->
         val name = displayName(context, uri)
         runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
                 val buf = input.readNBytesCompat(PresetFile.MAX_BYTES + 1)
                 buf
             } ?: return@map FileImport.Failed(name, "Não consegui abrir o arquivo.")
-            PresetFile.read(name, bytes).also { r ->
+            PresetFile.read(name, bytes, impulses).also { r ->
                 Log.i(TAG, "Importar \"$name\": " + when (r) {
                     is FileImport.Ok -> "${r.presets.size} preset(s), ${r.presets.firstOrNull()?.source}"
                     is FileImport.Failed -> "falhou (${r.message})"

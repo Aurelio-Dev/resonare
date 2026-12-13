@@ -5,6 +5,7 @@ import dev.aurelio.resonare.settings.ContentDetection
 import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.FileImport
+import dev.aurelio.resonare.settings.ImpulseEntry
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
 import dev.aurelio.resonare.settings.UserPreset
@@ -136,6 +137,20 @@ object ResonareState {
     /** Redução da proteção do alto-falante (dB, <= 0). Escrito pelo thread de áudio. */
     @Volatile
     var speakerProtectionDb: Float = 0f
+
+    // ---- Convolver ----
+    /** Arquivos .irs/.wav guardados no app (ver ImpulseLibrary). */
+    val impulses = MutableStateFlow<List<ImpulseEntry>>(emptyList())
+
+    sealed interface ImpulseStatus {
+        /** Nenhuma IR carregada (ou captura desligada). */
+        data object None : ImpulseStatus
+        data class Loaded(val name: String, val info: String) : ImpulseStatus
+        data class Failed(val name: String, val message: String) : ImpulseStatus
+    }
+
+    /** O que a captura carregou no convolver. */
+    val convolverStatus = MutableStateFlow<ImpulseStatus>(ImpulseStatus.None)
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)

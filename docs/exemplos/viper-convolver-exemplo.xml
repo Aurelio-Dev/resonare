@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="viper4android.headphonefx.enable" value="true" />
+    <boolean name="viper4android.headphonefx.convolver.enable" value="true" />
+    <string name="viper4android.headphonefx.convolver.kernel">/sdcard/ViPER4Android/Kernel/sala-pequena.irs</string>
+    <string name="viper4android.headphonefx.convolver.crosschannel">20</string>
+    <boolean name="viper4android.headphonefx.fireq.enable" value="true" />
+    <string name="viper4android.headphonefx.fireq">custom</string>
+    <string name="viper4android.headphonefx.fireq.custom">3.0;2.0;1.0;0.0;0.0;0.0;0.0;1.0;2.0;2.0;</string>
+</map>

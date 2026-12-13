@@ -46,6 +46,8 @@ internal object RIcons {
     val Compressor = icon("compressor", "M3 12h4l2-6 4 12 2-6h6")
     val Leveler = icon("leveler", "M5 10v4M9 8v8M13 8v8M17 8v8M21 10v4")
     val Limiter = icon("limiter", "M3 5h18", "M4 19l3-8 3 5 3-9 3 7 2-3 2 3")
+    // Resposta ao impulso: o pico e a cauda que decai.
+    val Convolver = icon("convolver", "M4 20V4M8 20v-9M12 20v-6M16 20v-3.5M20 20v-1.5")
     val Crossfeed = icon("crossfeed", "M5 8h13l-3-3M19 16H6l3 3")
     val Phone = icon("phone", "M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M12 17h.01")
     val Volume = icon("volume", "M4 9v6h4l5 4V5L8 9z", "M17 9l4 6M21 9l-4 6")

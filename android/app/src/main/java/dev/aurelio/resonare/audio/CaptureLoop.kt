@@ -12,6 +12,7 @@ import android.media.projection.MediaProjection
 import android.os.Process
 import android.util.Log
 import dev.aurelio.resonare.ResonareState
+import dev.aurelio.resonare.settings.Impulse
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -114,6 +115,19 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
 
     fun updateEq(settings: EqSettings) = processor.setParams(settings)
 
+    private val impulseLock = Any()
+    private var closed = false
+
+    /**
+     * Troca a IR do convolver (null tira). Prepara no thread que chama: usar
+     * um thread de fundo. Devolve 0 (ok) ou o código de erro do núcleo.
+     */
+    fun setImpulse(impulse: Impulse?): Int = synchronized(impulseLock) {
+        if (closed) return 0
+        if (impulse == null) processor.setImpulse(null, 0, 0, 0)
+        else processor.setImpulse(impulse.samples, impulse.frames, impulse.channels, impulse.sampleRate)
+    }
+
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val bytes = blockFrames * frameBytes
@@ -156,7 +170,10 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         join(1000)
         record.release()
         track.release()
-        processor.close()
+        synchronized(impulseLock) {
+            closed = true
+            processor.close()
+        }
         ResonareState.inputPeak = 0f
         ResonareState.limiterReductionDb = 0f
         ResonareState.levelerGainDb = 0f

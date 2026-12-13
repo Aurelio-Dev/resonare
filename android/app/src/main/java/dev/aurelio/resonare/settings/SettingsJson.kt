@@ -5,6 +5,7 @@ import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.ConvolverSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -79,6 +80,13 @@ object SettingsJson {
         put("output", JSONObject().apply {
             put("volumeDb", s.output.volumeDb.toDouble())
             put("balance", s.output.balance.toDouble())
+        })
+        put("convolver", JSONObject().apply {
+            put("enabled", s.convolver.enabled)
+            s.convolver.irName?.let { put("irName", it) }
+            put("mix", s.convolver.mix.toDouble())
+            put("gainDb", s.convolver.gainDb.toDouble())
+            put("crossChannel", s.convolver.crossChannel.toDouble())
         })
         put("crossfeed", JSONObject().apply {
             put("enabled", s.crossfeed.enabled)
@@ -238,6 +246,17 @@ object SettingsJson {
             )
         }
 
+        val convolver = o.optJSONObject("convolver").let { c ->
+            val cd = d.convolver
+            ConvolverSettings(
+                enabled = c.bool("enabled", cd.enabled),
+                irName = c?.optString("irName")?.takeIf { it.isNotBlank() }?.let { ImpulseNames.clean(it) },
+                mix = c.float("mix", cd.mix).clamp(0f, 1f),
+                gainDb = c.float("gainDb", cd.gainDb).clamp(ConvolverSettings.MIN_GAIN_DB, ConvolverSettings.MAX_GAIN_DB),
+                crossChannel = c.float("crossChannel", cd.crossChannel).clamp(0f, 1f),
+            )
+        }
+
         val crossfeed = o.optJSONObject("crossfeed").let { x ->
             val xd = d.crossfeed
             CrossfeedSettings(
@@ -310,6 +329,7 @@ object SettingsJson {
             parametric = parametric,
             bass = bass,
             clarity = clarity,
+            convolver = convolver,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = compressor,

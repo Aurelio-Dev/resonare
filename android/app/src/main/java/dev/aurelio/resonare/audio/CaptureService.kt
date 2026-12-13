@@ -19,11 +19,18 @@ import dev.aurelio.resonare.MainActivity
 import dev.aurelio.resonare.R
 import dev.aurelio.resonare.ResonareState
 import dev.aurelio.resonare.ResonareState.CaptureStatus
+import dev.aurelio.resonare.ResonareState.ImpulseStatus
+import dev.aurelio.resonare.settings.ImpulseFile
+import dev.aurelio.resonare.settings.ImpulseLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Serviço em primeiro plano do modo captura. Segura o MediaProjection, o laço
@@ -89,8 +96,52 @@ class CaptureService : Service() {
         m.start()
 
         scope.launch { ResonareState.effectiveEq().collect { loop?.updateEq(it) } }
+        // Convolver: carrega a IR quando muda o arquivo escolhido ou o acervo
+        // (ex.: o arquivo citado por um preset do Viper acabou de ser importado).
+        scope.launch {
+            combine(ResonareState.eq, ResonareState.impulses) { eq, list ->
+                val name = eq.convolver.irName
+                name to list.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            }.distinctUntilChanged().collectLatest { (name, entry) ->
+                val l = loop ?: return@collectLatest
+                ResonareState.convolverStatus.value = withContext(Dispatchers.IO) { loadImpulse(l, name, entry != null) }
+            }
+        }
         scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
         return START_NOT_STICKY
+    }
+
+    private fun loadImpulse(l: CaptureLoop, name: String?, inLibrary: Boolean): ImpulseStatus {
+        if (name == null) {
+            l.setImpulse(null)
+            return ImpulseStatus.None
+        }
+        if (!inLibrary) {
+            l.setImpulse(null)
+            return ImpulseStatus.Failed(name, "O arquivo não está no app. Importe \"$name\" no convolver.")
+        }
+        return when (val r = ImpulseLibrary.load(this, name)) {
+            is ImpulseFile.Result.Failed -> {
+                l.setImpulse(null)
+                ImpulseStatus.Failed(name, r.message)
+            }
+            is ImpulseFile.Result.Ok -> {
+                val code = l.setImpulse(r.impulse)
+                Log.i(TAG, "Convolver: \"$name\" carregada (código $code)")
+                if (code == 0) {
+                    ImpulseStatus.Loaded(name, ImpulseFile.describe(r.impulse.seconds, r.impulse.channels, r.impulse.sampleRate))
+                } else {
+                    ImpulseStatus.Failed(
+                        name,
+                        when (code) {
+                            -2 -> "Número de canais não suportado."
+                            -3 -> "Sem memória para essa IR."
+                            else -> "A IR está vazia ou em silêncio."
+                        },
+                    )
+                }
+            }
+        }
     }
 
     private fun fail(message: String) {
@@ -107,6 +158,7 @@ class CaptureService : Service() {
         projection?.unregisterCallback(projectionCallback)
         projection?.stop()
         projection = null
+        ResonareState.convolverStatus.value = ImpulseStatus.None
         if (ResonareState.capture.value !is CaptureStatus.Failed) {
             ResonareState.capture.value = CaptureStatus.Idle
         }
