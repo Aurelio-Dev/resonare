@@ -9,7 +9,7 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 }
 
-void Biquad::configure(const BiquadParams& p, double sampleRate) {
+BiquadCoeffs BiquadCoeffs::design(const BiquadParams& p, double sampleRate) {
     const double nyquist = sampleRate * 0.5;
     const double f = std::clamp(p.frequencyHz, 1.0, nyquist * 0.999);
     const double q = std::max(p.q, 0.01);
@@ -66,16 +66,13 @@ void Biquad::configure(const BiquadParams& p, double sampleRate) {
             break;
     }
 
-    b0_ = b0 / a0;
-    b1_ = b1 / a0;
-    b2_ = b2 / a0;
-    a1_ = a1 / a0;
-    a2_ = a2 / a0;
-}
-
-void Biquad::reset() {
-    z1_ = 0.0;
-    z2_ = 0.0;
+    BiquadCoeffs c;
+    c.b0 = b0 / a0;
+    c.b1 = b1 / a0;
+    c.b2 = b2 / a0;
+    c.a1 = a1 / a0;
+    c.a2 = a2 / a0;
+    return c;
 }
 
 }  // namespace resonare

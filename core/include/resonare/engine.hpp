@@ -2,48 +2,146 @@
 
 #include <array>
 #include <cstddef>
+#include <mutex>
 #include <vector>
 
 #include "resonare/biquad.hpp"
+#include "resonare/triple_buffer.hpp"
 
 namespace resonare {
 
-// Motor de áudio: por enquanto só pré-amplificação + EQ paramétrico.
-// Graves, surround, compressor, convolução etc. entram aqui como novos
-// estágios da cadeia (veja docs/ARCHITECTURE.md).
+constexpr std::size_t kMaxBands = 32;
+constexpr std::size_t kMaxChannels = 8;
+
+// Todos os parâmetros do motor. Os efeitos da v1 entram aqui como novos campos.
+struct EngineParams {
+    bool enabled = true;
+    double preampDb = 0.0;
+    // Tempo da transição suave ao mudar um parâmetro. 0 = troca instantânea.
+    double smoothingMs = 20.0;
+    std::size_t bandCount = 0;
+    std::array<BiquadParams, kMaxBands> bands{};
+};
+
+// Motor de áudio: por enquanto pré-amplificação + EQ paramétrico.
+//
+// Threads:
+//  - set*() podem ser chamados de qualquer thread de controle (ex.: interface),
+//    inclusive enquanto process() roda. Não alocam memória. Entre si usam um
+//    mutex, que o thread de áudio nunca toca.
+//  - process() e reset() só no thread de áudio. Não alocam, não travam e não
+//    esperam pelo thread de controle: os parâmetros chegam por um buffer triplo
+//    sem lock e são lidos no início de cada bloco.
+//
+// Troca sem estalos:
+//  - ganho, frequência e Q de uma banda andam até o valor novo em
+//    smoothingMs (coeficientes recalculados a cada kControlBlock amostras);
+//  - pré-amplificação e liga/desliga são rampas por amostra;
+//  - mudanças de estrutura (tipo de filtro, número de bandas) fazem um
+//    crossfade entre a cadeia antiga e a nova.
 class Engine {
 public:
-    static constexpr std::size_t kMaxBands = 32;
-    static constexpr std::size_t kMaxChannels = 8;
+    static constexpr std::size_t kMaxBands = resonare::kMaxBands;
+    static constexpr std::size_t kMaxChannels = resonare::kMaxChannels;
+    // Amostras entre recálculos de coeficientes durante uma transição.
+    static constexpr std::size_t kControlBlock = 32;
 
     Engine(double sampleRate, std::size_t channels);
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
 
+    // --- Thread de controle ---
+    void setParams(const EngineParams& params);
+    EngineParams params() const;
     void setPreampDb(double db);
-    // Define as bandas do EQ (no máximo kMaxBands; o excesso é ignorado).
-    // A versão com ponteiro não aloca memória. Ela ainda não é segura para
-    // chamar de outro thread durante process(): quem chama precisa aplicar a
-    // troca no próprio thread de áudio (como faz o JNI do modo captura).
+    // No máximo kMaxBands; o excesso é ignorado.
     void setBands(const BiquadParams* bands, std::size_t count);
     void setBands(const std::vector<BiquadParams>& bands) { setBands(bands.data(), bands.size()); }
-    void setEnabled(bool enabled) { enabled_ = enabled; }
+    void setEnabled(bool enabled);
+    void setSmoothingMs(double ms);
 
+    // --- Thread de áudio ---
     // Processa áudio float intercalado (L R L R ...) no próprio buffer.
     void process(float* interleaved, std::size_t frames);
-
+    // Zera o estado dos filtros e pula direto para os parâmetros atuais.
     void reset();
 
     double sampleRate() const { return sampleRate_; }
     std::size_t channels() const { return channels_; }
 
 private:
+    // Valor com rampa linear por amostra.
+    struct Ramp {
+        double current = 0.0, target = 0.0, step = 0.0;
+        std::size_t remaining = 0;
+
+        void snap(double v) {
+            current = target = v;
+            remaining = 0;
+        }
+        void moveTo(double v, std::size_t samples) {
+            target = v;
+            if (samples == 0 || v == current) {
+                snap(v);
+                return;
+            }
+            step = (v - current) / static_cast<double>(samples);
+            remaining = samples;
+        }
+        bool moving() const { return remaining > 0; }
+        double next() {
+            if (remaining > 0) {
+                current += step;
+                if (--remaining == 0) current = target;
+            }
+            return current;
+        }
+    };
+
+    // Uma cadeia de bandas: parâmetros (com transição), coeficientes e estado.
+    struct Bank {
+        std::size_t count = 0;
+        std::array<BiquadParams, kMaxBands> from{}, to{}, current{};
+        std::array<bool, kMaxBands> moving{};
+        std::array<BiquadCoeffs, kMaxBands> coeffs{};
+        // Passo por amostra dos coeficientes, para andar suave dentro do bloco
+        // de controle (sem "degraus" a cada kControlBlock amostras).
+        std::array<BiquadCoeffs, kMaxBands> coeffStep{}, coeffEnd{};
+        std::array<bool, kMaxBands> stepBand{};
+        bool stepping = false;
+        std::array<std::array<BiquadState, kMaxBands>, kMaxChannels> state{};
+        std::size_t rampPos = 0, rampLen = 0;  // em amostras
+
+        bool ramping() const { return rampPos < rampLen; }
+        void resetState();
+    };
+
+    void publishLocked();
+    void applyTarget();
+    bool isStructuralChange(const Bank& bank) const;
+    void setBankInstant(Bank& bank, const EngineParams& p);
+    void advanceBankRamp(Bank& bank, std::size_t samples);
+    static void stepCoeffs(Bank& bank);
+    std::size_t smoothingSamples() const;
+
     double sampleRate_;
     std::size_t channels_;
-    bool enabled_ = true;
-    float preampGain_ = 1.0f;
-    std::array<BiquadParams, kMaxBands> bands_{};
-    std::size_t bandCount_ = 0;
-    // filters_[canal][banda]
-    std::array<std::array<Biquad, kMaxBands>, kMaxChannels> filters_{};
+
+    // Lado do controle.
+    mutable std::mutex controlMutex_;
+    EngineParams control_;
+    TripleBuffer<EngineParams> exchange_;
+
+    // Lado do áudio.
+    EngineParams target_;
+    bool primed_ = false;  // já processou algum bloco? (antes disso, troca instantânea)
+    Ramp preamp_;          // ganho linear
+    Ramp wet_;             // 0 = desligado (som original), 1 = ligado
+    Ramp crossfade_;       // peso da cadeia nova durante a troca de estrutura
+    bool crossfading_ = false;
+    bool pendingStructural_ = false;
+    std::array<Bank, 2> banks_{};
+    std::size_t active_ = 0;
 };
 
 }  // namespace resonare

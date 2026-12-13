@@ -35,9 +35,30 @@ interno e mantém a ABI estável.
   5. Alargamento estéreo e surround virtual (crossfeed, HRTF)
   6. Convolução (impulsos `.wav`, como no Viper)
   7. Limitador final (proteção contra clipping)
-- A ser resolvido: `setBands` aloca memória. Antes de rodar no thread de
-  áudio, a troca de parâmetros precisa ser sem alocação e sem lock
-  (ex.: buffer duplo com troca atômica).
+
+### Troca de parâmetros (sem alocação, sem lock, sem estalos)
+
+- Todos os parâmetros ficam numa struct (`EngineParams`). Os efeitos da v1
+  entram como novos campos dela.
+- Os `set*()` do motor podem ser chamados de um thread de controle (interface,
+  JNI, APO) enquanto `process()` roda. Eles copiam a struct para um **buffer
+  triplo sem lock** (`triple_buffer.hpp`); o thread de áudio pega a versão mais
+  nova no início de cada bloco. Nenhum dos lados espera pelo outro nem aloca.
+  Entre si, os `set*()` usam um mutex que o thread de áudio nunca toca.
+- Cada mudança é aplicada com uma transição de `smoothingMs` (padrão 20 ms):
+  - ganho, frequência e Q de uma banda andam até o valor novo (ganho em dB,
+    frequência e Q em escala logarítmica). Os coeficientes são recalculados a
+    cada 32 amostras e interpolados amostra a amostra entre esses pontos, então
+    cada passo é um filtro válido e não há "degraus";
+  - pré-amplificação e liga/desliga são rampas por amostra (desligar faz um
+    fade para o som original);
+  - mudar a estrutura (tipo de filtro ou número de bandas) faz um crossfade
+    entre a cadeia antiga e a nova, que rodam juntas só durante a transição.
+- Antes do primeiro bloco, os parâmetros entram direto (não há som para estalar).
+- Os testes do núcleo medem o estalo com um passa-alta de 8ª ordem em 10 kHz
+  sobre um seno de 500 Hz: a troca suave fica centenas de vezes abaixo da
+  instantânea. Também verificam que `process()`/`set*()` não alocam e rodam um
+  teste com dois threads. O CI roda tudo também com ASan/UBSan e TSan.
 
 ## Android (`android/`)
 
@@ -71,10 +92,9 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   (`capture_processor.cpp`) processa no próprio buffer; o `AudioTrack` (baixa
   latência, `ALLOW_CAPTURE_BY_NONE`) toca. O próprio app fica fora da captura
   (`excludeUid`), para não virar microfonia.
-- Thread de áudio sem alocação e sem lock bloqueante: os ajustes chegam numa
-  "caixa de correio" que o thread de áudio só tenta ler (`try_lock`) no início
-  de cada bloco. Isso ainda não suaviza a troca de coeficientes (pode haver um
-  clique leve ao mexer); fica para a etapa de troca de parâmetros no núcleo.
+- Thread de áudio sem alocação e sem lock: os ajustes da tela vão direto para
+  o núcleo (`Engine::setParams`), que os aplica com transição suave (veja
+  "Troca de parâmetros" acima). Mexer nos sliders não deve estalar.
 - O som original continua tocando. Para não ouvir os dois, o
   `OriginalAudioMuter` descobre as sessões dos apps (`dumpsys audio`, precisa da
   permissão DUMP via ADB e Android 12+) e anexa nelas um `DynamicsProcessing`
