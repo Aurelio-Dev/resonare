@@ -1,11 +1,15 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <mutex>
 #include <vector>
 
+#include "resonare/bass.hpp"
 #include "resonare/biquad.hpp"
+#include "resonare/limiter.hpp"
+#include "resonare/ramp.hpp"
 #include "resonare/triple_buffer.hpp"
 
 namespace resonare {
@@ -21,9 +25,15 @@ struct EngineParams {
     double smoothingMs = 20.0;
     std::size_t bandCount = 0;
     std::array<BiquadParams, kMaxBands> bands{};
+    BassParams bass{};
+    LimiterParams limiter{};
 };
 
-// Motor de áudio: por enquanto pré-amplificação + EQ paramétrico.
+// Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
+// graves -> (mistura liga/desliga) -> limitador final.
+//
+// Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
+// existe sempre, com o limitador ligado ou não.
 //
 // Threads:
 //  - set*() podem ser chamados de qualquer thread de controle (ex.: interface),
@@ -59,6 +69,11 @@ public:
     void setBands(const std::vector<BiquadParams>& bands) { setBands(bands.data(), bands.size()); }
     void setEnabled(bool enabled);
     void setSmoothingMs(double ms);
+    void setBass(const BassParams& bass);
+    void setLimiter(const LimiterParams& limiter);
+    // Redução de ganho do limitador no último bloco, em dB (0 = sem redução,
+    // negativo = limitando). Pode ser lido de qualquer thread (para medidores).
+    float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
 
     // --- Thread de áudio ---
     // Processa áudio float intercalado (L R L R ...) no próprio buffer.
@@ -67,37 +82,10 @@ public:
     void reset();
 
     double sampleRate() const { return sampleRate_; }
+    std::size_t latencyFrames() const { return limiter_.latencyFrames(); }
     std::size_t channels() const { return channels_; }
 
 private:
-    // Valor com rampa linear por amostra.
-    struct Ramp {
-        double current = 0.0, target = 0.0, step = 0.0;
-        std::size_t remaining = 0;
-
-        void snap(double v) {
-            current = target = v;
-            remaining = 0;
-        }
-        void moveTo(double v, std::size_t samples) {
-            target = v;
-            if (samples == 0 || v == current) {
-                snap(v);
-                return;
-            }
-            step = (v - current) / static_cast<double>(samples);
-            remaining = samples;
-        }
-        bool moving() const { return remaining > 0; }
-        double next() {
-            if (remaining > 0) {
-                current += step;
-                if (--remaining == 0) current = target;
-            }
-            return current;
-        }
-    };
-
     // Uma cadeia de bandas: parâmetros (com transição), coeficientes e estado.
     struct Bank {
         std::size_t count = 0;
@@ -142,6 +130,9 @@ private:
     bool pendingStructural_ = false;
     std::array<Bank, 2> banks_{};
     std::size_t active_ = 0;
+    BassBoost bass_;
+    Limiter limiter_;
+    std::atomic<float> gainReductionDb_{0.0f};
 };
 
 }  // namespace resonare

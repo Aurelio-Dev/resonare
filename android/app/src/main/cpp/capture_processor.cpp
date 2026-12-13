@@ -45,7 +45,7 @@ struct CaptureProcessor {
         const std::size_t n = frames * channels;
         for (std::size_t i = 0; i < n; ++i) peak = std::max(peak, std::fabs(data[i]));
         engine.process(data, frames);
-        // Proteção simples contra estouro até existir o limitador do núcleo.
+        // Última proteção (limitador desligado): o núcleo pode passar de 1,0.
         for (std::size_t i = 0; i < n; ++i) data[i] = std::clamp(data[i], -1.0f, 1.0f);
         return peak;
     }
@@ -93,9 +93,10 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeDestroy(JNIEnv*, jobject,
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n
 JNIEXPORT void JNICALL
-Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jobject, jlong handle,
-                                                                  jboolean enabled, jdouble preampDb,
-                                                                  jdoubleArray bands) {
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(
+    JNIEnv* env, jobject, jlong handle, jboolean enabled, jdouble preampDb, jdoubleArray bands,
+    jboolean bassEnabled, jdouble bassGainDb, jdouble bassFreqHz, jboolean bassDynamic, jboolean limiterEnabled,
+    jdouble limiterDriveDb, jdouble limiterCeilingDb, jdouble limiterReleaseMs) {
     CaptureProcessor* p = fromHandle(handle);
     if (!p) return;
     const jsize len = bands ? env->GetArrayLength(bands) : 0;
@@ -116,8 +117,23 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         m.bands[m.bandCount++] = b;
     }
     if (raw) env->ReleaseDoubleArrayElements(bands, raw, JNI_ABORT);
+    m.bass.enabled = bassEnabled == JNI_TRUE;
+    m.bass.gainDb = bassGainDb;
+    m.bass.frequencyHz = bassFreqHz;
+    m.bass.dynamic = bassDynamic == JNI_TRUE;
+    m.limiter.enabled = limiterEnabled == JNI_TRUE;
+    m.limiter.driveDb = limiterDriveDb;
+    m.limiter.ceilingDb = limiterCeilingDb;
+    m.limiter.releaseMs = limiterReleaseMs;
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
+}
+
+// Thread de áudio (logo depois do process). Só lê um atômico.
+JNIEXPORT jfloat JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeLimiterReduction(JNIEnv*, jobject, jlong handle) {
+    CaptureProcessor* p = fromHandle(handle);
+    return p ? p->engine.limiterGainReductionDb() : 0.0f;
 }
 
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.

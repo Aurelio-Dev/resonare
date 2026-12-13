@@ -40,8 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.aurelio.resonare.ResonareState.CaptureStatus
+import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CaptureService
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -116,6 +118,8 @@ fun HomeScreen(
         Text("Resonare", style = MaterialTheme.typography.headlineMedium)
         Text("Protótipo · núcleo DSP $coreVersion", style = MaterialTheme.typography.bodySmall)
         EqCard()
+        BassCard()
+        LimiterCard()
         SessionCard()
         CaptureCard(onStartCapture, onStopCapture)
     }
@@ -132,7 +136,90 @@ private fun EqCard() {
                 ResonareState.eq.value = eq.withGain(i, v)
             }
         }
-        OutlinedButton(onClick = { ResonareState.eq.value = EqSettings(enabled = eq.enabled) }) { Text("Zerar") }
+        OutlinedButton(onClick = {
+            ResonareState.eq.value = eq.copy(preampDb = 0f, gainsDb = List(EqSettings.BANDS.size) { 0f })
+        }) { Text("Zerar") }
+    }
+}
+
+@Composable
+private fun BassCard() {
+    val eq by ResonareState.eq.collectAsState()
+    val bass = eq.bass
+    fun update(b: BassSettings) {
+        ResonareState.eq.value = ResonareState.eq.value.copy(bass = b)
+    }
+    Section("Reforço de graves") {
+        LabeledSwitch("Ligado", bass.enabled) { update(bass.copy(enabled = it)) }
+        DbSlider("Ganho", bass.gainDb, 0f, BassSettings.MAX_GAIN_DB) { update(bass.copy(gainDb = it)) }
+        ValueSlider(
+            label = "Até",
+            value = bass.frequencyHz,
+            min = BassSettings.MIN_FREQ_HZ,
+            max = BassSettings.MAX_FREQ_HZ,
+            step = 5f,
+            format = { String.format(Locale.ROOT, "%.0f Hz", it) },
+        ) { update(bass.copy(frequencyHz = it)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { update(bass.copy(frequencyHz = BassSettings.HEADPHONE_FREQ_HZ)) }) {
+                Text("Fone")
+            }
+            OutlinedButton(onClick = { update(bass.copy(frequencyHz = BassSettings.SPEAKER_FREQ_HZ)) }) {
+                Text("Alto-falante")
+            }
+        }
+        LabeledSwitch("Dinâmico (segura grave forte)", bass.dynamic) { update(bass.copy(dynamic = it)) }
+        Text(
+            "Fone: reforce embaixo (50 a 80 Hz). Alto-falante do celular: ele quase não toca abaixo " +
+                "de 150 Hz, então reforce mais alto (140 a 180 Hz) e deixe o dinâmico ligado. " +
+                "O modo dinâmico só existe no modo captura.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun LimiterCard() {
+    val eq by ResonareState.eq.collectAsState()
+    val status by ResonareState.capture.collectAsState()
+    val lim = eq.limiter
+    fun update(l: LimiterSettings) {
+        ResonareState.eq.value = ResonareState.eq.value.copy(limiter = l)
+    }
+    Section("Limitador") {
+        LabeledSwitch("Ligado", lim.enabled) { update(lim.copy(enabled = it)) }
+        DbSlider("Ganho", lim.driveDb, 0f, LimiterSettings.MAX_DRIVE_DB) { update(lim.copy(driveDb = it)) }
+        DbSlider("Teto", lim.ceilingDb, LimiterSettings.MIN_CEILING_DB, 0f) { update(lim.copy(ceilingDb = it)) }
+        ValueSlider(
+            label = "Soltura",
+            value = lim.releaseMs,
+            min = LimiterSettings.MIN_RELEASE_MS,
+            max = LimiterSettings.MAX_RELEASE_MS,
+            step = 10f,
+            format = { String.format(Locale.ROOT, "%.0f ms", it) },
+        ) { update(lim.copy(releaseMs = it)) }
+        Text(
+            "Nenhum pico passa do teto. \"Ganho\" é o maximizador: deixa o som mais alto sem estourar. " +
+                "Soltura curta = mais alto e mais \"apertado\"; longa = mais natural.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (status is CaptureStatus.Running) {
+            var reduction by remember { mutableFloatStateOf(0f) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    reduction = ResonareState.limiterReductionDb
+                    delay(100)
+                }
+            }
+            Text(
+                String.format(Locale.ROOT, "Redução agora: %.1f dB", -reduction),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            LinearProgressIndicator(
+                progress = { (-reduction / 12f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -218,20 +305,28 @@ private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -
 }
 
 @Composable
-private fun DbSlider(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
+private fun DbSlider(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) =
+    ValueSlider(label, value, min, max, step = 0.5f, format = { String.format(Locale.ROOT, "%+.1f dB", it) }, onChange)
+
+@Composable
+private fun ValueSlider(
+    label: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    step: Float,
+    format: (Float) -> String,
+    onChange: (Float) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodySmall)
         Slider(
             value = value,
-            onValueChange = { onChange((it * 2).toInt() / 2f) }, // passos de 0,5 dB
+            onValueChange = { onChange((Math.round(it / step) * step).coerceIn(min, max)) },
             valueRange = min..max,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            String.format(Locale.ROOT, "%+.1f dB", value),
-            modifier = Modifier.width(64.dp),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Text(format(value), modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall)
     }
 }

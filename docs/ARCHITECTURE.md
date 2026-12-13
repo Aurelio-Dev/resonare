@@ -25,16 +25,25 @@ interno e mantém a ABI estável.
 ## Núcleo DSP (`core/`)
 
 - C++17, CMake, nenhuma dependência externa, para compilar igual no NDK e no MSVC.
-- Hoje: pré-amplificação + até 32 bandas biquad (peaking, shelves, passa-baixa/alta),
-  fórmulas do Audio EQ Cookbook (RBJ).
-- Planejado, na ordem da cadeia (provisório):
-  1. Pré-amplificação
-  2. EQ paramétrico / gráfico (e importação de perfis AutoEQ)
-  3. Reforço de graves (shelf dinâmico + harmônicos)
-  4. Compressor / expansor multibanda
-  5. Alargamento estéreo e surround virtual (crossfeed, HRTF)
-  6. Convolução (impulsos `.wav`, como no Viper)
-  7. Limitador final (proteção contra clipping)
+- Hoje, na ordem da cadeia:
+  1. Pré-amplificação.
+  2. Até 32 bandas biquad (peaking, shelves, passa-baixa/alta), fórmulas do
+     Audio EQ Cookbook (RBJ).
+  3. Reforço de graves (`bass.hpp`): soma uma cópia dos graves (passa-baixa
+     Butterworth na frequência escolhida, 20 a 500 Hz) com ganho de até 18 dB.
+     O modo dinâmico acompanha o nível dos graves e reduz o reforço quando o
+     grave reforçado passaria de -6 dBFS (evita distorção, sobretudo no
+     alto-falante do celular).
+  4. Mistura liga/desliga do motor.
+  5. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+     deslizante do ganho necessário + média móvel da mesma largura + soltura
+     exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
+     "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
+     antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
+     com o limitador desligado), para ligar/desligar não pular no tempo.
+- Planejado, entre o graves e o limitador (provisório): compressor
+  multibanda, crossfeed/surround virtual, convolução (impulsos `.wav`, como no
+  Viper). Graves psicoacústicos (harmônicos) ficam para a v2.
 
 ### Troca de parâmetros (sem alocação, sem lock, sem estalos)
 
@@ -52,6 +61,10 @@ interno e mantém a ABI estável.
     cada passo é um filtro válido e não há "degraus";
   - pré-amplificação e liga/desliga são rampas por amostra (desligar faz um
     fade para o som original);
+  - o ganho dos graves usa uma curva em S (sem "canto" no começo e no fim da
+    rampa, que já se ouviria num reforço grande); a frequência dos graves anda
+    em escala log com coeficientes interpolados, como as bandas;
+  - ganho, teto e liga/desliga do limitador são rampas por amostra;
   - mudar a estrutura (tipo de filtro ou número de bandas) faz um crossfade
     entre a cadeia antiga e a nova, que rodam juntas só durante a transição.
 - Antes do primeiro bloco, os parâmetros entram direto (não há som para estalar).
@@ -75,6 +88,10 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - Vantagem: zero latência extra e nenhuma permissão especial.
 - Limite: só usa o que o `DynamicsProcessing` oferece (EQ multibanda,
   compressor multibanda, limitador). O núcleo C++ **não** roda nesse modo.
+  Mapeamento: pré-amp + ganho do maximizador vão no ganho de entrada; o EQ no
+  pré-EQ; o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
+  soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
+  um pico muito rápido ainda pode passar um pouco do teto).
   E só funciona nos players que anunciam a sessão.
 - A sessão global 0 está obsoleta e não é confiável em aparelhos recentes,
   por isso não é usada.

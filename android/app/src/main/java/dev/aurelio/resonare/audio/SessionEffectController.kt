@@ -9,6 +9,14 @@ import kotlin.math.sqrt
  * DynamicsProcessing (Android 9+) à sessão de áudio que um player anunciou.
  * Só oferece o que o DynamicsProcessing tem (EQ multibanda, compressor
  * multibanda, limitador), mas não precisa de captura. É o caminho do Spotify.
+ *
+ * Cadeia do DynamicsProcessing: ganho de entrada -> pré-EQ -> (compressor, não
+ * usado) -> pós-EQ -> limitador. Usamos:
+ *  - ganho de entrada: pré-amp + ganho do maximizador;
+ *  - pré-EQ: as 5 bandas do EQ gráfico;
+ *  - pós-EQ (2 bandas): reforço de graves estático (sem modo dinâmico aqui);
+ *  - limitador: teto e soltura do nosso limitador (sem antecipação, então um
+ *    pico muito rápido ainda pode passar um pouco do teto).
  */
 class SessionEffectController {
 
@@ -41,7 +49,7 @@ class SessionEffectController {
             /* channelCount = */ 2,
             /* preEqInUse = */ true, bandCount,
             /* mbcInUse = */ false, 0,
-            /* postEqInUse = */ false, 0,
+            /* postEqInUse = */ true, BASS_BANDS,
             /* limiterInUse = */ true,
         ).build()
         DynamicsProcessing(/* priority = */ 0, sessionId, config).also {
@@ -69,7 +77,17 @@ class SessionEffectController {
                 eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff.toFloat(), b.gainDb.toFloat()))
             }
             dp.setPreEqAllChannelsTo(eq)
-            dp.setInputGainAllChannelsTo(settings.preampDb)
+            applyBass(dp, settings.bass)
+            val lim = settings.limiter
+            val drive = if (lim.enabled) lim.driveDb else 0f
+            dp.setInputGainAllChannelsTo(settings.preampDb + drive)
+            dp.setLimiterAllChannelsTo(
+                DynamicsProcessing.Limiter(
+                    /* inUse = */ true, /* enabled = */ lim.enabled, /* linkGroup = */ 0,
+                    /* attackTime = */ LIMITER_ATTACK_MS, /* releaseTime = */ lim.releaseMs,
+                    /* ratio = */ LIMITER_RATIO, /* threshold = */ lim.ceilingDb, /* postGain = */ 0f,
+                ),
+            )
             dp.enabled = settings.enabled
         } catch (e: RuntimeException) {
             // Acontece quando outro app com prioridade maior assumiu a sessão.
@@ -77,7 +95,20 @@ class SessionEffectController {
         }
     }
 
+    // Pós-EQ de 2 bandas: tudo até a frequência dos graves recebe o reforço; o
+    // resto fica em 0 dB.
+    private fun applyBass(dp: DynamicsProcessing, bass: BassSettings) {
+        val eq = DynamicsProcessing.Eq(true, true, BASS_BANDS)
+        val gain = if (bass.enabled) bass.gainDb else 0f
+        eq.setBand(0, DynamicsProcessing.EqBand(true, bass.frequencyHz, gain))
+        eq.setBand(1, DynamicsProcessing.EqBand(true, 20_000f, 0f))
+        dp.setPostEqAllChannelsTo(eq)
+    }
+
     private companion object {
         const val TAG = "Resonare"
+        const val BASS_BANDS = 2
+        const val LIMITER_ATTACK_MS = 1f
+        const val LIMITER_RATIO = 10f
     }
 }

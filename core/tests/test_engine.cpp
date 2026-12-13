@@ -242,6 +242,214 @@ int main() {
         check(det.peak < 1e-5, "slider em movimento contínuo sem estalo");
     }
 
+    // --- Reforço de graves ---
+    {
+        resonare::Engine e(kRate, 2);
+        resonare::BassParams b;
+        b.enabled = true;
+        b.gainDb = 6.0;
+        b.frequencyHz = 120.0;
+        b.dynamic = false;
+        e.setBass(b);
+        const double low = toDb(peakAfter(e, 30));
+        const double mid = toDb(peakAfter(e, 2000));
+        std::printf("        graves +6 dB em 120 Hz: 30 Hz %+.2f dB, 2 kHz %+.2f dB\n", low, mid);
+        check(std::fabs(low - 6.0) < 0.6, "graves +6 dB: 30 Hz reforçado ~6 dB");
+        check(std::fabs(mid) < 0.2, "graves: 2 kHz intocado");
+    }
+    {
+        // Grave já forte (40 Hz a -6 dBFS) com +12 dB: o modo dinâmico segura.
+        auto run = [&](bool dynamic) {
+            resonare::Engine e(kRate, 2);
+            resonare::BassParams b;
+            b.enabled = true;
+            b.gainDb = 12.0;
+            b.frequencyHz = 100.0;
+            b.dynamic = dynamic;
+            e.setBass(b);
+            SineSource src;
+            src.freq = 40.0;
+            src.amp = 0.5;
+            std::vector<float> buf(48000 * 2);
+            src.fill(buf.data(), 48000, 2);
+            e.process(buf.data(), 48000);
+            double peak = 0;
+            for (std::size_t i = 24000; i < 48000; ++i) peak = std::fmax(peak, std::fabs(buf[2 * i]));
+            return peak;
+        };
+        const double stat = run(false), dyn = run(true);
+        std::printf("        40 Hz a 0,5 com +12 dB: pico %.2f estático, %.2f dinâmico\n", stat, dyn);
+        check(stat > 1.5, "graves estáticos: +12 dB aplicados por inteiro");
+        check(dyn < 0.75, "graves dinâmicos: grave forte não passa de ~-3 dBFS");
+    }
+    {
+        // Grave baixo com modo dinâmico: recebe o reforço inteiro.
+        resonare::Engine e(kRate, 2);
+        resonare::BassParams b;
+        b.enabled = true;
+        b.gainDb = 6.0;
+        b.frequencyHz = 120.0;
+        b.dynamic = true;
+        e.setBass(b);
+        check(std::fabs(toDb(peakAfter(e, 30)) - 6.0) < 0.6, "graves dinâmicos: sinal baixo ganha o reforço inteiro");
+    }
+    {
+        auto run = [&](double smoothingMs, auto change) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            resonare::BassParams b;
+            b.enabled = true;
+            b.gainDb = 6.0;
+            b.frequencyHz = 60.0;
+            e.setBass(b);
+            return clickPeak(e, change);
+        };
+        auto gain = [](resonare::Engine& en) {
+            resonare::BassParams b;
+            b.enabled = true;
+            b.gainDb = 18.0;
+            b.frequencyHz = 400.0;
+            en.setBass(b);
+        };
+        const double hard = run(0.0, gain), soft = run(20.0, gain);
+        std::printf("        graves 6 dB/60 Hz -> 18 dB/400 Hz: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
+        check(soft < hard / 20.0 && soft < 3e-5, "mudar ganho e frequência dos graves sem estalo");
+        auto off = [](resonare::Engine& en) { en.setBass({}); };
+        const double offSoft = run(20.0, off);
+        check(offSoft < 2e-5, "desligar os graves sem estalo");
+    }
+
+    // --- Limitador ---
+    {
+        resonare::Engine e(kRate, 2);
+        const std::size_t lat = e.latencyFrames();
+        check(lat == 72, "latência fixa de 1,5 ms (72 quadros a 48 kHz)");
+        std::vector<float> buf(200 * 2, 0.0f);
+        buf[0] = buf[1] = 0.5f;
+        e.process(buf.data(), 200);
+        std::size_t at = 0;
+        for (std::size_t i = 0; i < 200; ++i) {
+            if (buf[2 * i] != 0.0f) at = i;
+        }
+        check(at == lat && std::fabs(buf[2 * at] - 0.5f) < 1e-6, "impulso sai intacto, atrasado pela latência");
+    }
+    {
+        // Seno de 0,25 com +12 dB de ganho (vai a 1,0): fica no teto de -1 dBFS.
+        resonare::Engine e(kRate, 2);
+        resonare::LimiterParams l;
+        l.enabled = true;
+        l.driveDb = 12.0;
+        l.ceilingDb = -1.0;
+        e.setLimiter(l);
+        const double peak = peakAfter(e, 1000) * 0.25;
+        const double ceiling = std::pow(10.0, -1.0 / 20.0);
+        std::printf("        maximizador +12 dB: pico %.4f (teto %.4f), redução %.1f dB\n", peak, ceiling,
+                    e.limiterGainReductionDb());
+        check(peak <= ceiling + 1e-5 && peak > ceiling - 0.05, "maximizador: sinal empurrado até o teto, sem passar");
+        check(std::fabs(e.limiterGainReductionDb() + 1.0) < 0.2, "medidor mostra a redução de ganho (~1 dB)");
+    }
+    {
+        // Sinal abaixo do teto: limitador não mexe.
+        resonare::Engine e(kRate, 2);
+        resonare::LimiterParams l;
+        l.enabled = true;
+        e.setLimiter(l);
+        check(std::fabs(toDb(peakAfter(e, 1000))) < 0.01, "limitador: sinal abaixo do teto inalterado");
+    }
+    {
+        // Pior caso: rajadas, transientes e ruído muito acima do teto, com EQ e
+        // graves empurrando ainda mais. Nenhuma amostra pode passar do teto.
+        resonare::Engine e(kRate, 2);
+        e.setBands({{resonare::FilterType::Peaking, 3000, 12.0, 2.0}});
+        resonare::BassParams b;
+        b.enabled = true;
+        b.gainDb = 18.0;
+        b.dynamic = false;
+        e.setBass(b);
+        resonare::LimiterParams l;
+        l.enabled = true;
+        l.driveDb = 6.0;
+        l.ceilingDb = -3.0;
+        l.releaseMs = 20.0;
+        e.setLimiter(l);
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+        std::vector<float> buf(256 * 2);
+        double worst = 0.0;
+        for (int block = 0; block < 2000; ++block) {
+            const float amp = (block % 37 < 5) ? 1.0f : (block % 11 == 0 ? 0.0f : 0.2f);
+            for (std::size_t i = 0; i < 256; ++i) {
+                const bool spike = rng() % 500 == 0;
+                buf[2 * i] = spike ? 1.0f : amp * noise(rng);
+                buf[2 * i + 1] = amp * noise(rng);
+            }
+            e.process(buf.data(), 256);
+            if (block > 0) {
+                for (float x : buf) worst = std::fmax(worst, std::fabs(x));
+            }
+        }
+        const double ceiling = std::pow(10.0, -3.0 / 20.0);
+        std::printf("        pior caso: pico %.5f, teto %.5f\n", worst, ceiling);
+        check(worst <= ceiling * (1.0 + 1e-5), "limitador: nenhuma amostra passa do teto");
+    }
+    {
+        auto run = [&](double smoothingMs, auto change) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            return clickPeak(e, change);
+        };
+        auto on = [](resonare::Engine& en) {
+            resonare::LimiterParams l;
+            l.enabled = true;
+            l.driveDb = 6.0;  // 0,3 -> 0,6: ainda abaixo do teto
+            en.setLimiter(l);
+        };
+        const double hard = run(0.0, on), soft = run(20.0, on);
+        std::printf("        ligar limitador com +6 dB: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
+        check(soft < hard / 50.0 && soft < 1e-4, "ligar o limitador e mudar o ganho sem estalo");
+    }
+    {
+        // Seno de 500 Hz forte contra o teto: a limitação em si não pode estalar.
+        resonare::Engine e(kRate, 2);
+        resonare::LimiterParams l;
+        l.enabled = true;
+        l.driveDb = 0.0;
+        l.ceilingDb = -12.0;
+        e.setLimiter(l);
+        const double click = clickPeak(e, [](resonare::Engine& en) {
+            resonare::LimiterParams m;
+            m.enabled = true;
+            m.ceilingDb = -18.0;
+            en.setLimiter(m);
+        });
+        std::printf("        limitando um seno e baixando o teto: estalo %.2e\n", click);
+        check(click < 1e-4, "limitação e troca de teto sem estalo");
+    }
+    {
+        auto run = [&](double smoothingMs) {
+            resonare::Engine e(kRate, 2);
+            e.setSmoothingMs(smoothingMs);
+            resonare::LimiterParams l;
+            l.enabled = true;
+            l.driveDb = 6.0;
+            e.setLimiter(l);
+            return clickPeak(e, [&](resonare::Engine& en) { en.setEnabled(false); });
+        };
+        const double hard = run(0.0), soft = run(20.0);
+        std::printf("        desligar o motor com limitador: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
+        check(soft < hard / 100.0 && soft < 1e-4, "desligar o motor com limitador sem estalo (latência constante)");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_limiter(h, 1, 24.0, -6.0, 50.0);
+        resonare_set_bass(h, 1, 6.0, 80.0, 1);
+        std::vector<float> buf(4800 * 2, 0.9f);
+        resonare_process(h, buf.data(), 4800);
+        check(resonare_latency_frames(h) == 72 && buf.back() <= 0.5012f && resonare_limiter_reduction_db(h) < -20.0f,
+              "API C: graves e limitador");
+        resonare_destroy(h);
+    }
+
     // --- Sem alocação ---
     {
         resonare::Engine e(kRate, 2);
@@ -258,6 +466,17 @@ int main() {
             e.setBands(bands, 10 + (k % 5));
             e.setPreampDb(-0.1 * k);
             e.setEnabled(k % 9 != 0);
+            resonare::BassParams bp;
+            bp.enabled = k % 4 != 0;
+            bp.gainDb = k % 13;
+            bp.frequencyHz = 40.0 + 10.0 * k;
+            bp.dynamic = k % 3 == 0;
+            e.setBass(bp);
+            resonare::LimiterParams lp;
+            lp.enabled = k % 6 != 0;
+            lp.driveDb = k % 10;
+            lp.ceilingDb = -(k % 5);
+            e.setLimiter(lp);
             e.process(buf.data(), 480);
         }
         e.reset();
@@ -309,6 +528,18 @@ int main() {
                 e.setBands(bands, 5);
                 e.setPreampDb(gain(rng) / 2);
                 e.setEnabled(rng() % 10 != 0);
+                resonare::BassParams bp;
+                bp.enabled = rng() % 3 != 0;
+                bp.gainDb = gain(rng) + 12.0;
+                bp.frequencyHz = 40.0 + rng() % 300;
+                bp.dynamic = rng() % 2 == 0;
+                e.setBass(bp);
+                resonare::LimiterParams lp;
+                lp.enabled = rng() % 4 != 0;
+                lp.driveDb = gain(rng) + 12.0;
+                lp.ceilingDb = -gain(rng) / 2 - 6.0;
+                e.setLimiter(lp);
+                (void)e.limiterGainReductionDb();
             }
         });
         SineSource src;

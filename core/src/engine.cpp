@@ -39,6 +39,8 @@ Engine::Engine(double sampleRate, std::size_t channels)
     preamp_.snap(1.0);
     wet_.snap(1.0);
     crossfade_.snap(1.0);
+    bass_.prepare(sampleRate_, channels_);
+    limiter_.prepare(sampleRate_, channels_);
 }
 
 // ---------------------------------------------------------------------------
@@ -83,6 +85,18 @@ void Engine::setEnabled(bool enabled) {
 void Engine::setSmoothingMs(double ms) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.smoothingMs = ms;
+    publishLocked();
+}
+
+void Engine::setBass(const BassParams& bass) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.bass = bass;
+    publishLocked();
+}
+
+void Engine::setLimiter(const LimiterParams& limiter) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.limiter = limiter;
     publishLocked();
 }
 
@@ -157,10 +171,15 @@ void Engine::applyTarget() {
 
     // Religando depois de ficar totalmente desligado: o estado dos filtros está
     // velho. Começa do zero; a rampa de liga/desliga esconde o transiente.
-    if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) bank.resetState();
+    if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) {
+        bank.resetState();
+        bass_.reset();
+    }
 
     preamp_.moveTo(dbToGain(target_.preampDb), n);
     wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
+    bass_.setTarget(target_.bass, n);
+    limiter_.setTarget(target_.limiter, n);
 
     if (n == 0) {
         // Troca instantânea: antes do primeiro bloco ou com suavização desligada.
@@ -210,22 +229,33 @@ void Engine::process(float* interleaved, std::size_t frames) {
     }
     primed_ = true;
     if (interleaved == nullptr || frames == 0) return;
+    const std::size_t nch = channels_;
+    double y[kMaxChannels] = {};
 
-    // Totalmente desligado e parado: passa o som original sem mexer.
+    // Totalmente desligado e parado: passa o som original, só com o atraso
+    // fixo do limitador (para ligar/desligar não pular no tempo).
     if (!crossfading_ && !wet_.moving() && wet_.current == 0.0) {
         Bank& bank = banks_[active_];
         if (bank.ramping()) setBankInstant(bank, target_);
         if (preamp_.moving()) preamp_.snap(preamp_.target);
+        for (std::size_t i = 0; i < frames; ++i) {
+            float* frame = interleaved + i * nch;
+            for (std::size_t ch = 0; ch < nch; ++ch) y[ch] = frame[ch];
+            limiter_.tick(y, 0.0);
+            for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
+        }
+        limiter_.takeMinGain();
+        gainReductionDb_.store(0.0f, std::memory_order_relaxed);
         return;
     }
 
-    const std::size_t nch = channels_;
     std::size_t done = 0;
     while (done < frames) {
         const std::size_t chunk = std::min(kControlBlock, frames - done);
         Bank& cur = banks_[active_];
         Bank& old = banks_[1 - active_];
         advanceBankRamp(cur, chunk);
+        bass_.beginBlock(chunk);
         const std::size_t curBands = cur.count;
         const std::size_t oldBands = old.count;
 
@@ -236,20 +266,27 @@ void Engine::process(float* interleaved, std::size_t frames) {
             const double xf = crossfading_ ? crossfade_.next() : 1.0;
             if (cur.stepping) stepCoeffs(cur);
             for (std::size_t ch = 0; ch < nch; ++ch) {
-                const double x = frame[ch];
-                const double in = x * g;
-                double y = in;
+                const double in = frame[ch] * g;
+                double v = in;
                 auto& st = cur.state[ch];
-                for (std::size_t b = 0; b < curBands; ++b) y = st[b].tick(cur.coeffs[b], y);
+                for (std::size_t b = 0; b < curBands; ++b) v = st[b].tick(cur.coeffs[b], v);
                 if (crossfading_) {
-                    double yo = in;
+                    double vo = in;
                     auto& so = old.state[ch];
-                    for (std::size_t b = 0; b < oldBands; ++b) yo = so[b].tick(old.coeffs[b], yo);
-                    y = yo + (y - yo) * xf;
+                    for (std::size_t b = 0; b < oldBands; ++b) vo = so[b].tick(old.coeffs[b], vo);
+                    v = vo + (v - vo) * xf;
                 }
-                frame[ch] = static_cast<float>(x + (y - x) * w);
+                y[ch] = v;
             }
+            bass_.tick(y);
+            for (std::size_t ch = 0; ch < nch; ++ch) {
+                const double x = frame[ch];
+                y[ch] = x + (y[ch] - x) * w;
+            }
+            limiter_.tick(y, w);
+            for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
+        bass_.endBlock();
         done += chunk;
         if (cur.stepping) {
             // Corrige o arredondamento acumulado: termina no valor exato.
@@ -268,6 +305,9 @@ void Engine::process(float* interleaved, std::size_t frames) {
             }
         }
     }
+    const double minGain = limiter_.takeMinGain();
+    gainReductionDb_.store(static_cast<float>(20.0 * std::log10(std::max(minGain, 1e-6))),
+                           std::memory_order_relaxed);
 }
 
 void Engine::reset() {
@@ -280,6 +320,11 @@ void Engine::reset() {
     preamp_.snap(dbToGain(target_.preampDb));
     wet_.snap(target_.enabled ? 1.0 : 0.0);
     setBankInstant(banks_[active_], target_);
+    bass_.reset();
+    bass_.setTarget(target_.bass, 0);
+    limiter_.reset();
+    limiter_.setTarget(target_.limiter, 0);
+    gainReductionDb_.store(0.0f, std::memory_order_relaxed);
 }
 
 }  // namespace resonare

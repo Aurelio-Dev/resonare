@@ -27,8 +27,17 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             flat[i * 4 + 2] = b.gainDb
             flat[i * 4 + 3] = b.q
         }
-        nativeSetParams(handle, settings.enabled, settings.preampDb.toDouble(), flat)
+        val bass = settings.bass
+        val lim = settings.limiter
+        nativeSetParams(
+            handle, settings.enabled, settings.preampDb.toDouble(), flat,
+            bass.enabled, bass.gainDb.toDouble(), bass.frequencyHz.toDouble(), bass.dynamic,
+            lim.enabled, lim.driveDb.toDouble(), lim.ceilingDb.toDouble(), lim.releaseMs.toDouble(),
+        )
     }
+
+    /** Redução de ganho do limitador no último bloco, em dB (0 = nada; negativo = limitando). */
+    fun limiterReductionDb(): Float = nativeLimiterReduction(handle)
 
     fun processFloat(buffer: ByteBuffer, frames: Int): Float = nativeProcessFloat(handle, buffer, frames)
 
@@ -43,7 +52,12 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
 
     private external fun nativeCreate(sampleRate: Int, channels: Int, maxFrames: Int): Long
     private external fun nativeDestroy(handle: Long)
-    private external fun nativeSetParams(handle: Long, enabled: Boolean, preampDb: Double, bands: DoubleArray)
+    private external fun nativeSetParams(
+        handle: Long, enabled: Boolean, preampDb: Double, bands: DoubleArray,
+        bassEnabled: Boolean, bassGainDb: Double, bassFreqHz: Double, bassDynamic: Boolean,
+        limiterEnabled: Boolean, limiterDriveDb: Double, limiterCeilingDb: Double, limiterReleaseMs: Double,
+    )
+    private external fun nativeLimiterReduction(handle: Long): Float
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
