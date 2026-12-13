@@ -9,6 +9,8 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -58,7 +60,12 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.audio.SessionRecovery
+import dev.aurelio.resonare.settings.ImportedPreset
+import dev.aurelio.resonare.settings.PresetFile
+import dev.aurelio.resonare.settings.PresetTransfer
+import dev.aurelio.resonare.settings.Presets
 import dev.aurelio.resonare.settings.SettingsStore
+import dev.aurelio.resonare.settings.UserPreset
 import dev.aurelio.resonare.setup.SetupScreen
 import dev.aurelio.resonare.setup.SetupStatus
 import dev.aurelio.resonare.setup.ShizukuHelper
@@ -84,6 +91,29 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    // ---- Exportar / importar presets ----
+    private val importLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) startImport(uris)
+        }
+
+    /** Texto esperando o usuário escolher onde salvar. */
+    private var pendingExport: String? = null
+
+    private val exportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(PresetFile.MIME)) { uri ->
+            val text = pendingExport
+            pendingExport = null
+            if (uri == null || text == null) return@registerForActivityResult
+            val ctx = applicationContext
+            Thread {
+                val ok = PresetTransfer.write(ctx, uri, text)
+                runOnUiThread {
+                    Toast.makeText(ctx, if (ok) "Presets exportados" else "Não consegui salvar o arquivo", Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+        }
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.RECORD_AUDIO] == true) {
@@ -101,8 +131,21 @@ class MainActivity : ComponentActivity() {
         refreshSetup()
         // Primeira vez: abre a configuração inicial.
         showSetup.value = !prefs.getBoolean(SetupStatus.KEY_SEEN, false)
+        // Aberto por "Abrir com"/"Compartilhar" com um arquivo de preset (só na criação,
+        // para não importar de novo ao girar a tela).
+        if (savedInstanceState == null) handleFileIntent(intent)
         setContent {
             MaterialTheme {
+                val pending by ResonareState.pendingImport.collectAsState()
+                pending?.let { results ->
+                    val existing by ResonareState.presets.collectAsState()
+                    ImportDialog(
+                        results = results,
+                        existing = existing,
+                        onDismiss = { ResonareState.pendingImport.value = null },
+                        onConfirm = { list, applyNow -> confirmImport(list, applyNow) },
+                    )
+                }
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
                     if (showSetup.value) {
                         BackHandler { closeSetup() }
@@ -126,12 +169,58 @@ class MainActivity : ComponentActivity() {
                             onOpenSetup = { showSetup.value = true },
                             onStartCapture = ::startCapture,
                             onStopCapture = { CaptureService.stop(this) },
+                            onImport = { importLauncher.launch(arrayOf("*/*")) },
+                            onExportFile = ::exportToFile,
+                            onShare = ::sharePresets,
                             modifier = Modifier.padding(padding),
                         )
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleFileIntent(intent)
+    }
+
+    private fun handleFileIntent(intent: Intent?) {
+        val uris = PresetTransfer.urisFrom(intent)
+        if (uris.isNotEmpty()) startImport(uris)
+    }
+
+    private fun startImport(uris: List<Uri>) {
+        val ctx = applicationContext
+        // Precisa ler aqui (a permissão do arquivo vale para esta tela), mas fora do thread principal.
+        Thread { ResonareState.pendingImport.value = PresetTransfer.read(ctx, uris) }.start()
+    }
+
+    private fun confirmImport(list: List<ImportedPreset>, applyNow: Boolean) {
+        val (out, added) = PresetFile.addAll(ResonareState.presets.value, list)
+        ResonareState.presets.value = out
+        if (applyNow) added.firstOrNull()?.let { ResonareState.eq.value = Presets.apply(it, ResonareState.eq.value) }
+        ResonareState.pendingImport.value = null
+        val msg = if (added.size == 1) "Preset \"${added[0].name}\" importado" else "${added.size} presets importados"
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+
+    private fun exportName(presets: List<UserPreset>) =
+        PresetFile.fileName(if (presets.size == 1) presets[0].name else "Resonare presets (${presets.size})")
+
+    private fun exportToFile(presets: List<UserPreset>) {
+        pendingExport = PresetFile.export(presets, appVersion())
+        exportLauncher.launch(exportName(presets))
+    }
+
+    private fun sharePresets(presets: List<UserPreset>) {
+        val text = PresetFile.export(presets, appVersion())
+        runCatching { startActivity(PresetTransfer.shareIntent(this, exportName(presets), text)) }
+            .onFailure { Toast.makeText(this, "Não consegui compartilhar", Toast.LENGTH_SHORT).show() }
     }
 
     override fun onResume() {
@@ -228,6 +317,9 @@ fun HomeScreen(
     onOpenSetup: () -> Unit,
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
+    onImport: () -> Unit,
+    onExportFile: (List<UserPreset>) -> Unit,
+    onShare: (List<UserPreset>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -248,7 +340,7 @@ fun HomeScreen(
                 ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
             }) { Text("Zerar tudo") }
         }
-        PresetsCard()
+        PresetsCard(onImport, onExportFile, onShare)
         OutputProfilesCard()
         EqCard()
         BassCard()

@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- Preset de exemplo no formato do ViPER4Android 2.3 a 2.5 (chaves "viper4android.*"),
+     feito para testar a importação do Resonare. EQ realçando agudos, crossfeed (Cure)
+     moderado, Clarity e Reverb ligados (os dois últimos devem aparecer como ignorados). -->
+<map>
+    <boolean name="viper4android.headphonefx.enable" value="true" />
+    <boolean name="viper4android.headphonefx.fireq.enable" value="true" />
+    <string name="viper4android.headphonefx.fireq">custom</string>
+    <string name="viper4android.headphonefx.fireq.custom">0.0;0.0;0.0;0.0;0.0;0.0;1.0;3.0;5.0;6.0;</string>
+    <boolean name="viper4android.headphonefx.fidelity.bass.enable" value="false" />
+    <boolean name="viper4android.headphonefx.fidelity.clarity.enable" value="true" />
+    <string name="viper4android.headphonefx.fidelity.clarity.gain">100</string>
+    <boolean name="viper4android.headphonefx.cure.enable" value="true" />
+    <string name="viper4android.headphonefx.cure.crossfeed">1</string>
+    <boolean name="viper4android.headphonefx.reverb.enable" value="true" />
+    <string name="viper4android.headphonefx.limiter">90</string>
+    <string name="viper4android.headphonefx.outvol">80</string>
+    <string name="viper4android.headphonefx.channelpan">0</string>
+</map>
