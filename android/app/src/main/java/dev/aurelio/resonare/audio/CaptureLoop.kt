@@ -128,6 +128,18 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         else processor.setImpulse(impulse.samples, impulse.frames, impulse.channels, impulse.sampleRate)
     }
 
+    /** Geometria do surround (thread de fundo; ver CaptureProcessor.setSurroundDesign). */
+    fun setSurroundDesign(s: SurroundSettings): Int = synchronized(impulseLock) {
+        if (closed) return 0
+        processor.setSurroundDesign(s)
+    }
+
+    /** HRTF do surround: o .sofa inteiro, ou null (thread de fundo). */
+    fun setSurroundHrtf(sofa: ByteArray?): Int = synchronized(impulseLock) {
+        if (closed) return 0
+        processor.setSurroundHrtf(sofa)
+    }
+
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val bytes = blockFrames * frameBytes

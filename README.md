@@ -55,3 +55,7 @@ Ainda não definida.
   licença MIT (aviso completo em `android/app/src/main/assets/autoeq/LICENSE-AutoEq.txt`).
   As medições são de quem aparece em cada fone (oratory1990, crinacle, Rtings e outros).
   Para atualizar o banco: `tools/autoeq/gerar_banco.py`.
+- HRTF genérica do surround virtual: MIT KEMAR (`android/app/src/main/assets/hrtf/mit_kemar.sofa`),
+  medida por Bill Gardner e Keith Martin no MIT Media Lab. Uso livre, com citação dos autores.
+- Leitura de arquivos SOFA: [libmysofa](https://github.com/hoene/libmysofa), de Christian Hoene
+  e colaboradores, licença BSD de 3 cláusulas (cópia mínima em `third_party/libmysofa/`).

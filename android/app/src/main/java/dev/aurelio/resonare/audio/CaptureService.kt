@@ -20,12 +20,16 @@ import dev.aurelio.resonare.R
 import dev.aurelio.resonare.ResonareState
 import dev.aurelio.resonare.ResonareState.CaptureStatus
 import dev.aurelio.resonare.ResonareState.ImpulseStatus
+import dev.aurelio.resonare.ResonareState.SurroundStatus
 import dev.aurelio.resonare.settings.ImpulseFile
 import dev.aurelio.resonare.settings.ImpulseLibrary
+import dev.aurelio.resonare.settings.SofaLibrary
+import dev.aurelio.resonare.settings.SofaNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -107,6 +111,27 @@ class CaptureService : Service() {
                 ResonareState.convolverStatus.value = withContext(Dispatchers.IO) { loadImpulse(l, name, entry != null) }
             }
         }
+        // Surround virtual: monta a IR quando muda a geometria, a fonte de HRTF
+        // ou o arquivo .sofa (com uma pequena espera, para não montar a cada
+        // passo de um slider sendo arrastado).
+        scope.launch {
+            combine(ResonareState.effectiveEq(), ResonareState.sofaFiles) { eq, files ->
+                val s = eq.surround
+                if (!s.enabled) {
+                    null
+                } else {
+                    SurroundJob(
+                        s.copy(mix = 1f, gainDb = 0f, onlyHeadphones = true),
+                        fileInApp = s.sofaName != null && files.any { it.name.equals(s.sofaName, ignoreCase = true) },
+                    )
+                }
+            }.distinctUntilChanged().collectLatest { job ->
+                if (job == null) return@collectLatest
+                delay(120)
+                val l = loop ?: return@collectLatest
+                ResonareState.surroundStatus.value = withContext(Dispatchers.IO) { applySurround(l, job) }
+            }
+        }
         scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
         return START_NOT_STICKY
     }
@@ -144,6 +169,58 @@ class CaptureService : Service() {
         }
     }
 
+    private data class SurroundJob(val design: SurroundSettings, val fileInApp: Boolean)
+
+    /** HRTF que está carregada no núcleo: "kemar", "file:<nome>" ou null. */
+    private var loadedHrtf: String? = null
+
+    private fun applySurround(l: CaptureLoop, job: SurroundJob): SurroundStatus {
+        val d = job.design
+        val name = d.sofaName
+        if (d.source != SurroundSource.SIMPLE) {
+            val wanted = if (d.source == SurroundSource.KEMAR) "kemar" else "file:$name"
+            if (d.source == SurroundSource.FILE && (name == null || !job.fileInApp)) {
+                l.setSurroundHrtf(null)
+                loadedHrtf = null
+                l.setSurroundDesign(d)
+                return SurroundStatus.Failed(
+                    if (name == null) "Escolha um arquivo .sofa abaixo." else "O arquivo \"${SofaNames.display(name)}\" não está no app. Importe o .sofa de novo.",
+                )
+            }
+            if (wanted != loadedHrtf) {
+                val bytes = runCatching {
+                    if (d.source == SurroundSource.KEMAR) SofaLibrary.kemar(this) else SofaLibrary.load(this, name!!)
+                }.getOrNull()
+                val code = if (bytes == null) 11 else l.setSurroundHrtf(bytes)
+                Log.i(TAG, "Surround: HRTF $wanted carregada (código $code)")
+                if (code != 0) {
+                    loadedHrtf = null
+                    l.setSurroundHrtf(null)
+                    l.setSurroundDesign(d)
+                    return SurroundStatus.Failed(surroundError(code))
+                }
+                loadedHrtf = wanted
+            }
+        }
+        val code = l.setSurroundDesign(d)
+        Log.i(TAG, "Surround: ${d.source.id}, ${d.angleDeg}°, ${d.distanceM} m, sala ${d.roomSize}/${d.reverb} (código $code)")
+        if (code != 0) return SurroundStatus.Failed(surroundError(code))
+        return SurroundStatus.Ready(
+            when (d.source) {
+                SurroundSource.SIMPLE -> "Modelo de cabeça"
+                SurroundSource.KEMAR -> "KEMAR (MIT)"
+                SurroundSource.FILE -> SofaNames.display(name.orEmpty())
+            },
+        )
+    }
+
+    private fun surroundError(code: Int): String = when {
+        code >= 10 -> SofaNames.errorMessage(code - 10)
+        code == -3 -> "Sem memória para montar o surround."
+        code == -4 -> "Nenhuma HRTF carregada."
+        else -> "Não consegui montar o surround (erro $code)."
+    }
+
     private fun fail(message: String) {
         ResonareState.capture.value = CaptureStatus.Failed(message)
         stopSelf()
@@ -159,6 +236,7 @@ class CaptureService : Service() {
         projection?.stop()
         projection = null
         ResonareState.convolverStatus.value = ImpulseStatus.None
+        ResonareState.surroundStatus.value = SurroundStatus.None
         if (ResonareState.capture.value !is CaptureStatus.Failed) {
             ResonareState.capture.value = CaptureStatus.Idle
         }

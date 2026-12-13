@@ -60,10 +60,13 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.audio.SessionRecovery
+import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.ImportedPreset
 import dev.aurelio.resonare.settings.ImpulseLibrary
 import dev.aurelio.resonare.settings.ImpulseNames
+import dev.aurelio.resonare.settings.SofaLibrary
+import dev.aurelio.resonare.settings.SofaNames
 import dev.aurelio.resonare.settings.PresetFile
 import dev.aurelio.resonare.settings.PresetTransfer
 import dev.aurelio.resonare.settings.Presets
@@ -111,6 +114,15 @@ class MainActivity : ComponentActivity() {
     private val impulseLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) startImpulseImport(uris, select = true)
+        }
+
+    // ---- Surround virtual: arquivos .sofa ----
+    private val sofaLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) {
+                val ctx = applicationContext
+                Thread { importSofas(ctx, uris, select = true) }.start()
+            }
         }
 
     /** Texto esperando o usuário escolher onde salvar. */
@@ -197,6 +209,7 @@ class MainActivity : ComponentActivity() {
                         onImport = { importLauncher.launch(arrayOf("*/*")) },
                         onImportCorrection = { correctionLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
                         onImportImpulse = { impulseLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "application/octet-stream", "*/*")) },
+                        onImportSofa = { sofaLauncher.launch(arrayOf("application/x-hdf5", "application/x-netcdf", "application/octet-stream", "*/*")) },
                         onExportFile = ::exportToFile,
                         onShare = ::sharePresets,
                     )
@@ -220,8 +233,10 @@ class MainActivity : ComponentActivity() {
         val ctx = applicationContext
         // Precisa ler aqui (a permissão do arquivo vale para esta tela), mas fora do thread principal.
         Thread {
-            // .irs/.wav vão para o convolver; o resto é preset.
-            val (irs, presets) = uris.distinct().partition { PresetTransfer.isImpulse(ctx, it) }
+            // .sofa vai para o surround, .irs/.wav para o convolver; o resto é preset.
+            val (sofas, others) = uris.distinct().partition { PresetTransfer.isSofa(ctx, it) }
+            val (irs, presets) = others.partition { PresetTransfer.isImpulse(ctx, it) }
+            if (sofas.isNotEmpty()) importSofas(ctx, sofas, select = irs.isEmpty() && presets.isEmpty())
             if (irs.isNotEmpty()) importImpulses(ctx, irs, select = presets.isEmpty())
             if (presets.isNotEmpty()) {
                 ResonareState.pendingImport.value = PresetTransfer.read(ctx, presets, ImpulseLibrary.names(ctx))
@@ -250,6 +265,30 @@ class MainActivity : ComponentActivity() {
                 ok.size == 1 && select -> add("Convolver: ${ImpulseNames.display(ok[0].name)} (${ok[0].info}). Só funciona no modo captura.")
                 ok.size == 1 -> add("IR \"${ImpulseNames.display(ok[0].name)}\" importada para o convolver.")
                 ok.size > 1 -> add("${ok.size} IRs importadas para o convolver.")
+            }
+            failed.forEach { add("${it.fileName}: ${it.message}") }
+        }.joinToString("\n")
+        if (msg.isNotEmpty()) runOnUiThread { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
+    }
+
+    /**
+     * Copia os .sofa para o app. Com [select], o primeiro que deu certo passa
+     * a ser a HRTF do surround, que liga. Roda fora do thread principal.
+     */
+    private fun importSofas(ctx: android.content.Context, uris: List<Uri>, select: Boolean) {
+        val results = uris.map { SofaLibrary.import(ctx, it) }
+        val ok = results.filterIsInstance<SofaLibrary.ImportResult.Ok>()
+        val failed = results.filterIsInstance<SofaLibrary.ImportResult.Failed>()
+        if (select) ok.firstOrNull()?.let { first ->
+            ResonareState.eq.update {
+                it.copy(surround = it.surround.copy(enabled = true, source = SurroundSource.FILE, sofaName = first.name))
+            }
+        }
+        val msg = buildList {
+            when {
+                ok.size == 1 && select -> add("Surround: ${SofaNames.display(ok[0].name)} (${ok[0].info}). Só funciona no modo captura.")
+                ok.size == 1 -> add("HRTF \"${SofaNames.display(ok[0].name)}\" importada para o surround.")
+                ok.size > 1 -> add("${ok.size} arquivos SOFA importados para o surround.")
             }
             failed.forEach { add("${it.fileName}: ${it.message}") }
         }.joinToString("\n")

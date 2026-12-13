@@ -44,7 +44,7 @@ internal object Infos {
     val PRESETS = InfoContent(
         title = "Presets",
         icon = RIcons.Save,
-        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, convolver, crossfeed, alto-falante, volume e " +
+        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, convolver, surround, crossfeed, alto-falante, volume e " +
             "limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
             "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
             "entrou e o que foi ignorado antes de salvar.",
@@ -129,6 +129,30 @@ internal object Infos {
         where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não tem convolução no DynamicsProcessing")),
         tip = "IRs longas (salas grandes) gastam mais bateria. Presets do Viper que usam um .irs ligam o convolver " +
             "sozinhos quando o arquivo já está no app.",
+    )
+
+    val SURROUND = InfoContent(
+        title = "Surround virtual",
+        icon = RIcons.Surround,
+        body = "No fone, o som parece tocar \"dentro da cabeça\". O surround virtual põe duas caixas de som virtuais " +
+            "na sua frente, numa sala, e calcula como o som de cada uma chega em cada ouvido (o atraso e o filtro que a " +
+            "cabeça e a orelha fazem, a HRTF). O palco abre e sai da cabeça, como ouvir caixas de som.\n\n" +
+            "Simples: um modelo de cabeça, leve e com pouca mudança de timbre (é o \"Headphone Surround\" para quem " +
+            "só quer abrir o palco). KEMAR: a HRTF medida num boneco de testes (KEMAR, do MIT Media Lab), que vem no " +
+            "app. Arquivo SOFA: a sua própria HRTF (formato SOFA/AES69), se você tiver uma medição ou quiser testar outras.\n\n" +
+            "Por padrão fica em pausa no alto-falante do celular (lá não faz sentido) e volta sozinho no fone.",
+        points = listOf(
+            "Intensidade" to "Leve, Médio ou Forte: abertura das caixas e quanto de sala.",
+            "Mistura" to "Quanto do som virtualizado entra. 100% = só ele.",
+            "Ângulo" to "Abertura das caixas virtuais (30° é o estéreo padrão). Mais = palco mais largo.",
+            "Distância" to "Distância das caixas. Com sala, mais longe = mais sala e menos som direto.",
+            "Tamanho da sala e sala" to "Sala pequena e seca até sala grande; \"Sala\" em 0% tira as reflexões (só a cabeça).",
+            "Onde achar .sofa" to "sofacoustics.org/data/database (ARI, CIPIC, LISTEN, SADIE II, MIT KEMAR...). Use arquivos de HRIR " +
+                "(\"SimpleFreeFieldHRIR\"). Importe pela janela ou abra o .sofa com o Resonare.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não tem convolução no DynamicsProcessing")),
+        tip = "Desligue o crossfeed com o surround ligado (o surround já mistura os lados). HRTF do KEMAR: Bill Gardner " +
+            "e Keith Martin, MIT Media Lab (uso livre com citação). Leitura de SOFA: libmysofa (Christian Hoene, licença BSD).",
     )
 
     val SPEAKER = InfoContent(

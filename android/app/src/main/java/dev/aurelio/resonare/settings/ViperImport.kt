@@ -4,6 +4,8 @@ import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.ConvolverSettings
+import dev.aurelio.resonare.audio.SurroundSettings
+import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -83,6 +85,10 @@ object ViperImport {
         val convolverKernel: String? = null,
         /** Cross-channel do convolver, 0 a 100. */
         val convolverCross: Double? = null,
+        /** Headphone Surround+ (VHE). */
+        val surroundOn: Boolean = false,
+        /** Nível do Headphone Surround+, 0 a 4 (o Viper mostra 1 a 5). */
+        val surroundLevel: Int? = null,
         /** Efeitos ligados que não existem no Resonare (nome para mostrar). */
         val ignoredOn: List<String> = emptyList(),
     )
@@ -162,7 +168,6 @@ object ViperImport {
             if (bool(hp + "vse.enable")) add("Spectrum Extension")
             if (bool(hp + "colorfulmusic.enable")) add("Field Surround")
             if (bool(hp + "diffsurr.enable")) add("Differential Surround")
-            if (bool(hp + "vhs.enable")) add("Headphone Surround+")
             if (bool(hp + "reverb.enable")) add("Reverberação")
             if (bool(hp + "dynamicsystem.enable")) add("Dynamic System")
             if (bool(hp + "tube.enable")) add("Simulador de válvula (Tube)")
@@ -193,6 +198,8 @@ object ViperImport {
             convolverOn = bool(hp + "convolver.enable"),
             convolverKernel = e[hp + "convolver.kernel"],
             convolverCross = num(hp + "convolver.crosschannel"),
+            surroundOn = bool(hp + "vhs.enable"),
+            surroundLevel = num(hp + "vhs.qual")?.toInt(),
             ignoredOn = ignored,
         )
     }
@@ -235,7 +242,6 @@ object ViperImport {
             if (bool("65548")) add("Spectrum Extension")
             if (bool("65553")) add("Field Surround")
             if (bool("65557")) add("Differential Surround")
-            if (bool("65544")) add("Headphone Surround+")
             if (bool("65559")) add("Reverberação")
             if (bool("65569")) add("Dynamic System")
             if (bool("65583")) add("Simulador de válvula (Tube)")
@@ -273,6 +279,8 @@ object ViperImport {
             convolverOn = bool("65538"),
             convolverKernel = e["65540;65541;65542"],
             convolverCross = num("65543"),
+            surroundOn = bool("65544"),
+            surroundLevel = num("65545")?.toInt(),
             ignoredOn = ignored,
         )
     }
@@ -285,7 +293,6 @@ object ViperImport {
         "fieldSurround" to "Field Surround",
         "diffSurround" to "Differential Surround",
         "stereoImager" to "Imagem estéreo",
-        "headphoneSurround" to "Headphone Surround+",
         "reverb" to "Reverberação",
         "dynamicSystem" to "Dynamic System",
         "psychoacousticBass" to "Grave psicoacústico",
@@ -331,6 +338,8 @@ object ViperImport {
             convolverOn = on("convolver"),
             convolverKernel = g("convolver")?.optString("kernelFile"),
             convolverCross = num("convolver", "crossChannel"),
+            surroundOn = on("headphoneSurround"),
+            surroundLevel = num("headphoneSurround", "quality")?.toInt(),
             ignoredOn = ignored,
         )
     }
@@ -343,7 +352,6 @@ object ViperImport {
         "fieldSurroundEnabled" to "Field Surround",
         "diffSurroundEnabled" to "Differential Surround",
         "stereoImgEnabled" to "Imagem estéreo",
-        "vheEnabled" to "Headphone Surround+",
         "reverbEnabled" to "Reverberação",
         "dynamicSystemEnabled" to "Dynamic System",
         "psychoBassEnabled" to "Grave psicoacústico",
@@ -391,6 +399,8 @@ object ViperImport {
             convolverOn = on("convolverEnabled"),
             convolverKernel = o.optString(key("convolverKernel")),
             convolverCross = num("convolverCrossChannel"),
+            surroundOn = on("vheEnabled"),
+            surroundLevel = num("vheQuality")?.toInt(),
             ignoredOn = ignored,
         )
     }
@@ -631,11 +641,31 @@ object ViperImport {
             }
         }
 
+        // Headphone Surround+ (VHE): vira o surround virtual no modo simples
+        // (sem arquivo), com a intensidade mais perto do nível do Viper.
+        var surround = d.surround
+        if (v.surroundOn) {
+            val level = (v.surroundLevel ?: 2).coerceIn(0, 4)
+            val intensity = when (level) {
+                0, 1 -> SurroundSettings.Intensity.LIGHT
+                2 -> SurroundSettings.Intensity.MEDIUM
+                else -> SurroundSettings.Intensity.STRONG
+            }
+            surround = SurroundSettings(enabled = true, source = SurroundSource.SIMPLE).withIntensity(intensity)
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Headphone Surround+ (nível ${level + 1}) virou o surround virtual \"Simples\", intensidade " +
+                    "${intensity.label.lowercase()}. Só funciona no modo captura e fica em pausa no alto-falante.",
+            )
+        }
+
         // O que não tem equivalente
         v.ignoredOn.forEach { name ->
             val why = when {
                 name.startsWith("ViPER-DDC") -> "o Resonare não lê arquivos .vdc; use o EQ (o AutoEQ está nos planos)."
-                name.contains("Surround") || name == "Imagem estéreo" -> "surround e imagem estéreo chegam na v2."
+                name.contains("Surround") ->
+                    "não tem equivalente direto (o surround virtual do Resonare é outro efeito: veja Efeitos > Surround virtual)."
+                name == "Imagem estéreo" -> "imagem estéreo ainda vai chegar na v2."
                 name.startsWith("Compressor") -> "o compressor do Resonare funciona diferente; ligue o compressor multibanda se quiser."
                 else -> "sem equivalente no Resonare por enquanto."
             }
@@ -650,6 +680,7 @@ object ViperImport {
             bass = bass,
             clarity = clarity,
             convolver = convolver,
+            surround = surround,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = d.compressor,

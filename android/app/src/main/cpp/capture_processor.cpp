@@ -14,6 +14,7 @@
 #include <new>
 
 #include "resonare/engine.hpp"
+#include "resonare/sofa.hpp"
 
 namespace {
 
@@ -103,6 +104,7 @@ enum Effect : int {
     kSpkEnabled, kSpkCutoff, kSpkVirtualBass, kSpkProtect,
     kOutVolume, kOutBalance,
     kConvEnabled, kConvMix, kConvGain, kConvCross,
+    kSurEnabled, kSurMix, kSurGain,
     kEffectCount,
 };
 
@@ -174,6 +176,9 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
     m.convolver.mix = fx[kConvMix];
     m.convolver.gainDb = fx[kConvGain];
     m.convolver.crossChannel = fx[kConvCross];
+    m.surround.enabled = fx[kSurEnabled] != 0.0;
+    m.surround.mix = fx[kSurMix];
+    m.surround.gainDb = fx[kSurGain];
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
@@ -198,6 +203,77 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetImpulse(JNIEnv* env, j
                                                   static_cast<std::size_t>(channels), static_cast<double>(sampleRate));
     env->ReleaseFloatArrayElements(samples, raw, JNI_ABORT);
     return static_cast<jint>(st);
+}
+
+// Thread de controle (fora do principal: monta a IR do surround, alguns ms).
+// source: 0 = modelo de cabeça, 1 = HRTF carregada. Devolve o código do núcleo
+// (0 ok, -1 inválido, -3 sem memória, -4 sem HRTF carregada).
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetSurroundDesign(JNIEnv*, jobject, jlong handle, jint source,
+                                                                          jdouble angle, jdouble distance,
+                                                                          jdouble roomSize, jdouble reverb) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p) return static_cast<jint>(resonare::ImpulseStatus::Invalid);
+    resonare::SurroundDesign d;
+    d.source = source == 1 ? resonare::SurroundSource::Hrtf : resonare::SurroundSource::HeadModel;
+    d.angleDeg = angle;
+    d.distanceM = distance;
+    d.roomSize = roomSize;
+    d.reverb = reverb;
+    return static_cast<jint>(p->engine.setSurroundDesign(d));
+}
+
+namespace {
+
+// Lê um SOFA de um byte[] da JNI.
+resonare::sofa::Status loadSofa(JNIEnv* env, jbyteArray data, resonare::HrtfSet& set, resonare::sofa::Info* info) {
+    const jsize len = env->GetArrayLength(data);
+    jbyte* raw = env->GetByteArrayElements(data, nullptr);
+    if (!raw) return resonare::sofa::Status::NoMemory;
+    const auto st = resonare::sofa::load(raw, static_cast<std::size_t>(len), set, info);
+    env->ReleaseByteArrayElements(data, raw, JNI_ABORT);
+    return st;
+}
+
+}  // namespace
+
+// Thread de controle. data: arquivo .sofa inteiro (null tira a HRTF).
+// Devolve 0 ok; 10 + código do leitor (1 formato inválido, 2 sem HRIR de 2
+// ouvidos, 3 sem memória, 4 grande demais); ou o código negativo do núcleo.
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetSurroundHrtf(JNIEnv* env, jobject, jlong handle,
+                                                                        jbyteArray data) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p) return static_cast<jint>(resonare::ImpulseStatus::Invalid);
+    if (!data) return static_cast<jint>(p->engine.setSurroundHrtf(nullptr));
+    resonare::HrtfSet set;
+    const auto st = loadSofa(env, data, set, nullptr);
+    if (st != resonare::sofa::Status::Ok) return 10 + static_cast<jint>(st);
+    return static_cast<jint>(p->engine.setSurroundHrtf(&set));
+}
+
+// Confere um .sofa antes de importar: [status, direções, amostras, taxa,
+// distância mín., distância máx., convenções ok].
+JNIEXPORT jdoubleArray JNICALL
+Java_dev_aurelio_resonare_audio_SofaNative_nativeInspect(JNIEnv* env, jclass, jbyteArray data) {
+    double v[7] = {1, 0, 0, 0, 0, 0, 0};
+    if (data) {
+        resonare::HrtfSet set;
+        resonare::sofa::Info info;
+        const auto st = loadSofa(env, data, set, &info);
+        v[0] = static_cast<double>(st);
+        if (st == resonare::sofa::Status::Ok) {
+            v[1] = static_cast<double>(info.directions);
+            v[2] = static_cast<double>(info.length);
+            v[3] = info.sampleRate;
+            v[4] = info.minDistance;
+            v[5] = info.maxDistance;
+            v[6] = info.conventionsOk ? 1.0 : 0.0;
+        }
+    }
+    jdoubleArray out = env->NewDoubleArray(7);
+    if (out) env->SetDoubleArrayRegion(out, 0, 7, v);
+    return out;
 }
 
 // Thread de áudio (logo depois do process). Só lê atômicos; não aloca.

@@ -13,6 +13,7 @@ import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.settings.AudioOutputs
 import dev.aurelio.resonare.settings.ContentProfiles
 import dev.aurelio.resonare.settings.ImpulseLibrary
+import dev.aurelio.resonare.settings.SofaLibrary
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfiles
 import dev.aurelio.resonare.settings.SettingsStore
@@ -53,6 +54,8 @@ class ResonareApp : Application() {
         scope.launch { withContext(Dispatchers.IO) { SessionRecovery.recover(this@ResonareApp) } }
         // Acervo do convolver (arquivos .irs/.wav importados).
         scope.launch { withContext(Dispatchers.IO) { ImpulseLibrary.refresh(this@ResonareApp) } }
+        // Arquivos .sofa do surround virtual.
+        scope.launch { withContext(Dispatchers.IO) { SofaLibrary.refresh(this@ResonareApp) } }
 
         // Modo sessão: mantém o DynamicsProcessing de cada sessão anunciada em dia com o EQ.
         scope.launch {
