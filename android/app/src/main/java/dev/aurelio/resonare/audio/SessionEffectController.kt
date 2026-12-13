@@ -110,7 +110,7 @@ class SessionEffectController {
             mbc.setBand(
                 i,
                 DynamicsProcessing.MbcBand(
-                    /* inUse = */ true, /* enabled = */ c.enabled, /* cutoffFrequency = */ cutoffs[i],
+                    /* enabled = */ c.enabled, /* cutoffFrequency = */ cutoffs[i],
                     /* attackTime = */ c.attackMs, /* releaseTime = */ c.releaseMs,
                     /* ratio = */ band.ratio, /* threshold = */ band.thresholdDb,
                     /* kneeWidth = */ COMPRESSOR_KNEE_DB, /* noiseGateThreshold = */ -90f,
