@@ -39,5 +39,10 @@ if(RESONARE_BUILD_TESTS)
   add_executable(resonare_core_tests tests/test_engine.cpp)
   find_package(Threads REQUIRED)
   target_link_libraries(resonare_core_tests PRIVATE resonare::core Threads::Threads)
+  # Os testes criam muitos Engine (~100 KB cada) na pilha do main; o MSVC não
+  # reaproveita o espaço entre os blocos e estourava a pilha padrão de 1 MB.
+  if(MSVC)
+    target_link_options(resonare_core_tests PRIVATE /STACK:16777216)
+  endif()
   add_test(NAME resonare_core_tests COMMAND resonare_core_tests)
 endif()
