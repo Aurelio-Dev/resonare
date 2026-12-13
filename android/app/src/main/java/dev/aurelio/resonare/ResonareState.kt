@@ -146,6 +146,32 @@ object ResonareState {
     /** Ganho atual de cada banda do EQ dinâmico (dB). O thread de áudio escreve os valores (não troca o array). */
     val dynamicEqGainDb = FloatArray(dev.aurelio.resonare.audio.CaptureProcessor.DYNAMIC_BANDS)
 
+    /** Volume medido pelo volume uniforme na entrada (LUFS; -70 = silêncio/desligado). Escrito pelo thread de áudio. */
+    @Volatile
+    var levelerLoudnessLufs: Float = -70f
+
+    /** Realce de diálogo agindo agora (0 a 1). Escrito pelo thread de áudio. */
+    @Volatile
+    var dialogueActivity: Float = 0f
+
+    /** Modo jogo: reforço dos passos, redução dos graves e reforço dos sons baixos (dB). Escritos pelo thread de áudio. */
+    @Volatile
+    var gameFootstepDb: Float = 0f
+
+    @Volatile
+    var gameBoomDb: Float = 0f
+
+    @Volatile
+    var gameQuietDb: Float = 0f
+
+    /** Atraso estimado do próprio Resonare no modo captura (bloco + buffer de saída, ms). 0 = parado. */
+    @Volatile
+    var captureLatencyMs: Float = 0f
+
+    /** Captura em baixa latência agora (modo jogo). */
+    @Volatile
+    var lowLatencyActive: Boolean = false
+
     // ---- Convolver ----
     /** Arquivos .irs/.wav guardados no app (ver ImpulseLibrary). */
     val impulses = MutableStateFlow<List<ImpulseEntry>>(emptyList())

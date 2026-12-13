@@ -2,8 +2,10 @@ package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.DialogueSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GameModeSettings
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.LevelerSettings
@@ -100,15 +102,18 @@ object ContentProfiles {
                 preampDb = -2f,
                 leveler = LevelerSettings(enabled = true, targetDb = -18f, maxGainDb = 9f, speedDbPerS = LevelerSettings.NORMAL),
                 compressor = CompressorSettings(enabled = true).withPreset(CompressorSettings.PRESETS[0]),
+                dialogue = DialogueSettings(enabled = true).withPreset(DialogueSettings.PRESETS[1]),
             )
+            // O modo jogo já sobe os sons baixos: sem o compressor junto.
             ContentMode.GAME -> EqSettings(
                 preampDb = -2f,
-                compressor = CompressorSettings(enabled = true).withPreset(CompressorSettings.PRESETS[0]),
+                gameMode = GameModeSettings(enabled = true),
             )
             ContentMode.VOICE -> EqSettings(
                 preampDb = -1f,
                 leveler = LevelerSettings(enabled = true, targetDb = -16f, maxGainDb = 12f, speedDbPerS = LevelerSettings.NORMAL),
                 compressor = CompressorSettings(enabled = true).withPreset(CompressorSettings.PRESETS[0]),
+                dialogue = DialogueSettings(enabled = true).withPreset(DialogueSettings.PRESETS[0]),
             )
             ContentMode.CUSTOM -> EqSettings()
         }

@@ -952,6 +952,357 @@ void testConvolver() {
 
 }
 
+
+// Volume uniforme (LUFS), realce de diálogo e modo jogo.
+void testLoudnessDialogueGame() {
+    // ------------------------------------------------------------- LUFS
+    auto meterSine = [](double rate, double freq, double ampL, double ampR, double seconds) {
+        resonare::LoudnessMeter m;
+        m.prepare(rate, 2);
+        const std::size_t n = static_cast<std::size_t>(seconds * rate);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double s = std::sin(2 * kPi * freq * static_cast<double>(i) / rate);
+            const double f[2] = {ampL * s, ampR * s};
+            m.tick(f);
+        }
+        return std::make_pair(m.momentaryLufs(), m.shortTermLufs());
+    };
+    {
+        const auto [m48, s48] = meterSine(48000.0, 997.0, 1.0, 0.0, 3.5);
+        const auto [m44, s44] = meterSine(44100.0, 997.0, 1.0, 0.0, 3.5);
+        std::printf("        seno 997 Hz 0 dBFS num canal: %.2f LUFS (48 kHz), %.2f (44,1 kHz)\n", s48, s44);
+        check(std::fabs(s48 + 3.01) < 0.05 && std::fabs(m48 + 3.01) < 0.05, "LUFS: calibração da norma (-3,01 LUFS) em 48 kHz");
+        check(std::fabs(s44 + 3.01) < 0.05, "LUFS: mesma medida em 44,1 kHz");
+        const auto [m2, s2] = meterSine(48000.0, 997.0, 0.1, 0.1, 3.5);
+        (void)m2;
+        check(std::fabs(s2 + 20.0) < 0.1, "LUFS: seno de 0,1 nos dois canais = -20 LUFS");
+        const auto [mb, sb] = meterSine(48000.0, 20.0, 0.5, 0.5, 3.5);
+        (void)mb;
+        std::printf("        seno de 20 Hz a -6 dBFS: %.1f LUFS\n", sb);
+        check(sb < -12.0, "LUFS: ponderação K corta o subgrave (20 Hz)");
+    }
+
+    // Toca `seconds` de um seno em `amp` (os dois canais) e mede a saída num medidor à parte.
+    struct LufsRun {
+        resonare::LoudnessMeter out;
+        std::size_t n = 0;
+        LufsRun() { out.prepare(kRate, 2); }
+        void run(resonare::Engine& e, double freq, double amp, double seconds) {
+            std::vector<float> buf(480 * 2);
+            const int blocks = static_cast<int>(seconds * 100);
+            for (int b = 0; b < blocks; ++b) {
+                for (std::size_t i = 0; i < 480; ++i, ++n) {
+                    const float s = static_cast<float>(amp * std::sin(2 * kPi * freq * static_cast<double>(n) / kRate));
+                    buf[2 * i] = buf[2 * i + 1] = s;
+                }
+                e.process(buf.data(), 480);
+                for (std::size_t i = 0; i < 480; ++i) {
+                    const double f[2] = {buf[2 * i], buf[2 * i + 1]};
+                    out.tick(f);
+                }
+            }
+        }
+    };
+    {
+        // Entre músicas: uma baixa (-30 LUFS) e uma alta (-8 LUFS) terminam no alvo.
+        resonare::Engine e(kRate, 2);
+        resonare::LevelerParams p;
+        p.enabled = true;
+        p.targetDb = -16.0;
+        p.maxGainDb = 18.0;
+        p.speedDbPerS = 3.0;
+        e.setLeveler(p);
+        LufsRun r;
+        r.run(e, 440.0, std::pow(10.0, -30.0 / 20.0), 10.0);
+        const double quiet = r.out.shortTermLufs();
+        const float measured = e.levelerLoudnessLufs();
+        r.run(e, 440.0, std::pow(10.0, -8.0 / 20.0), 6.0);
+        const double loud = r.out.shortTermLufs();
+        std::printf("        entre músicas: baixa -> %.1f LUFS (medida na entrada %.1f), alta -> %.1f LUFS (alvo -16)\n",
+                    quiet, measured, loud);
+        check(std::fabs(quiet + 16.0) < 1.0 && std::fabs(loud + 16.0) < 1.0, "volume uniforme: músicas diferentes no mesmo volume");
+        // 440 Hz: a ponderação K quase não mexe; o -0,691 da norma fica.
+        check(std::fabs(measured + 30.69) < 0.3, "volume uniforme: medidor mostra o volume da entrada em LUFS");
+    }
+    {
+        // Susto: depois de música baixa (ganho alto), entra algo muito alto.
+        resonare::Engine e(kRate, 2);
+        resonare::LevelerParams p;
+        p.enabled = true;
+        p.speedDbPerS = 3.0;
+        e.setLeveler(p);
+        LufsRun r;
+        r.run(e, 440.0, 0.02, 8.0);  // ~-34 LUFS: ganho sobe até +12
+        const double before = e.levelerGainDb();
+        r.run(e, 440.0, 0.5, 1.0);   // ~-6 LUFS
+        const double after = e.levelerGainDb();
+        r.run(e, 440.0, 0.5, 1.0);
+        const double after2 = e.levelerGainDb();
+        r.run(e, 440.0, 0.5, 2.0);
+        const double after4 = e.levelerGainDb();
+        std::printf("        susto: ganho %+.1f dB -> %+.1f dB em 1 s, %+.1f dB em 2 s, %+.1f dB em 4 s\n", before, after, after2,
+                    after4);
+        // -6,7 LUFS na entrada, alvo -16: o certo é -9,3 dB.
+        check(before > 11.0 && before - after > 15.0 && after2 < -6.5 && std::fabs(after4 + 9.3) < 0.5,
+              "volume uniforme: som alto de repente desce rápido");
+    }
+    {
+        // Dinâmica dentro da música: trechos de 400 ms alternando 12 dB.
+        auto spread = [&](resonare::LevelerWindow w) {
+            resonare::Engine e(kRate, 2);
+            resonare::LevelerParams p;
+            p.enabled = true;
+            p.speedDbPerS = 3.0;
+            p.window = w;
+            e.setLeveler(p);
+            SineSource src;
+            src.freq = 440.0;
+            std::vector<float> buf(480 * 2);
+            double hi = 0, lo = 0;
+            for (int b = 0; b < 3000; ++b) {  // 30 s, trechos de 1,5 s
+                const bool loud = (b / 150) % 2 == 0;
+                src.amp = loud ? 0.2 : 0.05;
+                src.fill(buf.data(), 480, 2);
+                e.process(buf.data(), 480);
+                if (b >= 2400 && b % 150 >= 140) {
+                    double pk = 0;
+                    for (std::size_t i = 0; i < 480; ++i) pk = std::fmax(pk, std::fabs(buf[2 * i]));
+                    (loud ? hi : lo) = std::fmax(loud ? hi : lo, pk / src.amp * (loud ? 0.2 : 0.05));
+                }
+            }
+            return toDb(hi / lo);
+        };
+        const double st = spread(resonare::LevelerWindow::ShortTerm);
+        const double mo = spread(resonare::LevelerWindow::Momentary);
+        std::printf("        dinâmica de 12 dB dentro da música (trechos de 1,5 s): fica %.1f dB (entre músicas), %.1f dB (rápido)\n", st, mo);
+        check(st > 9.0 && st > mo + 3.0, "volume uniforme: modo entre músicas preserva a dinâmica da faixa");
+    }
+
+    // ---------------------------------------------------------- diálogo
+    auto dialogue = [](double amount, double background, bool adaptive) {
+        resonare::DialogueParams p;
+        p.enabled = true;
+        p.amount = amount;
+        p.background = background;
+        p.adaptive = adaptive;
+        return p;
+    };
+    // Mistura de senos (freq, amp E, amp D), 2 s; devolve a amplitude de `probe` em cada canal (último 0,5 s).
+    auto runMix = [](resonare::Engine& e, std::vector<std::tuple<double, double, double>> tones, double probe) {
+        const std::size_t frames = 96000;
+        std::vector<float> buf(frames * 2);
+        for (std::size_t i = 0; i < frames; ++i) {
+            double l = 0, r = 0;
+            for (const auto& [f, al, ar] : tones) {
+                const double s = std::sin(2 * kPi * f * static_cast<double>(i) / kRate);
+                l += al * s;
+                r += ar * s;
+            }
+            buf[2 * i] = static_cast<float>(l);
+            buf[2 * i + 1] = static_cast<float>(r);
+        }
+        for (std::size_t off = 0; off < frames; off += 480) e.process(buf.data() + 2 * off, 480);
+        return std::make_pair(toneAmp(buf, 2, 0, 72000, 96000, probe), toneAmp(buf, 2, 1, 72000, 96000, probe));
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setDialogue(dialogue(1.0, 0.0, false));
+        const auto [l, r] = runMix(e, {{2500.0, 0.05, 0.05}}, 2500.0);
+        std::printf("        diálogo (sempre): 2,5 kHz no centro %+.1f dB\n", toDb(l / 0.05));
+        check(std::fabs(toDb(l / 0.05) - 9.0) < 0.3 && std::fabs(l - r) < 1e-3, "diálogo: realce de +9 dB na presença, no centro");
+    }
+    {
+        // Voz no centro (500 Hz + 2,5 kHz): o adaptativo detecta e realça.
+        resonare::Engine e(kRate, 2);
+        e.setDialogue(dialogue(1.0, 0.0, true));
+        const auto [l, r] = runMix(e, {{500.0, 0.1, 0.1}, {2500.0, 0.03, 0.03}}, 2500.0);
+        (void)r;
+        const float act = e.dialogueActivity();
+        // Grave forte no centro (música): quase nada.
+        resonare::Engine f(kRate, 2);
+        f.setDialogue(dialogue(1.0, 0.0, true));
+        const auto [l2, r2] = runMix(f, {{60.0, 0.3, 0.3}, {2500.0, 0.02, 0.02}}, 2500.0);
+        (void)r2;
+        // Som largo (só nos lados): também não é diálogo.
+        resonare::Engine g(kRate, 2);
+        g.setDialogue(dialogue(1.0, 0.0, true));
+        const auto [l3, r3] = runMix(g, {{500.0, 0.1, -0.1}, {2500.0, 0.03, -0.03}}, 2500.0);
+        (void)r3;
+        std::printf("        diálogo adaptativo: voz %+.1f dB (atividade %.2f), grave forte %+.1f dB, som largo %+.1f dB\n",
+                    toDb(l / 0.03), act, toDb(l2 / 0.02), toDb(l3 / 0.03));
+        check(toDb(l / 0.03) > 8.0 && act > 0.9f, "diálogo adaptativo: realça a voz no centro");
+        check(std::fabs(toDb(l2 / 0.02)) < 1.0 && std::fabs(toDb(l3 / 0.03)) < 1.0,
+              "diálogo adaptativo: não mexe em música com grave forte nem em som largo");
+    }
+    {
+        // Abaixar o fundo: lados (700 Hz) descem ~8 dB com voz no centro.
+        resonare::Engine e(kRate, 2);
+        e.setDialogue(dialogue(0.0, 1.0, true));
+        const auto [l, r] = runMix(e, {{500.0, 0.1, 0.1}, {2500.0, 0.03, 0.03}, {700.0, 0.01, -0.01}}, 700.0);
+        std::printf("        diálogo: fundo (lados) %+.1f dB\n", toDb(l / 0.01));
+        check(std::fabs(toDb(l / 0.01) + 7.96) < 0.6 && std::fabs(l - r) < 1e-3, "diálogo: abaixa o fundo (lados) com voz no centro");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        const double on = clickPeak(e, [&](resonare::Engine& en) { en.setDialogue(dialogue(1.0, 1.0, true)); });
+        resonare::Engine f(kRate, 1);
+        f.setDialogue(dialogue(1.0, 0.0, false));
+        float mono[4800];
+        for (int i = 0; i < 4800; ++i) mono[i] = static_cast<float>(0.05 * std::sin(2 * kPi * 2500 * i / kRate));
+        f.process(mono, 4800);
+        double pk = 0;
+        for (int i = 2400; i < 4800; ++i) pk = std::fmax(pk, std::fabs(mono[i]));
+        std::printf("        ligar o diálogo: estalo %.2e; mono 2,5 kHz %+.1f dB\n", on, toDb(pk / 0.05));
+        check(on < 1e-4, "ligar o realce de diálogo sem estalo");
+        check(std::fabs(toDb(pk / 0.05) - 9.0) < 0.5, "diálogo: funciona em mono");
+    }
+
+    // ------------------------------------------------------------- jogo
+    using resonare::GameMode;
+    check(std::fabs(GameMode::boomGainDb(-12.0, 1.0) + 9.0) < 1e-9 && GameMode::boomGainDb(-30.0, 1.0) == 0.0 &&
+              GameMode::boomGainDb(0.0, 1.0) == -12.0,
+          "modo jogo: curva do segurar explosões");
+    check(std::fabs(GameMode::quietGainDb(-55.0, 1.0) - 10.0) < 1e-9 && GameMode::quietGainDb(-80.0, 1.0) == 0.0 &&
+              GameMode::quietGainDb(-20.0, 1.0) == 0.0 && std::fabs(GameMode::quietGainDb(-55.0, 0.5) - 5.0) < 1e-9,
+          "modo jogo: curva dos sons baixos (sem subir o silêncio)");
+    auto game = [](double footsteps, double boom, double quiet, double spatial) {
+        resonare::GameModeParams p;
+        p.enabled = true;
+        p.footsteps = footsteps;
+        p.boom = boom;
+        p.quiet = quiet;
+        p.spatial = spatial;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setGameMode(game(0, 0, 0, 0));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        const auto [l2, r2] = stereoPeak(e, 150, 0.3, 0.1);
+        check(std::fabs(toDb(l / 0.3)) < 0.05 && std::fabs(toDb(r / 0.1)) < 0.05 && std::fabs(toDb(l2 / 0.3)) < 0.05 &&
+                  std::fabs(toDb(r2 / 0.1)) < 0.05,
+              "modo jogo zerado: volume igual ao original (só fase)");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setGameMode(game(0, 1, 0, 0));
+        const auto [l, r] = stereoPeak(e, 50, 0.5, 0.5);
+        (void)r;
+        const float meter = e.gameBoomDb();
+        const auto [m, mr] = stereoPeak(e, 1000, 0.5, 0.5);
+        (void)mr;
+        std::printf("        explosão (50 Hz, -6 dBFS): %+.1f dB (medidor %+.1f); 1 kHz %+.1f dB\n", toDb(l / 0.5), meter, toDb(m / 0.5));
+        check(toDb(l / 0.5) < -9.0 && toDb(l / 0.5) > -12.5 && meter < -9.0, "modo jogo: segura as explosões (graves)");
+        check(std::fabs(toDb(m / 0.5)) < 0.5, "modo jogo: segurar explosões não mexe nos médios");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setGameMode(game(0, 0, 1, 0));
+        const auto [l, r] = stereoPeak(e, 800, 0.005, 0.005, 96000);
+        (void)r;
+        resonare::Engine f(kRate, 2);
+        f.setGameMode(game(0, 0, 1, 0));
+        const auto [l2, r2] = stereoPeak(f, 800, 0.3, 0.3, 96000);
+        (void)r2;
+        resonare::Engine g(kRate, 2);
+        g.setGameMode(game(0, 0, 1, 0));
+        const auto [l3, r3] = stereoPeak(g, 800, 0.0001, 0.0001, 96000);
+        (void)r3;
+        std::printf("        sons baixos: -49 dBFS %+.1f dB, alto %+.1f dB, quase silêncio %+.1f dB\n", toDb(l / 0.005),
+                    toDb(l2 / 0.3), toDb(l3 / 0.0001));
+        check(toDb(l / 0.005) > 6.0 && std::fabs(toDb(l2 / 0.3)) < 0.3 && toDb(l3 / 0.0001) < 1.0,
+              "modo jogo: sons baixos sobem, alto e silêncio não");
+    }
+    {
+        // Passos: presença fixa num som contínuo; realce maior no "toc".
+        resonare::Engine e(kRate, 2);
+        e.setGameMode(game(1, 0, 0, 0));
+        const auto [l, r] = stereoPeak(e, 5000, 0.1, 0.1);
+        (void)r;
+        resonare::Engine f(kRate, 2);
+        f.setGameMode(game(1, 0, 0, 0));
+        std::vector<float> buf(480 * 2);
+        float maxMeter = 0.0f;
+        std::size_t n = 0;
+        for (int b = 0; b < 300; ++b) {
+            for (std::size_t i = 0; i < 480; ++i, ++n) {
+                const std::size_t ph = n % 24000;  // um "passo" de 5 ms a cada 0,5 s
+                const double env = ph < 240 ? 0.3 : 0.002;
+                const float s = static_cast<float>(env * std::sin(2 * kPi * 4000 * static_cast<double>(n) / kRate));
+                buf[2 * i] = buf[2 * i + 1] = s;
+            }
+            f.process(buf.data(), 480);
+            maxMeter = std::max(maxMeter, f.gameFootstepDb());
+        }
+        std::printf("        passos: som contínuo de 5 kHz %+.1f dB; reforço no toc até %+.1f dB\n", toDb(l / 0.1), maxMeter);
+        check(std::fabs(toDb(l / 0.1) - 3.0) < 1.0, "modo jogo: presença dos passos em som contínuo (+3 dB)");
+        check(maxMeter > 6.0, "modo jogo: realce maior nos transientes (passos)");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setGameMode(game(0, 0, 0, 1));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        const auto [l2, r2] = stereoPeak(e, 60, 0.3, 0.1);
+        std::printf("        posição: 1 kHz %.3f|%.3f, 60 Hz %.3f|%.3f (entrada 0,3|0,1)\n", l, r, l2, r2);
+        check(std::fabs(l - 0.37) < 0.01 && std::fabs(r - 0.03) < 0.01, "modo jogo: posição abre os lados de médios e agudos");
+        check(std::fabs(l2 - 0.3) < 0.01 && std::fabs(r2 - 0.1) < 0.01, "modo jogo: posição não mexe nos graves");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        const double on = clickPeak(e, [&](resonare::Engine& en) { en.setGameMode(game(1, 1, 1, 1)); });
+        std::printf("        ligar o modo jogo: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar o modo jogo sem estalo");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_leveler(h, 1, -16.0, 12.0, 20.0, 0);
+        resonare_set_dialogue(h, 1, 1.0, 0.5, 1);
+        resonare_set_game_mode(h, 1, 1.0, 1.0, 1.0, 0.5);
+        std::vector<float> buf(48000 * 2);
+        for (std::size_t i = 0; i < 48000; ++i) {
+            buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.1 * std::sin(2 * kPi * 500 * i / kRate));
+        }
+        resonare_process(h, buf.data(), 48000);
+        const float lufs = resonare_leveler_loudness_lufs(h);
+        check(lufs > -30.0f && lufs < -5.0f && resonare_dialogue_activity(h) > 0.5f && resonare_game_mode_db(h, 0) > 0.0f &&
+                  std::isfinite(buf[0]),
+              "API C: volume uniforme, diálogo e modo jogo");
+        resonare_destroy(h);
+    }
+    {
+        // Os três ligados (com o nivelador): folga de tempo real e sem alocação.
+        resonare::Engine e(kRate, 2);
+        resonare::LevelerParams lv;
+        lv.enabled = true;
+        e.setLeveler(lv);
+        e.setDialogue(dialogue(0.7, 0.5, true));
+        e.setGameMode(game(0.8, 0.6, 0.6, 0.4));
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(5);
+        std::uniform_real_distribution<float> u(-0.3f, 0.3f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {
+            if (k % 10 == 0) {
+                lv.window = k % 20 == 0 ? resonare::LevelerWindow::Momentary : resonare::LevelerWindow::ShortTerm;
+                e.setLeveler(lv);
+                e.setDialogue(dialogue(0.1 * (k % 10), 0.5, k % 20 == 0));
+                e.setGameMode(game(0.5, 0.1 * (k % 10), 0.5, 0.5));
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        volume uniforme + diálogo + jogo: 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "volume uniforme, diálogo e jogo: process() e set*() não alocam");
+#ifdef NDEBUG
+        check(secs < 0.1, "volume uniforme, diálogo e jogo rodam em tempo real com folga");
+#endif
+    }
+}
+
 int main() {
     {
         resonare::Engine e(kRate, 2);
@@ -1400,9 +1751,9 @@ int main() {
         resonare::Engine e(kRate, 2);
         e.setLeveler(fastLeveler);
         const double g = toDb(runLeveler(0.5, 2.0, e));
-        // Seno de 0,5 ~ -9 dB de volume medido; alvo -16: desce ~7 dB.
+        // Seno de 0,5 nos dois canais = -6,0 LUFS; alvo -16: desce 10 dB.
         std::printf("        música alta (-6 dBFS de pico): ganho %+.1f dB\n", g);
-        check(g < -5.0 && g > -9.0, "nivelador: som alto desce até perto do alvo");
+        check(std::fabs(g + 10.0) < 0.5, "nivelador: som alto desce até o alvo (LUFS)");
     }
     {
         resonare::Engine e(kRate, 2);
@@ -1489,7 +1840,7 @@ int main() {
         const resonare_compressor_band bands[RESONARE_COMPRESSOR_BANDS] = {
             {-20.0, 4.0, 0.0}, {-20.0, 4.0, 0.0}, {-20.0, 4.0, 0.0}};
         resonare_set_compressor(h, 1, 150.0, 4000.0, 5.0, 100.0, bands);
-        resonare_set_leveler(h, 1, -16.0, 6.0, 3.0);
+        resonare_set_leveler(h, 1, -16.0, 6.0, 3.0, 1);
         resonare_set_crossfeed(h, 1, 700.0, 4.5);
         std::vector<float> buf(4800 * 2);
         for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.5 * std::sin(i * 0.1));
@@ -1855,6 +2206,7 @@ int main() {
     testConvolver();
     testSurround();
     testStereoPsychoDynamic();
+    testLoudnessDialogueGame();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

@@ -1,5 +1,6 @@
 package dev.aurelio.resonare.settings
 
+import dev.aurelio.resonare.audio.LevelerWindow
 import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.ClarityMode
@@ -146,6 +147,7 @@ class ViperImportTest {
         // Playback Gain forte (índice 2 = 300) e máximo 4x (+12 dB) viram o nivelador.
         assertTrue(s.leveler.enabled)
         assertEquals(12f, s.leveler.maxGainDb, 0.1f)
+        assertEquals(LevelerWindow.CONSTANT, s.leveler.window)
         assertTrue(p.has(ImportNote.Kind.IGNORED, "ViPER-DDC (JBL J22.vdc)"))
         assertFalse(p.has(ImportNote.Kind.IGNORED, "Convolver"))
     }
@@ -224,6 +226,7 @@ class ViperImportTest {
         assertTrue(s.leveler.enabled)
         assertEquals(-14f, s.leveler.targetDb, 0.01f)
         assertEquals(6f, s.leveler.maxGainDb, 0.01f)
+        assertEquals(LevelerWindow.SONGS, s.leveler.window)
         assertTrue(s.crossfeed.enabled)
         assertEquals(9.5f, s.crossfeed.feedDb) // leve = Jan Meier
         assertFalse(s.bass.enabled)

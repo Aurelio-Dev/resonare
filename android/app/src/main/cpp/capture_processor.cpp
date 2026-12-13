@@ -109,7 +109,10 @@ enum Effect : int {
     kPsyEnabled, kPsyCutoff, kPsyIntensity, kPsyHarmonics, kPsyOriginal,
     kDynEnabled, kDynCount,
     kDynBands,  // DynamicEq::kMaxBands x (liga, tipo, freq, Q, limiar, faixa, ataque, soltura, abaixo)
-    kEffectCount = kDynBands + 9 * static_cast<int>(resonare::DynamicEq::kMaxBands),
+    kLevWindow = kDynBands + 9 * static_cast<int>(resonare::DynamicEq::kMaxBands),
+    kDlgEnabled, kDlgAmount, kDlgBackground, kDlgAdaptive,
+    kGameEnabled, kGameFootsteps, kGameBoom, kGameQuiet, kGameSpatial,
+    kEffectCount,
 };
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
@@ -154,6 +157,16 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
     m.leveler.targetDb = fx[kLevTarget];
     m.leveler.maxGainDb = fx[kLevMaxGain];
     m.leveler.speedDbPerS = fx[kLevSpeed];
+    m.leveler.window = fx[kLevWindow] == 0.0 ? resonare::LevelerWindow::Momentary : resonare::LevelerWindow::ShortTerm;
+    m.dialogue.enabled = fx[kDlgEnabled] != 0.0;
+    m.dialogue.amount = fx[kDlgAmount];
+    m.dialogue.background = fx[kDlgBackground];
+    m.dialogue.adaptive = fx[kDlgAdaptive] != 0.0;
+    m.gameMode.enabled = fx[kGameEnabled] != 0.0;
+    m.gameMode.footsteps = fx[kGameFootsteps];
+    m.gameMode.boom = fx[kGameBoom];
+    m.gameMode.quiet = fx[kGameQuiet];
+    m.gameMode.spatial = fx[kGameSpatial];
     m.compressor.enabled = fx[kCompEnabled] != 0.0;
     m.compressor.lowCrossoverHz = fx[kCompLowX];
     m.compressor.highCrossoverHz = fx[kCompHighX];
@@ -310,10 +323,13 @@ Java_dev_aurelio_resonare_audio_SofaNative_nativeInspect(JNIEnv* env, jclass, jb
 
 // Thread de áudio (logo depois do process). Só lê atômicos; não aloca.
 // out: [limitador, nivelador, compressor graves, médios, agudos, proteção do
-// alto-falante] em dB, [correlação estéreo], [ganho das bandas do EQ dinâmico] em dB.
+// alto-falante] em dB, [correlação estéreo], [ganho das bandas do EQ dinâmico]
+// em dB, [volume medido pelo nivelador (LUFS), atividade do diálogo (0 a 1),
+// modo jogo: passos, graves, sons baixos (dB)].
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
-    constexpr jsize kMeters = 7 + static_cast<jsize>(resonare::DynamicEq::kMaxBands);
+    constexpr jsize kDyn = 7 + static_cast<jsize>(resonare::DynamicEq::kMaxBands);
+    constexpr jsize kMeters = kDyn + 5;
     CaptureProcessor* p = fromHandle(handle);
     if (!p || !out || env->GetArrayLength(out) < kMeters) return;
     jfloat m[kMeters] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
@@ -321,6 +337,11 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobje
                          p->engine.compressorReductionDb(2), p->engine.speakerProtectionDb(),
                          p->engine.stereoCorrelation()};
     for (std::size_t b = 0; b < resonare::DynamicEq::kMaxBands; ++b) m[7 + b] = p->engine.dynamicEqGainDb(b);
+    m[kDyn] = p->engine.levelerLoudnessLufs();
+    m[kDyn + 1] = p->engine.dialogueActivity();
+    m[kDyn + 2] = p->engine.gameFootstepDb();
+    m[kDyn + 3] = p->engine.gameBoomDb();
+    m[kDyn + 4] = p->engine.gameQuietDb();
     env->SetFloatArrayRegion(out, 0, kMeters, m);
 }
 

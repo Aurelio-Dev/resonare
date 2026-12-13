@@ -60,6 +60,13 @@ internal object RIcons {
     val PsychoBass = icon("psychoBass", "M3 9v6h4l5 4V5L7 9z", "M18 9v6M15 12h6")
     // Sino do EQ com a seta de quem empurra o pico para baixo.
     val DynamicEq = icon("dynamicEq", "M3 19c4 0 5-8 9-8s5 8 9 8", "M12 3v5m-2.2-2.2L12 8l2.2-2.2")
+    // Balão de fala.
+    val Dialogue = icon("dialogue", "M4 5h16v10H10l-4 4v-4H4z", "M8 9h8M8 12h5")
+    // Controle de videogame.
+    val Game = icon(
+        "game", "M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 13h-5l-1.1 1.8A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4z",
+        "M8 9.5v3M6.5 11h3", "M15.5 10.5h.01M17.5 12h.01",
+    )
     val Phone = icon("phone", "M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M12 17h.01")
     val Volume = icon("volume", "M4 9v6h4l5 4V5L8 9z", "M17 9l4 6M21 9l-4 6")
     val Chevron = icon("chevron", "m9 18 6-6-6-6")

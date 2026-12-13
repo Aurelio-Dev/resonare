@@ -788,6 +788,101 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 15. Volume uniforme, realce de diálogo e modo jogo (app 0.16.0)
+
+Três itens da v2. O **Volume uniforme** é o antigo Nivelador, agora medindo o
+volume em LUFS (como Spotify, YouTube e TVs). O **Realce de diálogo** e o
+**Modo jogo** ficam numa seção nova da aba **Efeitos**, "Filme e jogo", e
+funcionam nos dois modos (no modo sessão só a parte de EQ).
+
+Preparação: instale o APK por cima, conecte o **QCY AilyBuds Pro** e ligue o
+**modo captura**.
+
+### Volume uniforme (Efeitos > Dinâmica)
+
+1. A linha agora se chama **Volume uniforme** (no Início, "Vol. uniforme").
+   Toque no ⓘ: explica LUFS, os modos "Entre músicas" e "Constante", o alvo,
+   ✓ modo captura e ✕ modo sessão.
+2. Se ele já estava ligado antes da atualização, abre em **Constante** (era
+   o jeito antigo; o som não muda). Troque para **Entre músicas**.
+3. Com a captura ligada e música tocando aparecem os medidores **Medido**
+   (volume da música em LUFS), **Ganho agora** e a frase "Saída perto de
+   ... (alvo ...)". Música comercial costuma medir entre -14 e -8 LUFS.
+4. **Entre músicas:** monte uma fila no Samsung Music (ou YouTube) com uma
+   música bem baixa (gravação antiga, acústico) e uma bem alta (eletrônica,
+   rock atual). Ao trocar de uma para a outra o volume deve acabar parecido
+   em alguns segundos, mas dentro de cada música o refrão continua mais forte
+   que a estrofe (a dinâmica não some).
+5. **Susto:** com uma música baixa tocando há um tempo, abra um vídeo bem
+   alto (ou propaganda): o volume deve descer rápido, em menos de 1 a 2 s.
+6. **Constante:** compare com o mesmo vídeo/filme: segura mais o volume o
+   tempo todo (bom à noite). **Alvo**: -14 fica mais alto, -23 mais baixo.
+7. Silêncio entre faixas: o ganho não deve subir o chiado (o medidor mostra
+   "silêncio").
+
+### Realce de diálogo (Efeitos > Filme e jogo)
+
+Use um filme ou série com trilha alta (Netflix bloqueia a captura; use o
+YouTube, Prime Video ou um vídeo no Samsung Music/Galeria).
+
+8. Toque no ⓘ: explica voz, fundo e automático; ✓ captura e "parcial" no
+   modo sessão.
+9. Ligue no **Médio**: a fala fica mais clara e à frente. Sem estalo ao
+   ligar e desligar. **Forte** realça mais e abaixa mais o fundo; **Leve**,
+   pouco.
+10. **Voz agora** (medidor): sobe quando alguém fala e desce na música ou no
+    silêncio. Toque uma música: com o **automático** ligado, o realce recua
+    (a barra fica baixa) e a música não deve mudar muito.
+11. Desligue o automático: o realce fica sempre ligado (a música fica mais
+    "na cara" na região da voz).
+12. **Fundo** em 0 e em 100: com fala, a trilha e a ambiência descem quando
+    está alto. **Voz** de 0 a 100: o valor mostra até +9 dB.
+13. Ligue o Clarity em Presença junto: aparece a dica de abaixar um dos dois.
+
+### Modo jogo (Efeitos > Filme e jogo)
+
+Use um jogo com passos e tiros (ex.: Free Fire, CoD Mobile, PUBG) com o fone.
+
+14. Toque no ⓘ: explica passos, explosões, sons baixos, posição e baixa
+    latência; ✓ captura e "parcial" no modo sessão.
+15. Ligue no **Equilibrado**: passos e sons ao longe ficam mais fáceis de
+    ouvir, explosões não abafam o resto. Sem estalo.
+16. Com a captura ligada aparecem **Passos** (pula a cada passo/tiro),
+    **Explosões** (fica negativo nas explosões) e **Baixos** (positivo nos
+    trechos calmos).
+17. **Competitivo** (passos e sons baixos fortes) e **Imersivo** (quase
+    natural). **Posição** em 100: esquerda e direita mais marcadas.
+18. **Baixa latência:** com o modo jogo ligado, a nota mostra "Atraso do
+    Resonare agora: ~X ms (baixa latência)", em geral 20 a 40 ms. Desligue a
+    chave "Baixa latência": volta para ~60 a 80 ms. Toque o jogo por alguns
+    minutos com ela ligada: se o som falhar no começo, o buffer cresce
+    sozinho e a falha deve parar (o número de ms sobe um pouco).
+    Compare o atraso entre o som de um tiro e a imagem com e sem ela.
+19. **Perfis:** se nunca usou o perfil **Jogo** neste fone, escolha Jogo no
+    Início: o modo jogo já vem ligado (sem o compressor). **Filme** e **Voz**
+    novos vêm com o realce de diálogo ligado. (Perfis já usados mantêm o que
+    você tinha; em Ajustes > "Voltar perfil ao ajuste pronto" o perfil atual
+    pega o pronto novo.)
+
+### Modo sessão, Viper e geral
+
+20. **Spotify (modo sessão):** pare a captura, ligue o realce de diálogo no
+    Forte num podcast do Spotify: a voz fica mais clara (realce fixo; o aviso
+    laranja explica que detectar a fala e abaixar o fundo são da captura).
+    Ligue o modo jogo: agudos sobem de leve e graves descem de leve.
+21. **Preset do Viper** com Playback Gain Control: o relatório diz que virou
+    o Volume uniforme "Constante"; com LUFS (Viper RE): "Entre músicas".
+22. Feche e abra o app: tudo volta como estava. Salve um preset com os três
+    ligados, mude tudo, aplique o preset: volta igual.
+23. **Uso longo:** deixe os três ligados juntos por alguns minutos: o som não
+    pode falhar (fora o começo da baixa latência) nem o celular esquentar.
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

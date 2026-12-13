@@ -29,6 +29,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
     val sampleRate: Int
     val isFloat: Boolean
     val blockFrames: Int
+    private val lowBlockFrames: Int
     private val record: AudioRecord
     private val track: AudioTrack
     private val processor: CaptureProcessor
@@ -38,10 +39,14 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
 
     @Volatile private var running = true
 
+    /** Modo jogo com baixa latência ligado (lido pelo laço a cada bloco). */
+    @Volatile private var lowLatencyWanted = false
+
     init {
         val am = context.getSystemService(AudioManager::class.java)
         sampleRate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48_000
         blockFrames = sampleRate * BLOCK_MS / 1000
+        lowBlockFrames = sampleRate * LOW_BLOCK_MS / 1000
 
         val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -113,7 +118,10 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         return rec to trk
     }
 
-    fun updateEq(settings: EqSettings) = processor.setParams(settings)
+    fun updateEq(settings: EqSettings) {
+        processor.setParams(settings)
+        lowLatencyWanted = settings.enabled && settings.gameMode.enabled && settings.gameMode.lowLatency
+    }
 
     private val impulseLock = Any()
     private var closed = false
@@ -140,13 +148,49 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         processor.setSurroundHrtf(sofa)
     }
 
+    /**
+     * Baixa latência (modo jogo): blocos de [LOW_BLOCK_MS] e buffer de saída
+     * pequeno, que cresce sozinho um bloco a cada falha (underrun) até parar
+     * de falhar. A escrita não espera: se a saída estiver cheia (atrasada), o
+     * excesso é descartado, para o atraso não ir se acumulando.
+     */
+    private var low = false
+    private var lowTarget = 0
+    private var lastUnderruns = 0
+
+    private fun setLowLatency(on: Boolean) {
+        low = on
+        val capacity = track.bufferCapacityInFrames
+        if (on) {
+            lowTarget = track.setBufferSizeInFrames(minOf(capacity, lowBlockFrames * LOW_START_BLOCKS)).takeIf { it > 0 }
+                ?: capacity
+            lastUnderruns = track.underrunCount
+            // Joga fora o que já estava esperando na captura (era o atraso do modo normal).
+            buffer.clear()
+            var guard = 0
+            while (guard++ < 64 && record.read(buffer, blockFrames * frameBytes, AudioRecord.READ_NON_BLOCKING) > 0) buffer.clear()
+        } else {
+            track.setBufferSizeInFrames(capacity)
+        }
+        publishLatency()
+    }
+
+    private fun publishLatency() {
+        val chunk = if (low) lowBlockFrames else blockFrames
+        val out = if (low) lowTarget else track.bufferSizeInFrames
+        ResonareState.captureLatencyMs = (out + chunk) * 1000f / sampleRate
+        ResonareState.lowLatencyActive = low
+    }
+
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        val bytes = blockFrames * frameBytes
         try {
             record.startRecording()
             track.play()
+            publishLatency()
             while (running) {
+                if (lowLatencyWanted != low) setLowLatency(lowLatencyWanted)
+                val bytes = (if (low) lowBlockFrames else blockFrames) * frameBytes
                 buffer.clear()
                 val n = record.read(buffer, bytes, AudioRecord.READ_BLOCKING)
                 if (n < 0) {
@@ -167,9 +211,25 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
                 ResonareState.speakerProtectionDb = meters[5]
                 ResonareState.stereoCorrelation = meters[6]
                 for (b in 0 until CaptureProcessor.DYNAMIC_BANDS) ResonareState.dynamicEqGainDb[b] = meters[7 + b]
+                ResonareState.levelerLoudnessLufs = meters[15]
+                ResonareState.dialogueActivity = meters[16]
+                ResonareState.gameFootstepDb = meters[17]
+                ResonareState.gameBoomDb = meters[18]
+                ResonareState.gameQuietDb = meters[19]
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
-                track.write(buffer, frames * frameBytes, AudioTrack.WRITE_BLOCKING)
+                if (low) {
+                    val underruns = track.underrunCount
+                    if (underruns > lastUnderruns && lowTarget < track.bufferCapacityInFrames) {
+                        lowTarget = track.setBufferSizeInFrames(minOf(track.bufferCapacityInFrames, lowTarget + lowBlockFrames))
+                            .takeIf { it > 0 } ?: lowTarget
+                        publishLatency()
+                    }
+                    lastUnderruns = underruns
+                    track.write(buffer, frames * frameBytes, AudioTrack.WRITE_NON_BLOCKING)
+                } else {
+                    track.write(buffer, frames * frameBytes, AudioTrack.WRITE_BLOCKING)
+                }
             }
         } catch (e: IllegalStateException) {
             if (running) Log.e(TAG, "Captura interrompida", e)
@@ -197,6 +257,13 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         ResonareState.speakerProtectionDb = 0f
         ResonareState.stereoCorrelation = 1f
         ResonareState.dynamicEqGainDb.fill(0f)
+        ResonareState.levelerLoudnessLufs = -70f
+        ResonareState.dialogueActivity = 0f
+        ResonareState.gameFootstepDb = 0f
+        ResonareState.gameBoomDb = 0f
+        ResonareState.gameQuietDb = 0f
+        ResonareState.captureLatencyMs = 0f
+        ResonareState.lowLatencyActive = false
     }
 
     companion object {
@@ -204,5 +271,9 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         const val CHANNELS = 2
         /** Tamanho do bloco: menor = menos latência, mais risco de falhas no som. */
         const val BLOCK_MS = 20
+        /** Bloco no modo jogo com baixa latência. */
+        const val LOW_BLOCK_MS = 5
+        /** Buffer de saída inicial na baixa latência, em blocos de [LOW_BLOCK_MS]. */
+        const val LOW_START_BLOCKS = 3
     }
 }

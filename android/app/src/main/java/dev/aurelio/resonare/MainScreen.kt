@@ -134,7 +134,8 @@ fun MainScreen(
 private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
 
 /** Os efeitos da aba Efeitos (os do Início mais os de "Espaço" e os da v2). */
-private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE
+private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE +
+    Effect.DIALOGUE + Effect.GAME
 
 @Composable
 private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
@@ -311,6 +312,9 @@ private fun EffectsTab(onOpen: (Effect) -> Unit) {
     EffectListRow(Effect.SURROUND, onOpen)
     EffectListRow(Effect.CONVOLVER, onOpen)
     EffectListRow(Effect.CROSSFEED, onOpen)
+    SectionLabel("Filme e jogo")
+    EffectListRow(Effect.DIALOGUE, onOpen)
+    EffectListRow(Effect.GAME, onOpen)
     Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz.")
 }
 
