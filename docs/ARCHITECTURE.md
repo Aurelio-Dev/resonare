@@ -58,19 +58,32 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - A sessão global 0 está obsoleta e não é confiável em aparelhos recentes,
   por isso não é usada.
 
-### Modo captura (completo) (provisório)
+### Modo captura (completo) (protótipo)
 
 - Usa `AudioPlaybackCapture` (Android 10+): o app captura o áudio dos outros
   apps, processa com o núcleo C++ e toca de novo por um `AudioTrack`. É a
   mesma ideia do RootlessJamesDSP.
 - Precisa do consentimento de `MediaProjection` (ou de uma permissão dada
   uma vez via ADB/Shizuku para não pedir de novo) e de um serviço em
-  primeiro plano.
+  primeiro plano (`CaptureService`).
+- Fluxo do áudio (`CaptureLoop`): `AudioRecord` (float 32 bits, ou PCM 16 bits
+  se o aparelho não aceitar) lê blocos de 20 ms num `ByteBuffer` direto; o C++
+  (`capture_processor.cpp`) processa no próprio buffer; o `AudioTrack` (baixa
+  latência, `ALLOW_CAPTURE_BY_NONE`) toca. O próprio app fica fora da captura
+  (`excludeUid`), para não virar microfonia.
+- Thread de áudio sem alocação e sem lock bloqueante: os ajustes chegam numa
+  "caixa de correio" que o thread de áudio só tenta ler (`try_lock`) no início
+  de cada bloco. Isso ainda não suaviza a troca de coeficientes (pode haver um
+  clique leve ao mexer); fica para a etapa de troca de parâmetros no núcleo.
+- O som original continua tocando. Para não ouvir os dois, o
+  `OriginalAudioMuter` descobre as sessões dos apps (`dumpsys audio`, precisa da
+  permissão DUMP via ADB e Android 12+) e anexa nelas um `DynamicsProcessing`
+  com ganho -200 dB e prioridade máxima. A captura pega o áudio antes desse
+  efeito. Apps que bloqueiam captura não são silenciados (ficariam mudos).
 - Limites conhecidos: apps que proíbem captura (ex.: Spotify e Chrome,
   segundo o RootlessJamesDSP) ficam de fora, e há latência extra. Por isso o
   modo sessão continua necessário: ele cobre o Spotify.
-- Ainda não implementado: o manifesto já declara as permissões e o JNI
-  (`NativeEngine`) já liga o Kotlin ao núcleo.
+- Como testar num aparelho: [TESTE-ANDROID.md](TESTE-ANDROID.md).
 
 ### Ideias para testar no futuro
 

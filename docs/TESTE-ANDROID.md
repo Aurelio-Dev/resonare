@@ -1,0 +1,119 @@
+# Como testar o protótipo no Android
+
+O protótipo tem dois modos, os dois sem root:
+
+- **Modo sessão:** usa o efeito do próprio Android (`DynamicsProcessing`) nos
+  players que anunciam a sessão de áudio. É o caminho do Spotify.
+- **Modo captura:** captura o som dos outros apps, processa no núcleo C++ e toca
+  de novo. Spotify e Chrome bloqueiam captura e ficam de fora.
+
+Precisa de Android 10 ou mais novo. Silenciar o som original no modo captura
+precisa de Android 12+.
+
+## 0. Preparar o Galaxy S25 Ultra (One UI)
+
+O aparelho de teste é um Samsung Galaxy S25 Ultra (Android 15/16 com One UI).
+Antes de testar:
+
+- **Desligue os efeitos da Samsung**, para o resultado ser só do Resonare:
+  Configurações > Sons e vibração > Qualidade de som e efeitos > desligue
+  **Dolby Atmos**, o **Equalizador** (deixe em Normal) e o **Adapt Sound**.
+  Eles também usam efeitos de áudio e podem disputar a sessão com o Resonare.
+- **Bateria sem restrição** para o Resonare: Configurações > Aplicativos >
+  Resonare > Bateria > **Sem restrições**. A One UI fecha apps em segundo plano
+  com força, e o modo sessão só funciona enquanto o app está vivo.
+- **Teste primeiro nos alto-falantes**, depois em fone com fio/USB-C e por
+  último no Bluetooth (Galaxy Buds etc.). O Bluetooth soma bastante latência
+  por conta própria, então ele confunde a medição do atraso do modo captura.
+- **Opções do desenvolvedor na Samsung:** Configurações > Sobre o telefone >
+  Informações do software > toque 7 vezes em **Número de compilação**.
+- **Android 15+:** durante a captura o sistema esconde as notificações (proteção
+  de compartilhamento de tela). Se incomodar, em Opções do desenvolvedor ative
+  **Desativar proteção de compartilhamento de tela** (o nome pode variar).
+
+## 1. Instalar o APK
+
+1. Abra o pull request no GitHub, aba **Checks**, job **Android (APK debug)**.
+2. Em **Artifacts** (no resumo da execução), baixe `resonare-debug-apk` e
+   descompacte. Dentro está o `app-debug.apk`.
+3. Instale no celular: copie o arquivo e abra (permitindo "instalar apps
+   desconhecidos"), ou com o celular ligado no PC:
+
+   ```sh
+   adb install -r app-debug.apk
+   ```
+
+## 2. Dar a permissão DUMP (uma vez, opcional mas recomendado)
+
+Sem ela, o modo captura funciona, mas você ouve o som original **e** o
+processado ao mesmo tempo (fica um som "duplicado"/com eco). Com ela, o app
+descobre quais apps estão tocando e silencia o som original deles.
+
+1. No celular, ative as Opções do desenvolvedor (veja o passo 0) e, dentro
+   delas, a **Depuração USB**.
+2. No PC, com o [Android platform-tools](https://developer.android.com/tools/releases/platform-tools)
+   instalado e o celular conectado:
+
+   ```sh
+   adb shell pm grant dev.aurelio.resonare android.permission.DUMP
+   ```
+
+   Opcional, para o Android não pedir a autorização de captura toda vez:
+
+   ```sh
+   adb shell appops set dev.aurelio.resonare PROJECT_MEDIA allow
+   ```
+
+## 3. Testar o modo sessão com o Spotify
+
+1. Abra o Resonare. Deixe **Modo sessão > Ligado** ativado.
+2. Abra o Spotify e toque uma música. Volte para o Resonare.
+3. Veja o cartão **Modo sessão**:
+   - Se aparecer `com.spotify.music (sessão N): EQ aplicado`, o Spotify anuncia
+     a sessão. Mexa no **60 Hz** até +12 dB: o grave tem que mudar na hora.
+   - Se não aparecer nada, o Spotify não anunciou a sessão nesse aparelho.
+     Nesse caso, no Spotify vá em Configurações > Reprodução e procure a opção
+     **Equalizador** (abrir uma vez costuma fazer ele anunciar), toque de novo e
+     confira.
+4. Anote o resultado (aparece ou não, o EQ muda o som ou não) e o modelo do
+   celular e versão do Android.
+
+## 4. Testar o modo captura
+
+Use um app que permite captura, por exemplo YouTube, YouTube Music, um podcast
+ou um jogo. (Spotify e Chrome não funcionam nesse modo, é esperado.)
+
+1. Toque algo no app.
+2. No Resonare, toque em **Iniciar captura**. Aceite a permissão de áudio e,
+   na tela de captura do Android, escolha **compartilhar a tela inteira**
+   (no Android 14+ a opção "um app" não captura o áudio de todos os apps).
+3. Confira:
+   - O status mostra `Ligado · 48000 Hz · float 32 bits · bloco de 20 ms`
+     (os números podem variar).
+   - A barra **Sinal capturado** se mexe com a música. Se ficar parada, o app
+     não está deixando capturar.
+   - Com a permissão DUMP, a lista **Silenciando o som original de** mostra o
+     app que está tocando.
+4. Mexa nos controles: **60 Hz** em +12 dB deve reforçar o grave; **Efeito
+   ligado** desligado deve voltar ao som normal. Sem estalos ao mexer.
+5. Toque em **Parar captura** (ou "Parar" na notificação): o som original deve
+   voltar normal.
+
+## O que me mandar de volta
+
+- Modelo do celular e versão do Android.
+- Modo sessão: o Spotify apareceu? O EQ mudou o som?
+- Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
+  falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
+  atrasado em relação à imagem)?
+- Se algo der erro, a mensagem que aparece na tela. Se puder, o log:
+
+  ```sh
+  adb logcat -s Resonare
+  ```
+
+## Se o som sumir
+
+Se um app ficar mudo com a captura ligada, é porque ele foi silenciado mas não
+deixa capturar. Desligue **Silenciar o som original** (ou pare a captura) e me
+diga qual app foi, para entrar na lista de exceções.

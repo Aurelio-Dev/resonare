@@ -3,7 +3,7 @@
 Equalizador de áudio completo para **Android (sem root)** e **Windows**, com EQ paramétrico,
 graves, surround e perfis. Inspirado no Dolby Atmos e no Viper4Android.
 
-> Status: esqueleto inicial. Só o EQ paramétrico básico existe no núcleo; o resto está planejado.
+> Status: protótipo. Núcleo com EQ paramétrico básico; no Android, modo sessão e modo captura funcionando em versão mínima. Como testar: [docs/TESTE-ANDROID.md](docs/TESTE-ANDROID.md).
 
 ## Estrutura
 

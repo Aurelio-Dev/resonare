@@ -1,7 +1,7 @@
 #include "resonare/resonare.h"
 
+#include <array>
 #include <new>
-#include <vector>
 
 #include "resonare/engine.hpp"
 
@@ -30,8 +30,9 @@ void resonare_set_preamp_db(resonare_engine* e, double db) {
 
 void resonare_set_bands(resonare_engine* e, const resonare_band* bands, size_t count) {
     if (!e || (count > 0 && !bands)) return;
-    std::vector<resonare::BiquadParams> params;
-    params.reserve(count);
+    // Sem alocação: no máximo kMaxBands, numa array na pilha.
+    std::array<resonare::BiquadParams, resonare::Engine::kMaxBands> params{};
+    if (count > params.size()) count = params.size();
     for (size_t i = 0; i < count; ++i) {
         resonare::BiquadParams p;
         const int t = bands[i].type;
@@ -41,9 +42,9 @@ void resonare_set_bands(resonare_engine* e, const resonare_band* bands, size_t c
         p.frequencyHz = bands[i].frequency_hz;
         p.gainDb = bands[i].gain_db;
         p.q = bands[i].q;
-        params.push_back(p);
+        params[i] = p;
     }
-    e->engine.setBands(params);
+    e->engine.setBands(params.data(), count);
 }
 
 void resonare_process(resonare_engine* e, float* interleaved, size_t frames) {
