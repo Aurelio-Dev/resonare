@@ -110,7 +110,9 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - Limite: só usa o que o `DynamicsProcessing` oferece (EQ multibanda,
   compressor multibanda, limitador). O núcleo C++ **não** roda nesse modo.
   Mapeamento: pré-amp + ganho do maximizador vão no ganho de entrada; o EQ no
-  pré-EQ; o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
+  pré-EQ (que só tem faixas de ganho fixo, sem filtros paramétricos: a curva do
+  EQ gráfico ou paramétrico é calculada com os mesmos filtros do núcleo e vai
+  em 31 faixas de 1/3 de oitava, ou 16/10 se o aparelho recusar); o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
   parâmetros; o Galaxy S25 recusa qualquer banda do MBC, então lá o compressor
   só existe no modo captura e o app avisa no cartão); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:

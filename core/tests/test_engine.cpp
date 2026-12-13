@@ -63,6 +63,21 @@ double peakAfter(resonare::Engine& engine, double freq) {
 
 double toDb(double g) { return 20.0 * std::log10(g); }
 
+// Ganho (dB) de uma cadeia de biquads em f, calculado dos coeficientes.
+double cascadeDb(const std::vector<resonare::BiquadParams>& bands, double f) {
+    double db = 0;
+    const double w = 2 * kPi * f / kRate;
+    for (const auto& b : bands) {
+        const auto c = resonare::BiquadCoeffs::design(b, kRate);
+        const double nr = c.b0 + c.b1 * std::cos(w) + c.b2 * std::cos(2 * w);
+        const double ni = -(c.b1 * std::sin(w) + c.b2 * std::sin(2 * w));
+        const double dr = 1 + c.a1 * std::cos(w) + c.a2 * std::cos(2 * w);
+        const double di = -(c.a1 * std::sin(w) + c.a2 * std::sin(2 * w));
+        db += 10 * std::log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    }
+    return db;
+}
+
 // Sinal de teste: seno de 500 Hz, sem nada nos agudos.
 struct SineSource {
     double freq = 500.0, amp = 0.3;
@@ -833,6 +848,53 @@ int main() {
         stop = true;
         ui.join();
         check(finite, "parâmetros trocados de outro thread durante process(): saída sempre válida");
+    }
+
+    {
+        // EQ gráfico de 31 bandas (1/3 de oitava, Q 1,41, como no app): o ganho
+        // medido bate com a soma das bandas.
+        const double hz[31] = {20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
+                               800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000,
+                               12500, 16000, 20000};
+        std::vector<resonare::BiquadParams> bands;
+        for (int i = 0; i < 31; ++i) {
+            bands.push_back({resonare::FilterType::Peaking, hz[i], (i % 5) * 2.0 - 4.0, 1.41});
+        }
+        resonare::Engine e(kRate, 2);
+        e.setBands(bands);
+        bool ok = true;
+        for (double f : {100.0, 1000.0, 5000.0}) {
+            resonare::Engine probe(kRate, 2);
+            probe.setBands(bands);
+            ok = ok && std::fabs(toDb(peakAfter(probe, f)) - cascadeDb(bands, f)) < 0.3;
+        }
+        check(ok, "EQ gráfico de 31 bandas: ganho medido = soma das bandas");
+    }
+    {
+        // EQ paramétrico com tipos misturados (passa-alta, sino estreito,
+        // prateleira) e troca para 31 bandas e de volta: saída sempre válida.
+        resonare::Engine e(kRate, 2);
+        std::vector<resonare::BiquadParams> para = {
+            {resonare::FilterType::HighPass, 30, 0, 0.71},
+            {resonare::FilterType::Peaking, 3150, -6, 8.0},
+            {resonare::FilterType::HighShelf, 9000, 3, 0.71},
+            {resonare::FilterType::LowPass, 18000, 0, 0.71},
+        };
+        std::vector<resonare::BiquadParams> many(31, {resonare::FilterType::Peaking, 1000, 2, 1.41});
+        SineSource src;
+        std::vector<float> buf(960 * 2);
+        bool finite = true;
+        for (int block = 0; block < 300; ++block) {
+            if (block % 50 == 0) e.setBands(block % 100 == 0 ? para : many);
+            src.fill(buf.data(), 960, 2);
+            e.process(buf.data(), 960);
+            for (float x : buf) finite = finite && std::isfinite(x) && std::fabs(x) < 10.0f;
+        }
+        check(finite, "paramétrico <-> 31 bandas: troca de estrutura com saída válida");
+        resonare::Engine probe(kRate, 2);
+        probe.setBands(para);
+        check(std::fabs(toDb(peakAfter(probe, 3150)) - cascadeDb(para, 3150)) < 0.3,
+              "paramétrico: sino estreito de -6 dB em 3150 Hz");
     }
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");

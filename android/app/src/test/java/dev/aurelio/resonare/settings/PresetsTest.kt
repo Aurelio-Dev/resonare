@@ -1,6 +1,8 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +14,7 @@ class PresetsTest {
     private var next = 0
     private val ids = { "id-${next++}" }
     private val flat = EqSettings()
-    private val vShape = EqSettings(gainsDb = listOf(6f, 2f, -2f, 2f, 6f))
+    private val vShape = EqSettings(graphic = GraphicEq(GraphicLayout.CLASSIC_5, listOf(6f, 2f, -2f, 2f, 6f)))
 
     @Test
     fun saveAddsAndOverwritesBySameName() {
@@ -59,7 +61,7 @@ class PresetsTest {
         val off = flat.copy(enabled = false)
         val applied = Presets.apply(list[0], off)
         assertFalse(applied.enabled)
-        assertEquals(vShape.gainsDb, applied.gainsDb)
+        assertEquals(vShape.graphic, applied.graphic)
         assertEquals("V", Presets.active(list, applied)?.name)
         assertNull(Presets.active(list, flat))
     }

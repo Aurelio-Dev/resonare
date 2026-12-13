@@ -4,7 +4,13 @@ import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.FilterType
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.ParametricBand
+import dev.aurelio.resonare.audio.ParametricEq
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import org.json.JSONArray
@@ -26,18 +32,35 @@ import org.json.JSONObject
 object SettingsJson {
 
     /** Sobe quando o formato mudar de um jeito que a leitura precise saber. */
-    const val FORMAT_VERSION = 1
+    const val FORMAT_VERSION = 2
 
     fun toJson(s: EqSettings): JSONObject = JSONObject().apply {
         put("version", FORMAT_VERSION)
         put("preampDb", s.preampDb.toDouble())
-        put("eq", JSONArray().apply {
-            EqSettings.BANDS.forEachIndexed { i, def ->
-                put(JSONObject().apply {
-                    put("frequencyHz", def.frequencyHz)
-                    put("gainDb", s.gainsDb.getOrElse(i) { 0f }.toDouble())
+        put("eq", JSONObject().apply {
+            put("mode", if (s.eqMode == EqMode.PARAMETRIC) "parametric" else "graphic")
+            put("graphic", JSONObject().apply {
+                put("layout", s.graphic.layout.id)
+                put("bands", JSONArray().apply {
+                    s.graphic.layout.bands.forEachIndexed { i, def ->
+                        put(JSONObject().apply {
+                            put("frequencyHz", def.frequencyHz)
+                            put("gainDb", s.graphic.gainsDb.getOrElse(i) { 0f }.toDouble())
+                        })
+                    }
                 })
-            }
+            })
+            put("parametric", JSONArray().apply {
+                s.parametric.bands.forEach { b ->
+                    put(JSONObject().apply {
+                        put("enabled", b.enabled)
+                        put("type", typeName(b.type))
+                        put("frequencyHz", b.frequencyHz.toDouble())
+                        put("gainDb", b.gainDb.toDouble())
+                        put("q", b.q.toDouble())
+                    })
+                }
+            })
         })
         put("bass", JSONObject().apply {
             put("enabled", s.bass.enabled)
@@ -86,11 +109,40 @@ object SettingsJson {
         val d = EqSettings()
         if (o == null) return d.copy(enabled = enabled)
 
-        val gains = MutableList(EqSettings.BANDS.size) { 0f }
-        o.optJSONArray("eq")?.let { arr ->
-            for (i in 0 until minOf(arr.length(), gains.size)) {
-                gains[i] = arr.optJSONObject(i).float("gainDb", 0f)
-                    .clamp(-EqSettings.MAX_GAIN_DB, EqSettings.MAX_GAIN_DB)
+        var eqMode = d.eqMode
+        var graphic = d.graphic
+        var parametric = d.parametric
+        when (val eq = o.opt("eq")) {
+            // Formato 1 (app até 0.7.0): lista com as 5 bandas fixas. Vira a
+            // disposição "5 (clássico)", com os mesmos filtros: o som não muda.
+            is JSONArray -> graphic = readGraphicBands(GraphicLayout.CLASSIC_5, eq)
+            is JSONObject -> {
+                eqMode = if (eq.optString("mode") == "parametric") EqMode.PARAMETRIC else EqMode.GRAPHIC
+                eq.optJSONObject("graphic")?.let { g ->
+                    val arr = g.optJSONArray("bands") ?: JSONArray()
+                    // Disposição desconhecida (de uma versão mais nova): usa a de
+                    // mesmo tamanho, se houver; senão a padrão.
+                    val layout = GraphicLayout.byId(g.optString("layout"))
+                        ?: GraphicLayout.bySize(arr.length()) ?: GraphicLayout.DEFAULT
+                    graphic = readGraphicBands(layout, arr)
+                }
+                eq.optJSONArray("parametric")?.let { arr ->
+                    val list = mutableListOf<ParametricBand>()
+                    for (i in 0 until arr.length()) {
+                        if (list.size >= ParametricEq.MAX_BANDS) break
+                        val b = arr.optJSONObject(i) ?: continue
+                        val type = parseType(b.optString("type")) ?: continue
+                        list += ParametricBand(
+                            enabled = b.bool("enabled", true),
+                            type = type,
+                            frequencyHz = b.float("frequencyHz", 1000f)
+                                .clamp(ParametricEq.MIN_FREQ_HZ, ParametricEq.MAX_FREQ_HZ),
+                            gainDb = b.float("gainDb", 0f).clamp(-ParametricEq.MAX_GAIN_DB, ParametricEq.MAX_GAIN_DB),
+                            q = b.float("q", 1f).clamp(ParametricEq.MIN_Q, ParametricEq.MAX_Q),
+                        )
+                    }
+                    parametric = ParametricEq(list)
+                }
             }
         }
 
@@ -172,7 +224,9 @@ object SettingsJson {
         return EqSettings(
             enabled = enabled,
             preampDb = o.float("preampDb", 0f).clamp(PREAMP_MIN_DB, PREAMP_MAX_DB),
-            gainsDb = gains,
+            eqMode = eqMode,
+            graphic = graphic,
+            parametric = parametric,
             bass = bass,
             crossfeed = crossfeed,
             leveler = leveler,
@@ -180,6 +234,26 @@ object SettingsJson {
             limiter = limiter,
         )
     }
+
+    private fun readGraphicBands(layout: GraphicLayout, arr: JSONArray): GraphicEq {
+        val gains = MutableList(layout.size) { 0f }
+        for (i in 0 until minOf(arr.length(), gains.size)) {
+            gains[i] = arr.optJSONObject(i).float("gainDb", 0f).clamp(-EqSettings.MAX_GAIN_DB, EqSettings.MAX_GAIN_DB)
+        }
+        return GraphicEq(layout, gains)
+    }
+
+    private val TYPE_NAMES = mapOf(
+        FilterType.PEAKING to "peaking",
+        FilterType.LOW_SHELF to "lowShelf",
+        FilterType.HIGH_SHELF to "highShelf",
+        FilterType.LOW_PASS to "lowPass",
+        FilterType.HIGH_PASS to "highPass",
+    )
+
+    fun typeName(t: FilterType): String = TYPE_NAMES.getValue(t)
+
+    fun parseType(name: String?): FilterType? = TYPE_NAMES.entries.firstOrNull { it.value == name }?.key
 
     const val PREAMP_MIN_DB = -12f
     const val PREAMP_MAX_DB = 6f

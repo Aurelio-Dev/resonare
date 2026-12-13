@@ -43,6 +43,12 @@ object ResonareState {
     /** O aparelho recusou o compressor multibanda (MBC) do modo sessão. */
     val sessionCompressorUnsupported = MutableStateFlow(false)
 
+    /**
+     * Faixas do pré-EQ do modo sessão (a curva do EQ vai em faixas de ganho
+     * fixo). Começa em 31 e desce para 16 ou 10 se o aparelho recusar.
+     */
+    val sessionEqBands = MutableStateFlow(31)
+
     /** Partes do efeito que o Android recusou em cada sessão (ex.: "compressor"). */
     val sessionProblems = MutableStateFlow<Map<Int, List<String>>>(emptyMap())
 

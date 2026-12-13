@@ -3,7 +3,6 @@ package dev.aurelio.resonare.audio
 import android.media.audiofx.DynamicsProcessing
 import android.util.Log
 import dev.aurelio.resonare.ResonareState
-import kotlin.math.sqrt
 
 /**
  * Modo "sessão" (sem root, sem permissão especial): anexa o efeito nativo
@@ -14,7 +13,11 @@ import kotlin.math.sqrt
  * Cadeia do DynamicsProcessing: ganho de entrada -> pré-EQ -> compressor
  * multibanda -> pós-EQ -> limitador. Usamos:
  *  - ganho de entrada: pré-amp + ganho do maximizador;
- *  - pré-EQ: as 5 bandas do EQ gráfico;
+ *  - pré-EQ: a curva do nosso EQ (gráfico ou paramétrico). O pré-EQ do
+ *    DynamicsProcessing não tem filtros paramétricos, só faixas com um ganho
+ *    cada; então a curva, calculada com os mesmos filtros do núcleo, vai em
+ *    31 faixas de 1/3 de oitava (ou 16 ou 10, se o aparelho recusar). Assim o
+ *    som fica o mais perto possível do modo captura;
  *  - compressor multibanda (MBC): as 3 bandas do nosso compressor, com os
  *    mesmos cruzamentos, limiar, razão, ataque, soltura e ganho;
  *  - pós-EQ (2 bandas): reforço de graves estático (sem modo dinâmico aqui);
@@ -46,9 +49,40 @@ class SessionEffectController {
             // controle: sem controle, os ajustes são ignorados em silêncio.
             // Solta e anexa de novo para retomar.
             effects[sid]?.let { if (!runCatching { it.hasControl() }.getOrDefault(false)) detach(sid) }
-            val dp = effects[sid] ?: attach(sid, settings.bands().size) ?: return@forEach
-            apply(sid, dp, settings)
+            var dp = effects[sid] ?: attachWithFallback(sid) ?: return@forEach
+            // O aparelho pode recusar o número de faixas do pré-EQ só na hora de
+            // ajustar: tenta de novo com menos faixas.
+            while (!apply(sid, dp, settings) && lowerEqBands()) {
+                detach(sid)
+                dp = attachWithFallback(sid) ?: return@forEach
+            }
         }
+    }
+
+    /**
+     * Anexa com o número de faixas atual. Se falhar, tenta com menos: se aí
+     * der certo, o problema era o número de faixas e ele fica valendo. Se nada
+     * der certo (ex.: a sessão já acabou), o número não muda.
+     */
+    private fun attachWithFallback(sessionId: Int): DynamicsProcessing? {
+        attach(sessionId, eqBands)?.let { return it }
+        for (n in EQ_BAND_OPTIONS.filter { it < eqBands }) {
+            val dp = attach(sessionId, n) ?: continue
+            Log.w(TAG, "Pré-EQ: o aparelho não aceitou $eqBands faixas; usando $n")
+            eqBands = n
+            ResonareState.sessionEqBands.value = n
+            return dp
+        }
+        return null
+    }
+
+    /** Passa para a próxima opção menor de faixas do pré-EQ. false se já está na menor. */
+    private fun lowerEqBands(): Boolean {
+        val next = EQ_BAND_OPTIONS.firstOrNull { it < eqBands } ?: return false
+        Log.w(TAG, "Pré-EQ: o aparelho recusou $eqBands faixas, tentando $next")
+        eqBands = next
+        ResonareState.sessionEqBands.value = next
+        return true
     }
 
     fun releaseAll() {
@@ -57,11 +91,11 @@ class SessionEffectController {
         problems.clear()
     }
 
-    private fun attach(sessionId: Int, bandCount: Int): DynamicsProcessing? = try {
+    private fun attach(sessionId: Int, eqBandCount: Int): DynamicsProcessing? = try {
         val config = DynamicsProcessing.Config.Builder(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
             /* channelCount = */ 2,
-            /* preEqInUse = */ true, bandCount,
+            /* preEqInUse = */ true, eqBandCount,
             /* mbcInUse = */ true, COMPRESSOR_BANDS,
             /* postEqInUse = */ true, BASS_BANDS,
             /* limiterInUse = */ true,
@@ -70,7 +104,7 @@ class SessionEffectController {
         // ganhar o controle; abaixo do silenciador do modo captura (máxima).
         DynamicsProcessing(PRIORITY, sessionId, config).also {
             effects[sessionId] = it
-            Log.i(TAG, "EQ anexado à sessão $sessionId (controle: ${it.hasControl()})")
+            Log.i(TAG, "EQ anexado à sessão $sessionId ($eqBandCount faixas, controle: ${it.hasControl()})")
         }
     } catch (e: RuntimeException) {
         Log.w(TAG, "Não foi possível anexar à sessão $sessionId", e)
@@ -85,9 +119,10 @@ class SessionEffectController {
     /**
      * Aplica cada parte separada: se uma falhar (ex.: o Android recusou o
      * compressor), as outras e o liga/desliga continuam valendo. Antes, uma
-     * falha no compressor deixava o efeito todo desligado.
+     * falha no compressor deixava o efeito todo desligado. Retorna false se o
+     * pré-EQ foi recusado (para tentar com menos faixas).
      */
-    private fun apply(sessionId: Int, dp: DynamicsProcessing, settings: EqSettings) {
+    private fun apply(sessionId: Int, dp: DynamicsProcessing, settings: EqSettings): Boolean {
         val failed = mutableListOf<String>()
         fun step(name: String, block: () -> Unit) {
             try {
@@ -97,17 +132,18 @@ class SessionEffectController {
                 failed += name
             }
         }
+        var eqRejected = false
         step("EQ") {
-            // O pré-EQ do DynamicsProcessing não é paramétrico: cada banda vai até
-            // uma frequência de corte. Aproximação: o corte fica no meio
-            // (geométrico) entre uma banda e a próxima.
-            val bands = settings.bands().sortedBy { it.frequencyHz }
-            val eq = DynamicsProcessing.Eq(true, true, bands.size)
-            bands.forEachIndexed { i, b ->
-                val cutoff = bands.getOrNull(i + 1)?.let { sqrt(b.frequencyHz * it.frequencyHz) } ?: 20_000.0
-                eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff.toFloat(), b.gainDb.toFloat()))
+            val eq = DynamicsProcessing.Eq(true, true, eqBands)
+            EqCurve.bandGains(settings.bands(), eqBands).forEachIndexed { i, (cutoff, gain) ->
+                eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff, gain))
             }
-            dp.setPreEqAllChannelsTo(eq)
+            try {
+                dp.setPreEqAllChannelsTo(eq)
+            } catch (e: IllegalArgumentException) {
+                eqRejected = true
+                throw e
+            }
         }
         if (!ResonareState.sessionCompressorUnsupported.value) {
             step("compressor") { applyCompressor(dp, settings.compressor) }
@@ -129,6 +165,7 @@ class SessionEffectController {
         }
         step("liga/desliga") { dp.enabled = settings.enabled }
         if (failed.isEmpty()) problems.remove(sessionId) else problems[sessionId] = failed
+        return !eqRejected
     }
 
     // MBC de 3 bandas: cada banda vai até a sua frequência de corte.
@@ -170,7 +207,12 @@ class SessionEffectController {
         dp.setPostEqAllChannelsTo(eq)
     }
 
+    /** Faixas do pré-EQ que o aparelho aceitou (começa no máximo e só desce). */
+    private var eqBands = ResonareState.sessionEqBands.value
+
     private companion object {
+        /** Faixas do pré-EQ, da melhor para a mais simples: 1/3, 2/3 e 1 oitava. */
+        val EQ_BAND_OPTIONS = listOf(31, 16, 10)
         const val TAG = "Resonare"
         const val PRIORITY = 1
         const val BASS_BANDS = 2

@@ -378,22 +378,6 @@ private fun MasterSwitch(coreVersion: String) {
 }
 
 @Composable
-private fun EqCard() {
-    val eq by ResonareState.eq.collectAsState()
-    Section("Equalizador") {
-        DbSlider("Pré-amp", eq.preampDb, -12f, 6f) { v -> ResonareState.eq.value = eq.copy(preampDb = v) }
-        EqSettings.BANDS.forEachIndexed { i, band ->
-            DbSlider(band.label, eq.gainsDb[i], -EqSettings.MAX_GAIN_DB, EqSettings.MAX_GAIN_DB) { v ->
-                ResonareState.eq.value = eq.withGain(i, v)
-            }
-        }
-        OutlinedButton(onClick = {
-            ResonareState.eq.value = eq.copy(preampDb = 0f, gainsDb = List(EqSettings.BANDS.size) { 0f })
-        }) { Text("Zerar EQ") }
-    }
-}
-
-@Composable
 private fun BassCard() {
     val eq by ResonareState.eq.collectAsState()
     val bass = eq.bass
@@ -627,7 +611,7 @@ private fun rememberMeter(read: () -> Float): Float {
 /** Linha de botões em que um está escolhido (ou nenhum, com selected = -1). Quebra a linha se não couber. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun ChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, label ->
             if (i == selected) {
@@ -775,7 +759,7 @@ internal fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) 
 }
 
 @Composable
-private fun DbSlider(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) =
+internal fun DbSlider(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) =
     ValueSlider(label, value, min, max, step = 0.5f, format = { String.format(Locale.ROOT, "%+.1f dB", it) }, onChange)
 
 @Composable
