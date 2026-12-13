@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "resonare/limiter.hpp"
 #include "resonare/ramp.hpp"
 #include "resonare/speaker.hpp"
+#include "resonare/surround.hpp"
 #include "resonare/triple_buffer.hpp"
 
 namespace resonare {
@@ -41,6 +43,7 @@ struct EngineParams {
     BassParams bass{};
     ClarityParams clarity{};
     ConvolverParams convolver{};
+    SurroundParams surround{};
     CrossfeedParams crossfeed{};
     LevelerParams leveler{};
     CompressorParams compressor{};
@@ -50,7 +53,8 @@ struct EngineParams {
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
-// graves -> clarity -> convolver -> crossfeed -> nivelador de volume -> compressor
+// graves -> clarity -> convolver -> surround virtual -> crossfeed -> nivelador
+// de volume -> compressor
 // multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
 //
@@ -107,6 +111,20 @@ public:
                                       double irSampleRate);
     // Duração da IR atual em amostras (na taxa do motor). 0 = nenhuma.
     std::size_t convolverLength() const { return convolver_.impulseLength(); }
+    // Surround virtual: liga/desliga, mistura e ganho (tempo real, como os outros set*).
+    void setSurround(const SurroundParams& surround);
+    // Geometria (caixas virtuais e sala) e fonte da HRTF. Monta a IR de 4
+    // caminhos aqui (aloca; alguns ms) e o áudio troca com crossfade. Como
+    // setConvolverImpulse, não usa o mutex dos outros set*: chamar de um
+    // thread de fundo. Repetir a mesma geometria não refaz nada.
+    // Devolve NoHrtf se a fonte for Hrtf e nenhuma tiver sido carregada (o
+    // surround passa o som como está até chegar uma).
+    ImpulseStatus setSurroundDesign(const SurroundDesign& design);
+    // Troca a HRTF medida (SOFA). nullptr tira. Se a geometria atual usa a
+    // HRTF, a IR é refeita. Mesmas regras de thread de setSurroundDesign.
+    ImpulseStatus setSurroundHrtf(const HrtfSet* hrtf);
+    // Duração da IR atual do surround, em amostras (0 = nenhuma).
+    std::size_t surroundLength() const { return surround_.impulseLength(); }
     // Redução de ganho do limitador no último bloco, em dB (0 = sem redução,
     // negativo = limitando). Pode ser lido de qualquer thread (para medidores).
     float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
@@ -180,6 +198,16 @@ private:
     BassBoost bass_;
     Clarity clarity_;
     ConvolverStage convolver_;
+    // Surround virtual: o mesmo motor de convolução, com a IR montada por
+    // surround::buildImpulse. O lado de controle (HRTF, geometria) tem mutex
+    // próprio, que o áudio nunca toca.
+    ConvolverStage surround_;
+    ImpulseStatus rebuildSurroundLocked();
+    std::mutex surroundMutex_;
+    std::unique_ptr<HrtfSet> hrtf_;
+    SurroundDesign design_{};
+    bool designSet_ = false;
+    bool designBuilt_ = false;
     SpeakerOptimizer speaker_;
     // Ganho de saída de cada canal (volume x balanço), linear.
     std::array<Ramp, kMaxChannels> outGain_{};

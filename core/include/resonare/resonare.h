@@ -118,6 +118,32 @@ int resonare_set_convolver_impulse(resonare_engine* engine, const float* interle
                                    size_t channels, double sample_rate);
 /* Duração da IR atual em quadros, na taxa do motor (0 = nenhuma). */
 size_t resonare_convolver_length(const resonare_engine* engine);
+/*
+ * Surround virtual para fone: duas caixas de som virtuais na frente do
+ * ouvinte, com HRTF e sala. mix: 0 (só original) a 1 (só virtualizado).
+ * gain_db: -12 a +12 dB no som virtualizado. Só faz efeito em estéreo.
+ */
+void resonare_set_surround(resonare_engine* engine, int enabled, double mix, double gain_db);
+/*
+ * Geometria do surround. source: 0 = modelo de cabeça (sem arquivo), 1 = HRTF
+ * carregada com resonare_set_surround_hrtf. angle_deg: 10 a 90 (meia-abertura
+ * das caixas). distance_m: 0,5 a 5. room_size: 0 (pequena) a 1 (grande).
+ * reverb: 0 (sem sala) a 1. Monta a resposta ao impulso no thread que chama
+ * (thread de controle; alguns ms). Retorna 0, -1 (inválido), -3 (sem memória)
+ * ou -4 (source = 1 sem HRTF carregada: o surround passa o som como está).
+ */
+int resonare_set_surround_design(resonare_engine* engine, int source, double angle_deg, double distance_m,
+                                 double room_size, double reverb);
+/*
+ * HRTF medida (ex.: lida de um arquivo SOFA). positions: count triplas
+ * (azimute em graus, 0 = frente, 90 = esquerda; elevação em graus; distância
+ * em m). left/right: count * length amostras. count = 0 tira a HRTF.
+ * Thread de controle. Retorna 0, -1 (inválida) ou -3 (sem memória).
+ */
+int resonare_set_surround_hrtf(resonare_engine* engine, const float* positions, const float* left,
+                               const float* right, size_t count, size_t length, double sample_rate);
+/* Duração da IR atual do surround em quadros (0 = nenhuma). */
+size_t resonare_surround_length(const resonare_engine* engine);
 /* Ganho atual do nivelador em dB. Qualquer thread. */
 float resonare_leveler_gain_db(const resonare_engine* engine);
 /* Redução de ganho de uma banda do compressor no último bloco, em dB (<= 0). */

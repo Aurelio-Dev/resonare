@@ -3,11 +3,11 @@ package dev.aurelio.resonare.audio
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), pré-amplificação,
  * reforço de graves, clarity, crossfeed, nivelador de volume, compressor
- * multibanda, otimização de alto-falante, volume/balanço, convolver e
- * limitador final. A mesma configuração alimenta o modo sessão
- * (DynamicsProcessing) e o modo captura (núcleo C++). Convolver, crossfeed,
- * nivelador, o brilho do clarity e o grave virtual/proteção do alto-falante só
- * existem no modo captura.
+ * multibanda, otimização de alto-falante, volume/balanço, convolver, surround
+ * virtual e limitador final. A mesma configuração alimenta o modo sessão
+ * (DynamicsProcessing) e o modo captura (núcleo C++). Convolver, surround,
+ * crossfeed, nivelador, o brilho do clarity e o grave virtual/proteção do
+ * alto-falante só existem no modo captura.
  *
  * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
  * está valendo. Trocar de modo não perde o que foi ajustado no outro.
@@ -21,6 +21,7 @@ data class EqSettings(
     val bass: BassSettings = BassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
     val convolver: ConvolverSettings = ConvolverSettings(),
+    val surround: SurroundSettings = SurroundSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
     val leveler: LevelerSettings = LevelerSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
@@ -49,15 +50,21 @@ data class EqSettings(
 
     /**
      * Os ajustes que valem na saída atual: com "só no alto-falante" ligado, a
-     * otimização de alto-falante fica desligada em fone, Bluetooth etc.
-     * [outputIsSpeaker] null = saída ainda desconhecida (vale o que está salvo).
+     * otimização de alto-falante fica desligada em fone, Bluetooth etc.; com
+     * "só em fones", o surround virtual fica desligado no alto-falante do
+     * celular. [outputIsSpeaker] null = saída ainda desconhecida (vale o que
+     * está salvo).
      */
-    fun forOutput(outputIsSpeaker: Boolean?): EqSettings =
+    fun forOutput(outputIsSpeaker: Boolean?): EqSettings {
+        var e = this
         if (speaker.enabled && speaker.onlySpeaker && outputIsSpeaker == false) {
-            copy(speaker = speaker.copy(enabled = false))
-        } else {
-            this
+            e = e.copy(speaker = speaker.copy(enabled = false))
         }
+        if (surround.enabled && surround.onlyHeadphones && outputIsSpeaker == true) {
+            e = e.copy(surround = surround.copy(enabled = false))
+        }
+        return e
+    }
 
     data class BandDef(val label: String, val type: FilterType, val frequencyHz: Double, val q: Double)
 
@@ -349,6 +356,65 @@ data class ConvolverSettings(
     companion object {
         const val MIN_GAIN_DB = -12f
         const val MAX_GAIN_DB = 12f
+    }
+}
+
+/**
+ * Surround virtual para fone: duas caixas de som virtuais na frente do
+ * ouvinte (a ±[angleDeg]), numa sala, ouvidas pela HRTF (como a cabeça e a
+ * orelha filtram o som que vem de fora). Tira o som "de dentro da cabeça".
+ *
+ * [source]: o modo simples usa um modelo de cabeça (sem arquivo); KEMAR é a
+ * HRTF medida do MIT que vem no app; FILE usa o arquivo .sofa [sofaName]
+ * importado pelo usuário. [roomSize] e [reverb] vão de 0 a 1 (sala pequena e
+ * seca a grande; sem sala a muita sala). [mix] de 0 (só o original) a 1;
+ * [gainDb] no som virtualizado. Com [onlyHeadphones], fica em pausa no
+ * alto-falante do celular. Só no modo captura.
+ */
+data class SurroundSettings(
+    val enabled: Boolean = false,
+    val source: SurroundSource = SurroundSource.SIMPLE,
+    val sofaName: String? = null,
+    val angleDeg: Float = 30f,
+    val distanceM: Float = 2f,
+    val roomSize: Float = 0.4f,
+    val reverb: Float = 0.35f,
+    val mix: Float = 1f,
+    val gainDb: Float = 0f,
+    val onlyHeadphones: Boolean = true,
+) {
+    /** Aplica uma intensidade (ângulo e sala), mantendo o resto. */
+    fun withIntensity(i: Intensity) = copy(angleDeg = i.angleDeg, roomSize = i.roomSize, reverb = i.reverb)
+
+    /** A intensidade que bate exatamente com os ajustes, ou null (personalizado). */
+    fun intensity(): Intensity? = Intensity.entries.firstOrNull { withIntensity(it) == this }
+
+    /** Intensidades prontas. A ordem segue o "Headphone Surround+" do Viper (1 a 5 vira leve/médio/forte). */
+    enum class Intensity(val label: String, val angleDeg: Float, val roomSize: Float, val reverb: Float) {
+        LIGHT("Leve", 25f, 0.2f, 0.2f),
+        MEDIUM("Médio", 30f, 0.4f, 0.35f),
+        STRONG("Forte", 40f, 0.6f, 0.6f),
+    }
+
+    companion object {
+        const val MIN_ANGLE = 10f
+        const val MAX_ANGLE = 90f
+        const val MIN_DISTANCE = 0.5f
+        const val MAX_DISTANCE = 5f
+        const val MIN_GAIN_DB = -12f
+        const val MAX_GAIN_DB = 12f
+    }
+}
+
+/** [id] vai para o arquivo salvo; [core] é o código da fonte no núcleo (0 = modelo de cabeça, 1 = HRTF). */
+enum class SurroundSource(val id: String, val label: String, val core: Int) {
+    SIMPLE("simple", "Simples", 0),
+    KEMAR("kemar", "KEMAR", 1),
+    FILE("file", "Arquivo SOFA", 1),
+    ;
+
+    companion object {
+        fun byId(id: String?): SurroundSource? = entries.firstOrNull { it.id == id }
     }
 }
 

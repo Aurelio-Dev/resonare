@@ -46,9 +46,13 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
+import dev.aurelio.resonare.audio.SurroundSettings
+import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.settings.ImpulseLibrary
 import dev.aurelio.resonare.settings.ImpulseNames
 import dev.aurelio.resonare.settings.OutputKind
+import dev.aurelio.resonare.settings.SofaLibrary
+import dev.aurelio.resonare.settings.SofaNames
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 import kotlin.math.abs
@@ -68,6 +72,7 @@ internal enum class Effect(
     LEVELER("Nivelador de volume", "Nivelador", RIcons.Leveler, true),
     LIMITER("Limitador", "Limitador", RIcons.Limiter, false),
     CONVOLVER("Convolver", "Convolver", RIcons.Convolver, true),
+    SURROUND("Surround virtual", "Surround", RIcons.Surround, true),
     CROSSFEED("Crossfeed", "Crossfeed", RIcons.Crossfeed, true),
     SPEAKER("Otimização de alto-falante", "Alto-falante", RIcons.Phone, false),
     OUTPUT("Volume e balanço", "Volume", RIcons.Volume, false, hasSwitch = false),
@@ -80,6 +85,7 @@ internal enum class Effect(
         LEVELER -> eq.leveler.enabled
         LIMITER -> eq.limiter.enabled
         CONVOLVER -> eq.convolver.enabled
+        SURROUND -> eq.surround.enabled
         CROSSFEED -> eq.crossfeed.enabled
         SPEAKER -> eq.speaker.enabled
         OUTPUT -> true
@@ -92,6 +98,7 @@ internal enum class Effect(
         LEVELER -> eq.copy(leveler = eq.leveler.copy(enabled = on))
         LIMITER -> eq.copy(limiter = eq.limiter.copy(enabled = on))
         CONVOLVER -> eq.copy(convolver = eq.convolver.copy(enabled = on))
+        SURROUND -> eq.copy(surround = eq.surround.copy(enabled = on))
         CROSSFEED -> eq.copy(crossfeed = eq.crossfeed.copy(enabled = on))
         SPEAKER -> eq.copy(speaker = eq.speaker.copy(enabled = on))
         OUTPUT -> eq
@@ -106,6 +113,7 @@ internal enum class Effect(
         LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}" + if (eq.limiter.driveDb > 0f) " · ganho ${fmtDb(eq.limiter.driveDb)}" else ""
         CONVOLVER -> (eq.convolver.irName?.let { ImpulseNames.display(it) } ?: "Nenhum arquivo") +
             if (eq.convolver.mix < 1f) " · mistura ${(eq.convolver.mix * 100).roundToInt()}%" else ""
+        SURROUND -> surroundSummary(eq.surround)
         CROSSFEED -> (CrossfeedSettings.PRESETS.firstOrNull { it.cutoffHz == eq.crossfeed.cutoffHz && it.feedDb == eq.crossfeed.feedDb }?.label ?: "Personalizado") + " · só no fone"
         SPEAKER -> "Corte ${fmtHz(eq.speaker.cutoffHz)}" + if (eq.speaker.onlySpeaker) " · só no alto-falante" else ""
         OUTPUT -> "Volume ${fmtDb(eq.output.volumeDb)} · ${balanceLabel(eq.output.balance * 100f)}"
@@ -131,10 +139,20 @@ internal enum class Effect(
         LEVELER -> Infos.LEVELER
         LIMITER -> Infos.LIMITER
         CONVOLVER -> Infos.CONVOLVER
+        SURROUND -> Infos.SURROUND
         CROSSFEED -> Infos.CROSSFEED
         SPEAKER -> Infos.SPEAKER
         OUTPUT -> Infos.OUTPUT
     }
+}
+
+private fun surroundSummary(s: SurroundSettings): String {
+    val source = when (s.source) {
+        SurroundSource.FILE -> s.sofaName?.let { SofaNames.display(it) } ?: "Arquivo SOFA"
+        else -> s.source.label
+    }
+    val level = s.intensity()?.label ?: "Personalizado"
+    return "$source · $level" + if (s.onlyHeadphones) " · só em fones" else ""
 }
 
 private fun levelerSpeedLabel(v: Float) = when (v) {
@@ -174,7 +192,7 @@ internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
 /** Janela de ajuste de um efeito: cabeçalho com ⓘ e chave, controles principais, avançado recolhido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onDismiss: () -> Unit) {
+internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSofa: () -> Unit, onDismiss: () -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Rc.surface) {
@@ -204,6 +222,7 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onDismiss:
                 Effect.LEVELER -> LevelerControls(eq.leveler)
                 Effect.LIMITER -> LimiterControls(eq.limiter)
                 Effect.CONVOLVER -> ConvolverControls(eq.convolver, onImportImpulse)
+                Effect.SURROUND -> SurroundControls(eq.surround, eq.crossfeed.enabled, onImportSofa)
                 Effect.CROSSFEED -> CrossfeedControls(eq.crossfeed)
                 Effect.SPEAKER -> SpeakerControls(eq.speaker)
                 Effect.OUTPUT -> OutputControls(eq.output)
@@ -443,6 +462,109 @@ private fun ConvolverControls(conv: ConvolverSettings, onImportImpulse: () -> Un
             update(conv.copy(crossChannel = it / 100f))
         }
         Note("Mistura o outro canal antes da convolução. 100% = mono (útil com IR feita para um canal só).")
+    }
+}
+
+@Composable
+private fun SurroundControls(su: SurroundSettings, crossfeedOn: Boolean, onImportSofa: () -> Unit) {
+    val status by ResonareState.capture.collectAsState()
+    val built by ResonareState.surroundStatus.collectAsState()
+    val files by ResonareState.sofaFiles.collectAsState()
+    val current by ResonareState.currentOutput.collectAsState()
+    val context = LocalContext.current.applicationContext
+    fun update(n: SurroundSettings) = updateEq { it.copy(surround = n) }
+    val onSpeaker = current?.kind == OutputKind.SPEAKER
+
+    when {
+        status !is CaptureStatus.Running ->
+            Note("O surround só toca no modo captura. Ligue a captura em Ajustes para ouvir.", Rc.warn)
+        su.enabled && su.onlyHeadphones && onSpeaker ->
+            Note("Tocando no alto-falante do celular: surround em pausa (volta sozinho no fone).", Rc.muted)
+        su.enabled -> when (val b = built) {
+            is ResonareState.SurroundStatus.Ready -> Note("Tocando com ${b.hrtf}" + (current?.let { " em ${it.name}" } ?: ""), Rc.cyan)
+            is ResonareState.SurroundStatus.Failed -> Note(b.message, Rc.warn)
+            ResonareState.SurroundStatus.None -> Unit
+        }
+    }
+    if (su.enabled && crossfeedOn) {
+        Note("O crossfeed também está ligado. Com o surround, ele costuma sobrar: desligue se o som ficar estreito.", Rc.muted)
+    }
+
+    SubTitle("HRTF")
+    ChoiceRow(SurroundSource.entries.map { it.label }, SurroundSource.entries.indexOf(su.source)) { i ->
+        val src = SurroundSource.entries[i]
+        update(su.copy(source = src, sofaName = if (src == SurroundSource.FILE) su.sofaName ?: files.firstOrNull()?.name else su.sofaName))
+    }
+    if (su.source == SurroundSource.FILE) {
+        val selected = su.sofaName
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SubTitle("Arquivo .sofa")
+            Grow()
+            SmallButton("Importar .sofa", soft = false, onClick = onImportSofa)
+        }
+        if (files.isEmpty()) Note("Nenhum arquivo ainda. Importe um .sofa de HRIR (veja ⓘ para onde baixar).")
+        if (selected != null && files.none { it.name.equals(selected, ignoreCase = true) }) {
+            Note("Este som usa \"${SofaNames.display(selected)}\", que não está no app. Importe o arquivo.", Rc.warn)
+        }
+        files.forEach { entry ->
+            val isSel = entry.name.equals(selected, ignoreCase = true)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isSel) Rc.accentSoft else Rc.surface2)
+                    .clickable { update(su.copy(sofaName = entry.name, enabled = true)) }
+                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        SofaNames.display(entry.name),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Text(entry.info ?: "Arquivo com problema", style = MaterialTheme.typography.bodySmall, color = if (entry.info == null) Rc.warn else Rc.muted)
+                }
+                if (isSel) Icon(RIcons.Check, "Escolhido", tint = Rc.accent, modifier = Modifier.size(20.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (isSel) update(su.copy(sofaName = null, source = SurroundSource.SIMPLE))
+                            Thread { SofaLibrary.delete(context, entry.name) }.start()
+                        }
+                        .padding(10.dp),
+                ) { Icon(RIcons.Close, "Apagar ${entry.name}", tint = Rc.muted, modifier = Modifier.size(18.dp)) }
+            }
+        }
+    }
+
+    SubTitle("Intensidade")
+    val levels = SurroundSettings.Intensity.entries
+    ChoiceRow(levels.map { it.label }, su.intensity()?.let { levels.indexOf(it) } ?: -1) { i -> update(su.withIntensity(levels[i])) }
+    ValueSlider("Mistura", su.mix * 100f, 0f, 100f, 5f, { String.format(Locale.ROOT, "%.0f%%", it) }) {
+        update(su.copy(mix = it / 100f))
+    }
+    LabeledSwitch("Só em fones (pausa no alto-falante)", su.onlyHeadphones) { update(su.copy(onlyHeadphones = it)) }
+    Advanced("Ângulo · distância · tamanho e quantidade de sala · ganho") {
+        ValueSlider("Ângulo", su.angleDeg, SurroundSettings.MIN_ANGLE, SurroundSettings.MAX_ANGLE, 5f, {
+            String.format(Locale.ROOT, "±%.0f°", it)
+        }) { update(su.copy(angleDeg = it)) }
+        ValueSlider("Distância", su.distanceM, SurroundSettings.MIN_DISTANCE, SurroundSettings.MAX_DISTANCE, 0.5f, {
+            String.format(Locale.ROOT, "%.1f m", it).replace('.', ',')
+        }) { update(su.copy(distanceM = it)) }
+        ValueSlider("Tamanho", su.roomSize * 100f, 0f, 100f, 5f, {
+            when {
+                it < 25f -> "Pequena"
+                it < 60f -> "Média"
+                else -> "Grande"
+            }
+        }) { update(su.copy(roomSize = it / 100f)) }
+        ValueSlider("Sala", su.reverb * 100f, 0f, 100f, 5f, { String.format(Locale.ROOT, "%.0f%%", it) }) {
+            update(su.copy(reverb = it / 100f))
+        }
+        DbSlider("Ganho", su.gainDb, SurroundSettings.MIN_GAIN_DB, SurroundSettings.MAX_GAIN_DB) { update(su.copy(gainDb = it)) }
+        Note("Ângulo maior abre o palco. \"Tamanho\" é o tamanho da sala; \"Sala\" é quanto dela você ouve (0% = só a cabeça, som seco).")
     }
 }
 

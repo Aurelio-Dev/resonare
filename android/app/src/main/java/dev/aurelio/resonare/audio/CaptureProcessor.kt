@@ -39,6 +39,22 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
         nativeSetImpulse(handle, samples, frames, channels, sampleRate)
 
     /**
+     * Geometria do surround virtual (fonte, ângulo, distância, sala). Monta a
+     * IR no thread que chama: chamar fora do thread principal e do de áudio.
+     * Devolve 0 (ok) ou o código de erro do núcleo (-4 = sem HRTF carregada).
+     */
+    fun setSurroundDesign(s: SurroundSettings): Int = nativeSetSurroundDesign(
+        handle, s.source.core, s.angleDeg.toDouble(), s.distanceM.toDouble(), s.roomSize.toDouble(), s.reverb.toDouble(),
+    )
+
+    /**
+     * Troca a HRTF medida (o arquivo .sofa inteiro; null tira). Mesmas regras
+     * de thread de [setSurroundDesign]. Devolve 0, 10 + erro de leitura do
+     * SOFA (ver SofaNames.errorMessage) ou o código negativo do núcleo.
+     */
+    fun setSurroundHrtf(sofa: ByteArray?): Int = nativeSetSurroundHrtf(handle, sofa)
+
+    /**
      * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
      * limitador, ganho do nivelador, redução de cada banda do compressor e
      * redução da proteção do alto-falante, em dB. Não aloca: chamar no thread de áudio logo depois do process.
@@ -64,6 +80,10 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeSetImpulse(
         handle: Long, samples: FloatArray?, frames: Int, channels: Int, sampleRate: Int,
     ): Int
+    private external fun nativeSetSurroundDesign(
+        handle: Long, source: Int, angle: Double, distance: Double, roomSize: Double, reverb: Double,
+    ): Int
+    private external fun nativeSetSurroundHrtf(handle: Long, sofa: ByteArray?): Int
     private external fun nativeMeters(handle: Long, out: FloatArray)
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
@@ -103,6 +123,8 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             out += listOf(s.output.volumeDb.toDouble(), s.output.balance.toDouble())
             val cv = s.convolver
             out += listOf(cv.enabled.d(), cv.mix.toDouble(), cv.gainDb.toDouble(), cv.crossChannel.toDouble())
+            val su = s.surround
+            out += listOf(su.enabled.d(), su.mix.toDouble(), su.gainDb.toDouble())
             return out.toDoubleArray()
         }
 

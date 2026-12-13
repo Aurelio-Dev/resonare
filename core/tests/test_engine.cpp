@@ -9,6 +9,7 @@
 #include <new>
 #include <random>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -165,6 +166,202 @@ std::pair<double, double> stereoPeak(resonare::Engine& e, double freq, double am
 }
 
 }  // namespace
+
+// Testes do surround virtual (função própria, como os do convolver).
+void testSurround() {
+    using resonare::SurroundDesign;
+    using resonare::SurroundParams;
+    using resonare::SurroundSource;
+    std::mt19937 rng(11);
+    std::normal_distribution<float> gauss(0.0f, 0.1f);
+
+    // Processa ruído (L, R independentes, ou só L) e devolve a energia de cada saída.
+    auto run = [&](resonare::Engine& e, bool rightToo, std::size_t frames = 96000) {
+        std::vector<float> buf(frames * 2);
+        double inL = 0, outL = 0, outR = 0;
+        for (std::size_t i = 0; i < frames; ++i) {
+            buf[2 * i] = gauss(rng);
+            buf[2 * i + 1] = rightToo ? gauss(rng) : 0.0f;
+        }
+        for (std::size_t i = frames / 2; i < frames; ++i) inL += double(buf[2 * i]) * buf[2 * i];
+        for (std::size_t off = 0; off < frames; off += 960) e.process(buf.data() + off * 2, std::min<std::size_t>(960, frames - off));
+        for (std::size_t i = frames / 2; i < frames; ++i) {
+            outL += double(buf[2 * i]) * buf[2 * i];
+            outR += double(buf[2 * i + 1]) * buf[2 * i + 1];
+        }
+        return std::make_tuple(inL, outL, outR);
+    };
+
+    // 1) Modo simples (modelo de cabeça), sem sala: só a caixa esquerda tocando
+    //    chega mais forte no ouvido esquerdo e mais fraca (e atrasada) no direito.
+    {
+        resonare::Engine e(kRate, 2);
+        SurroundDesign d;
+        d.reverb = 0.0;
+        check(e.setSurroundDesign(d) == resonare::ImpulseStatus::Ok && e.surroundLength() > 0,
+              "surround: monta a IR do modelo de cabeça");
+        SurroundParams sp;
+        sp.enabled = true;
+        e.setSurround(sp);
+        const auto [in, l, r] = run(e, false);
+        const double ild = 10 * std::log10(l / r);
+        std::printf("        caixa esquerda sozinha: ouvido E %+.1f dB, diferença E/D %.1f dB\n", 10 * std::log10(l / in), ild);
+        check(ild > 4.0 && ild < 20.0, "surround: caixa esquerda soa mais forte no ouvido esquerdo, mas chega no direito");
+
+        // Atraso entre os ouvidos (ITD) com um impulso.
+        resonare::Engine e2(kRate, 2);
+        e2.setSurroundDesign(d);
+        e2.setSurround(sp);
+        std::vector<float> warm(4800 * 2, 0.0f);
+        e2.process(warm.data(), 4800);  // passa a rampa de entrada
+        std::vector<float> imp(4800 * 2, 0.0f);
+        imp[0] = 1.0f;
+        e2.process(imp.data(), 4800);
+        std::size_t pl = 0, pr = 0;
+        for (std::size_t i = 0; i < 4800; ++i) {
+            if (std::fabs(imp[2 * i]) > std::fabs(imp[2 * pl])) pl = i;
+            if (std::fabs(imp[2 * i + 1]) > std::fabs(imp[2 * pr + 1])) pr = i;
+        }
+        const double itdMs = (double(pr) - double(pl)) / kRate * 1000.0;
+        std::printf("        atraso entre os ouvidos: %.2f ms\n", itdMs);
+        check(itdMs > 0.15 && itdMs < 0.45, "surround: atraso entre os ouvidos de uma caixa a 30 graus (~0,25 ms)");
+    }
+    // 2) Estéreo comum (L e R independentes): volume parecido com o original
+    //    e lados iguais; mono (L = R) continua no centro.
+    {
+        for (double reverb : {0.0, 0.35, 1.0}) {
+            resonare::Engine e(kRate, 2);
+            SurroundDesign d;
+            d.reverb = reverb;
+            d.roomSize = reverb;
+            e.setSurroundDesign(d);
+            SurroundParams sp;
+            sp.enabled = true;
+            e.setSurround(sp);
+            const auto [in, l, r] = run(e, true);
+            const double db = 10 * std::log10(l / in), side = 10 * std::log10(l / r);
+            std::printf("        sala %.2f: volume %+.2f dB, E/D %+.2f dB\n", reverb, db, side);
+            check(std::fabs(db) < 3.0 && std::fabs(side) < 0.5, "surround: estéreo comum mantém o volume e o equilíbrio");
+        }
+        resonare::Engine e(kRate, 2);
+        SurroundDesign d;
+        e.setSurroundDesign(d);
+        SurroundParams sp;
+        sp.enabled = true;
+        e.setSurround(sp);
+        const auto [l, r] = stereoPeak(e, 1000, 0.25, 0.25, 96000);
+        std::printf("        mono 1 kHz: E %.3f D %.3f\n", l, r);
+        check(std::fabs(toDb(l / r)) < 0.1, "surround: som mono continua no centro");
+        // Ruído mono (voz, baixo): volume parecido com o original.
+        const std::size_t frames = 96000;
+        std::vector<float> buf(frames * 2);
+        for (std::size_t i = 0; i < frames; ++i) buf[2 * i] = buf[2 * i + 1] = gauss(rng);
+        double in = 0, out = 0;
+        for (std::size_t i = frames / 2; i < frames; ++i) in += double(buf[2 * i]) * buf[2 * i];
+        for (std::size_t off = 0; off < frames; off += 960) e.process(buf.data() + off * 2, 960);
+        for (std::size_t i = frames / 2; i < frames; ++i) out += double(buf[2 * i]) * buf[2 * i];
+        std::printf("        ruído mono: %+.2f dB\n", 10 * std::log10(out / in));
+        check(std::fabs(10 * std::log10(out / in)) < 2.5, "surround: som mono com volume parecido com o original");
+    }
+    // 3) Fonte "HRTF" sem nenhuma carregada: avisa e passa o som como está.
+    {
+        resonare::Engine e(kRate, 2);
+        SurroundDesign d;
+        d.source = SurroundSource::Hrtf;
+        check(e.setSurroundDesign(d) == resonare::ImpulseStatus::NoHrtf, "surround: HRTF de arquivo sem arquivo avisa");
+        SurroundParams sp;
+        sp.enabled = true;
+        e.setSurround(sp);
+        check(std::fabs(toDb(peakAfter(e, 1000))) < 0.05, "surround sem HRTF: som inalterado");
+        // Uma "HRTF" sintética (o próprio modelo de cabeça em 72 direções) liga o efeito.
+        resonare::HrtfSet set;
+        set.sampleRate = 44100.0;
+        set.length = 0;
+        for (int az = 0; az < 360; az += 5) {
+            std::vector<float> l, r;
+            resonare::surround::headModelHrir(az, 0.0, 44100.0, l, r);
+            set.length = l.size();
+            set.azimuth.push_back(float(az));
+            set.elevation.push_back(0.0f);
+            set.distance.push_back(1.5f);
+            set.left.insert(set.left.end(), l.begin(), l.end());
+            set.right.insert(set.right.end(), r.begin(), r.end());
+        }
+        check(e.setSurroundHrtf(&set) == resonare::ImpulseStatus::Ok && e.surroundLength() > 0,
+              "surround: HRTF carregada depois monta a IR sozinha");
+        const auto [in, l, r] = run(e, false);
+        check(l > 2.0 * r && std::isfinite(l), "surround: HRTF de 44,1 kHz reamostrada funciona");
+        resonare::HrtfSet broken = set;
+        broken.left.resize(10);
+        check(e.setSurroundHrtf(&broken) == resonare::ImpulseStatus::Invalid, "surround: recusa HRTF com tamanho errado");
+    }
+    // 4) Sem estalo: ligar e mudar a geometria tocando.
+    {
+        resonare::Engine e(kRate, 2);
+        SurroundDesign d;
+        e.setSurroundDesign(d);
+        const double on = clickPeak(e, [&](resonare::Engine& en) {
+            SurroundParams sp;
+            sp.enabled = true;
+            en.setSurround(sp);
+        });
+        const double change = clickPeak(e, [&](resonare::Engine& en) {
+            SurroundDesign w = d;
+            w.angleDeg = 60.0;
+            w.reverb = 0.8;
+            en.setSurroundDesign(w);
+        });
+        std::printf("        ligar: estalo %.2e; mudar a sala tocando: %.2e\n", on, change);
+        check(on < 1e-4 && change < 1e-4, "surround: liga e muda de sala sem estalo");
+    }
+    // 5) process() não aloca, e roda em tempo real com a sala grande.
+    {
+        resonare::Engine e(kRate, 2);
+        SurroundDesign d;
+        d.roomSize = 1.0;
+        d.reverb = 1.0;
+        const auto t0 = std::chrono::steady_clock::now();
+        e.setSurroundDesign(d);
+        const double prepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        SurroundParams sp;
+        sp.enabled = true;
+        e.setSurround(sp);
+        std::vector<float> buf(960 * 2);
+        SineSource src;
+        long allocs = 0;
+        double total = 0;
+#ifdef NDEBUG
+        const int blocks = 500;
+#else
+        const int blocks = 25;
+#endif
+        for (int b = 0; b < blocks; ++b) {
+            src.fill(buf.data(), 960, 2);
+            const long before = gAllocations.load();
+            const auto s = std::chrono::steady_clock::now();
+            e.process(buf.data(), 960);
+            total += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s).count();
+            allocs += gAllocations.load() - before;
+        }
+        std::printf("        sala grande: IR de %.2f s, preparo %.0f ms; %.1f s de áudio em %.0f ms\n",
+                    e.surroundLength() / kRate, prepMs, blocks * 0.02, total);
+        check(allocs == 0, "surround: process() não aloca");
+#ifdef NDEBUG
+        check(total < 1500.0, "surround: sala grande roda em tempo real com folga");
+#endif
+    }
+    // 6) API C.
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        const int ok = resonare_set_surround_design(h, 0, 30.0, 2.0, 0.4, 0.35);
+        const int noHrtf = resonare_set_surround_design(h, 1, 30.0, 2.0, 0.4, 0.35);
+        resonare_set_surround(h, 1, 1.0, 0.0);
+        float frame[2] = {0.1f, 0.1f};
+        for (int i = 0; i < 100; ++i) resonare_process(h, frame, 1);
+        check(ok == 0 && noHrtf == -4 && std::isfinite(frame[0]), "API C: surround");
+        resonare_destroy(h);
+    }
+}
 
 // Testes do convolver (função própria: os Engine dela não ficam na pilha do main).
 void testConvolver() {
@@ -1341,6 +1538,7 @@ int main() {
 
 
     testConvolver();
+    testSurround();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

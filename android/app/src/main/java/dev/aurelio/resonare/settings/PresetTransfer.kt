@@ -25,6 +25,16 @@ object PresetTransfer {
         return ImpulseFile.looksLikeImpulse(name, head)
     }
 
+    /** É uma HRTF do surround (.sofa, ou um HDF5 com outro nome)? Lê só o começo. */
+    fun isSofa(context: Context, uri: Uri): Boolean {
+        val name = displayName(context, uri)
+        if (SofaNames.looksLikeSofa(name)) return true
+        val head = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(8) }
+        }.getOrNull()
+        return SofaNames.looksLikeSofa(null, head)
+    }
+
     /**
      * Lê os arquivos (chamar fora do thread principal). [impulses]: arquivos
      * do convolver que já estão no app (ver [PresetFile.read]).

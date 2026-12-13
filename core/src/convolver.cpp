@@ -19,31 +19,58 @@ double blackman(double t) {
     return 0.42 - 0.5 * std::cos(2.0 * kPi * x) + 0.08 * std::cos(4.0 * kPi * x);
 }
 
+// Núcleo da reamostragem: sinc(32 u) x Blackman(u), u em [0, 1], tabelado
+// (512 pontos por cruzamento, interpolação linear). Calcular seno e cossenos
+// a cada ponto deixava a reamostragem lenta (o surround reamostra centenas de
+// HRIRs a cada ajuste).
+constexpr double kResampleZeros = 32.0;
+constexpr std::size_t kResampleTable = 32 * 512;
+
+const std::vector<double>& resampleKernel() {
+    static const std::vector<double> table = [] {
+        std::vector<double> t(kResampleTable + 2, 0.0);
+        for (std::size_t i = 0; i <= kResampleTable; ++i) {
+            const double u = static_cast<double>(i) / static_cast<double>(kResampleTable);
+            t[i] = sinc(kResampleZeros * u) * blackman(u);
+        }
+        return t;
+    }();
+    return table;
+}
+
+}  // namespace
+
 // Reamostragem com sinc janelado (32 cruzamentos de cada lado). Roda só no
 // thread de controle, uma vez por IR.
-std::vector<float> resample(const std::vector<float>& in, double fromRate, double toRate) {
+std::vector<float> detail::resample(const std::vector<float>& in, double fromRate, double toRate) {
     const double ratio = toRate / fromRate;
     const std::size_t outLen = static_cast<std::size_t>(std::ceil(static_cast<double>(in.size()) * ratio));
     std::vector<float> out(outLen, 0.0f);
     // Ao descer a taxa, o filtro corta abaixo do novo Nyquist.
     const double cutoff = std::min(1.0, ratio) * 0.97;
-    constexpr double kZeros = 32.0;
-    const double halfWidth = kZeros / cutoff;  // em amostras da entrada
+    const double halfWidth = kResampleZeros / cutoff;  // em amostras da entrada
     const double step = fromRate / toRate;
     const long n = static_cast<long>(in.size());
+    const std::vector<double>& table = resampleKernel();
+    const double scale = static_cast<double>(kResampleTable) / halfWidth;
     for (std::size_t t = 0; t < outLen; ++t) {
         const double pos = static_cast<double>(t) * step;
         const long first = std::max(0L, static_cast<long>(std::ceil(pos - halfWidth)));
         const long last = std::min(n - 1, static_cast<long>(std::floor(pos + halfWidth)));
         double acc = 0.0;
         for (long k = first; k <= last; ++k) {
-            const double d = pos - static_cast<double>(k);
-            acc += in[static_cast<std::size_t>(k)] * cutoff * sinc(cutoff * d) * blackman(d / halfWidth);
+            const double x = std::fabs(pos - static_cast<double>(k)) * scale;
+            const auto i = static_cast<std::size_t>(x);
+            if (i >= kResampleTable) continue;
+            const double f = x - static_cast<double>(i);
+            acc += in[static_cast<std::size_t>(k)] * (table[i] + (table[i + 1] - table[i]) * f);
         }
-        out[t] = static_cast<float>(acc);
+        out[t] = static_cast<float>(acc * cutoff);
     }
     return out;
 }
+
+namespace {
 
 // Blocos dos segmentos FFT (cada um começa na posição igual ao próprio bloco).
 constexpr std::array<std::size_t, 3> kSegmentBlocks = {64, 1024, 8192};
@@ -91,7 +118,7 @@ std::unique_ptr<PartitionedConvolver> PartitionedConvolver::identity() {
 
 ImpulseStatus PartitionedConvolver::create(const float* data, std::size_t frames, std::size_t irChannels,
                                            double irRate, double rate, std::size_t channels,
-                                           std::unique_ptr<PartitionedConvolver>& out) {
+                                           std::unique_ptr<PartitionedConvolver>& out, double gain) {
     out.reset();
     if (data == nullptr || frames == 0 || !(irRate > 0.0) || !(rate > 0.0) || channels == 0) {
         return ImpulseStatus::Invalid;
@@ -109,7 +136,7 @@ ImpulseStatus PartitionedConvolver::create(const float* data, std::size_t frames
             }
         }
         if (std::fabs(irRate - rate) > 0.5) {
-            for (auto& p : paths) p = resample(p, irRate, rate);
+            for (auto& p : paths) p = detail::resample(p, irRate, rate);
         }
         // Silêncio do fim (abaixo de -100 dB do pico) só gasta CPU.
         float peak = 0.0f;
@@ -144,7 +171,7 @@ ImpulseStatus PartitionedConvolver::create(const float* data, std::size_t frames
             for (double e : energy) maxOut = std::max(maxOut, e);
         }
         if (!(maxOut > 0.0)) return ImpulseStatus::Invalid;
-        const float scale = static_cast<float>(1.0 / std::sqrt(maxOut));
+        const float scale = static_cast<float>((std::isfinite(gain) && gain > 0.0 ? gain : 1.0) / std::sqrt(maxOut));
         for (auto& p : paths) {
             for (float& v : p) v *= scale;
         }
@@ -359,7 +386,7 @@ void ConvolverStage::collectGarbage() {
 }
 
 ImpulseStatus ConvolverStage::setImpulse(const float* data, std::size_t frames, std::size_t irChannels,
-                                         double irRate) {
+                                         double irRate, double gain) {
     collectGarbage();
     std::unique_ptr<PartitionedConvolver> conv;
     if (frames == 0) {
@@ -367,7 +394,7 @@ ImpulseStatus ConvolverStage::setImpulse(const float* data, std::size_t frames, 
         if (!conv) return ImpulseStatus::NoMemory;
     } else {
         const ImpulseStatus st =
-            PartitionedConvolver::create(data, frames, irChannels, irRate, sampleRate_, channels_, conv);
+            PartitionedConvolver::create(data, frames, irChannels, irRate, sampleRate_, channels_, conv, gain);
         if (st != ImpulseStatus::Ok) return st;
     }
     impulseLength_.store(conv->length(), std::memory_order_relaxed);

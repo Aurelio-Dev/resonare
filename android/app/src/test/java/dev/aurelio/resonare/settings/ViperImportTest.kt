@@ -4,6 +4,8 @@ import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.SurroundSettings
+import dev.aurelio.resonare.audio.SurroundSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -329,5 +331,37 @@ class ViperImportTest {
         assertEquals(GraphicLayout.BANDS_31, p.settings.graphic.layout)
         val note = p.notes.first { it.text.contains("31 bandas") }
         assertEquals("nota: ${note.text}", ImportNote.Kind.OK, note.kind)
+    }
+
+    @Test
+    fun headphoneSurroundBecomesSurround() {
+        // 2.5: vhs.enable + vhs.qual (0 a 4).
+        val legacy = legacyXml.replace(
+            "</map>",
+            "<boolean name=\"viper4android.headphonefx.vhs.enable\" value=\"true\" />\n" +
+                "<string name=\"viper4android.headphonefx.vhs.qual\">4</string>\n</map>",
+        )
+        val a = ok(PresetFile.read("a.xml", legacy.toByteArray()))
+        assertTrue(a.settings.surround.enabled)
+        assertEquals(SurroundSource.SIMPLE, a.settings.surround.source)
+        assertEquals(SurroundSettings.Intensity.STRONG, a.settings.surround.intensity())
+        assertTrue(a.has(ImportNote.Kind.APPROX, "Headphone Surround+ (nível 5)"))
+        assertFalse(a.notes.any { it.kind == ImportNote.Kind.IGNORED && it.text.contains("Headphone Surround") })
+
+        // 2.7: 65544 liga, 65545 é o nível.
+        val b = ok(PresetFile.read("b.xml", numericXml("""<boolean name="65544" value="true"/><int name="65545" value="0"/>""").toByteArray()))
+        assertTrue(b.settings.surround.enabled)
+        assertEquals(SurroundSettings.Intensity.LIGHT, b.settings.surround.intensity())
+
+        // JSON agrupado e plano.
+        val c = ok(PresetFile.read("c.json", """{"schemaVersion":2,"headphoneSurround":{"enable":true,"quality":2}}""".toByteArray()))
+        assertEquals(SurroundSettings.Intensity.MEDIUM, c.settings.surround.intensity())
+        assertTrue(c.settings.surround.enabled)
+        val d = ok(PresetFile.read("d.json", """{"masterEnabled":true,"vheEnabled":true,"vheQuality":3}""".toByteArray()))
+        assertEquals(SurroundSettings.Intensity.STRONG, d.settings.surround.intensity())
+
+        // Desligado no Viper: fica desligado.
+        val e = ok(PresetFile.read("e.json", """{"masterEnabled":true,"vheEnabled":false,"vheQuality":3}""".toByteArray()))
+        assertFalse(e.settings.surround.enabled)
     }
 }

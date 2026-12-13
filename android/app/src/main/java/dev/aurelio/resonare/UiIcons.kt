@@ -48,6 +48,11 @@ internal object RIcons {
     val Limiter = icon("limiter", "M3 5h18", "M4 19l3-8 3 5 3-9 3 7 2-3 2 3")
     // Resposta ao impulso: o pico e a cauda que decai.
     val Convolver = icon("convolver", "M4 20V4M8 20v-9M12 20v-6M16 20v-3.5M20 20v-1.5")
+    val Surround = icon(
+        "surround", circle(12f, 12f, 2f),
+        // Arcos dentro da área 24x24 com folga para o traço (antes cortavam nas laterais).
+        "M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5 5.5a9 9 0 0 0 0 13M19 5.5a9 9 0 0 1 0 13",
+    )
     val Crossfeed = icon("crossfeed", "M5 8h13l-3-3M19 16H6l3 3")
     val Phone = icon("phone", "M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M12 17h.01")
     val Volume = icon("volume", "M4 9v6h4l5 4V5L8 9z", "M17 9l4 6M21 9l-4 6")

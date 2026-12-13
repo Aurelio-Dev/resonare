@@ -22,6 +22,17 @@ BiquadParams lerpParams(const BiquadParams& a, const BiquadParams& b, double t) 
     return p;
 }
 
+// O surround roda num ConvolverStage: sem cross-channel (a IR de 4 caminhos já
+// mistura os lados).
+ConvolverParams surroundStage(const SurroundParams& s) {
+    ConvolverParams c;
+    c.enabled = s.enabled;
+    c.mix = s.mix;
+    c.gainDb = std::clamp(s.gainDb, -12.0, 12.0);
+    c.crossChannel = 0.0;
+    return c;
+}
+
 bool sameParams(const BiquadParams& a, const BiquadParams& b) {
     return a.type == b.type && a.frequencyHz == b.frequencyHz && a.gainDb == b.gainDb && a.q == b.q;
 }
@@ -42,6 +53,7 @@ Engine::Engine(double sampleRate, std::size_t channels)
     bass_.prepare(sampleRate_, channels_);
     clarity_.prepare(sampleRate_, channels_);
     convolver_.prepare(sampleRate_, channels_);
+    surround_.prepare(sampleRate_, channels_);
     speaker_.prepare(sampleRate_, channels_);
     for (auto& g : outGain_) g.snap(1.0);
     crossfeed_.prepare(sampleRate_, channels_);
@@ -64,6 +76,7 @@ void Engine::setParams(const EngineParams& params) {
     control_ = params;
     control_.bandCount = std::min(control_.bandCount, kMaxBands);
     convolver_.collectGarbage();
+    surround_.collectGarbage();
     publishLocked();
 }
 
@@ -150,6 +163,55 @@ void Engine::setConvolver(const ConvolverParams& convolver) {
     control_.convolver = convolver;
     convolver_.collectGarbage();
     publishLocked();
+}
+
+void Engine::setSurround(const SurroundParams& surround) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.surround = surround;
+    surround_.collectGarbage();
+    publishLocked();
+}
+
+ImpulseStatus Engine::rebuildSurroundLocked() {
+    std::vector<float> ir;
+    std::size_t frames = 0;
+    double makeup = 1.0;
+    const ImpulseStatus st = surround::buildImpulse(design_, hrtf_.get(), sampleRate_, ir, frames, &makeup);
+    if (st == ImpulseStatus::NoHrtf) {
+        // Sem HRTF: deixa o som passar como está até chegar uma.
+        surround_.setImpulse(nullptr, 0, 4, sampleRate_);
+        designBuilt_ = false;
+        return st;
+    }
+    if (st != ImpulseStatus::Ok) return st;
+    const ImpulseStatus set = surround_.setImpulse(ir.data(), frames, 4, sampleRate_, makeup);
+    designBuilt_ = set == ImpulseStatus::Ok;
+    return set;
+}
+
+ImpulseStatus Engine::setSurroundDesign(const SurroundDesign& design) {
+    std::lock_guard<std::mutex> lock(surroundMutex_);
+    if (designSet_ && designBuilt_ && design == design_) return ImpulseStatus::Ok;
+    design_ = design;
+    designSet_ = true;
+    return rebuildSurroundLocked();
+}
+
+ImpulseStatus Engine::setSurroundHrtf(const HrtfSet* hrtf) {
+    std::lock_guard<std::mutex> lock(surroundMutex_);
+    if (hrtf == nullptr) {
+        hrtf_.reset();
+    } else {
+        try {
+            auto copy = std::make_unique<HrtfSet>(*hrtf);
+            if (!surround::prepareHrtf(*copy)) return ImpulseStatus::Invalid;
+            hrtf_ = std::move(copy);
+        } catch (const std::bad_alloc&) {
+            return ImpulseStatus::NoMemory;
+        }
+    }
+    if (designSet_ && design_.source == SurroundSource::Hrtf) return rebuildSurroundLocked();
+    return ImpulseStatus::Ok;
 }
 
 ImpulseStatus Engine::setConvolverImpulse(const float* interleaved, std::size_t frames, std::size_t irChannels,
@@ -247,6 +309,7 @@ void Engine::applyTarget() {
         bass_.reset();
         clarity_.reset();
         convolver_.reset();
+        surround_.reset();
         crossfeed_.reset();
         leveler_.reset();
         compressor_.reset();
@@ -258,6 +321,7 @@ void Engine::applyTarget() {
     bass_.setTarget(target_.bass, n);
     clarity_.setTarget(target_.clarity, n);
     convolver_.setTarget(target_.convolver, n);
+    surround_.setTarget(surroundStage(target_.surround), n);
     crossfeed_.setTarget(target_.crossfeed, n);
     leveler_.setTarget(target_.leveler, n);
     compressor_.setTarget(target_.compressor, n);
@@ -345,6 +409,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         bass_.beginBlock(chunk);
         clarity_.beginBlock(chunk);
         convolver_.beginBlock();
+        surround_.beginBlock();
         crossfeed_.beginBlock(chunk);
         compressor_.beginBlock(chunk);
         speaker_.beginBlock(chunk);
@@ -373,6 +438,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
             bass_.tick(y);
             clarity_.tick(y);
             convolver_.tick(y);
+            surround_.tick(y);
             crossfeed_.tick(y);
             leveler_.tick(y);
             compressor_.tick(y);
@@ -446,6 +512,9 @@ void Engine::reset() {
     convolver_.beginBlock();
     convolver_.reset();
     convolver_.setTarget(target_.convolver, 0);
+    surround_.beginBlock();
+    surround_.reset();
+    surround_.setTarget(surroundStage(target_.surround), 0);
     speaker_.reset();
     speaker_.setTarget(target_.speaker, 0);
     setOutputTarget(0);

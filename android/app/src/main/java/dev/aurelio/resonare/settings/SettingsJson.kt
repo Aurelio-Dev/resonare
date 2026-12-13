@@ -19,6 +19,8 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
+import dev.aurelio.resonare.audio.SurroundSettings
+import dev.aurelio.resonare.audio.SurroundSource
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -87,6 +89,18 @@ object SettingsJson {
             put("mix", s.convolver.mix.toDouble())
             put("gainDb", s.convolver.gainDb.toDouble())
             put("crossChannel", s.convolver.crossChannel.toDouble())
+        })
+        put("surround", JSONObject().apply {
+            put("enabled", s.surround.enabled)
+            put("source", s.surround.source.id)
+            s.surround.sofaName?.let { put("sofaName", it) }
+            put("angleDeg", s.surround.angleDeg.toDouble())
+            put("distanceM", s.surround.distanceM.toDouble())
+            put("roomSize", s.surround.roomSize.toDouble())
+            put("reverb", s.surround.reverb.toDouble())
+            put("mix", s.surround.mix.toDouble())
+            put("gainDb", s.surround.gainDb.toDouble())
+            put("onlyHeadphones", s.surround.onlyHeadphones)
         })
         put("crossfeed", JSONObject().apply {
             put("enabled", s.crossfeed.enabled)
@@ -257,6 +271,25 @@ object SettingsJson {
             )
         }
 
+        val surround = o.optJSONObject("surround").let { v ->
+            val sd = d.surround
+            val sofa = v?.optString("sofaName")?.takeIf { it.isNotBlank() }?.let { SofaNames.clean(it) }
+            var source = SurroundSource.byId(v?.optString("source")) ?: sd.source
+            if (source == SurroundSource.FILE && sofa == null) source = SurroundSource.SIMPLE
+            SurroundSettings(
+                enabled = v.bool("enabled", sd.enabled),
+                source = source,
+                sofaName = sofa,
+                angleDeg = v.float("angleDeg", sd.angleDeg).clamp(SurroundSettings.MIN_ANGLE, SurroundSettings.MAX_ANGLE),
+                distanceM = v.float("distanceM", sd.distanceM).clamp(SurroundSettings.MIN_DISTANCE, SurroundSettings.MAX_DISTANCE),
+                roomSize = v.float("roomSize", sd.roomSize).clamp(0f, 1f),
+                reverb = v.float("reverb", sd.reverb).clamp(0f, 1f),
+                mix = v.float("mix", sd.mix).clamp(0f, 1f),
+                gainDb = v.float("gainDb", sd.gainDb).clamp(SurroundSettings.MIN_GAIN_DB, SurroundSettings.MAX_GAIN_DB),
+                onlyHeadphones = v.bool("onlyHeadphones", sd.onlyHeadphones),
+            )
+        }
+
         val crossfeed = o.optJSONObject("crossfeed").let { x ->
             val xd = d.crossfeed
             CrossfeedSettings(
@@ -330,6 +363,7 @@ object SettingsJson {
             bass = bass,
             clarity = clarity,
             convolver = convolver,
+            surround = surround,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = compressor,

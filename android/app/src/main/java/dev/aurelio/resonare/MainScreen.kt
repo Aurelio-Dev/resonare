@@ -73,6 +73,7 @@ fun MainScreen(
     onImport: () -> Unit,
     onImportCorrection: () -> Unit,
     onImportImpulse: () -> Unit,
+    onImportSofa: () -> Unit,
     onExportFile: (List<UserPreset>) -> Unit,
     onShare: (List<UserPreset>) -> Unit,
 ) {
@@ -125,15 +126,15 @@ fun MainScreen(
             }
         }
     }
-    sheet?.let { EffectSheet(it, onImportImpulse) { sheet = null } }
+    sheet?.let { EffectSheet(it, onImportImpulse, onImportSofa) { sheet = null } }
 }
 
 // -------------------------------------------------------------------- Início
 
 private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
 
-/** Os efeitos da aba Efeitos (os do Início mais o convolver). */
-private val EFFECTS_TAB = HOME_TILES + Effect.CONVOLVER
+/** Os efeitos da aba Efeitos (os do Início mais o convolver e o surround). */
+private val EFFECTS_TAB = HOME_TILES + Effect.CONVOLVER + Effect.SURROUND
 
 @Composable
 private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
@@ -304,6 +305,7 @@ private fun EffectsTab(onOpen: (Effect) -> Unit) {
     EffectListRow(Effect.LEVELER, onOpen)
     EffectListRow(Effect.LIMITER, onOpen)
     SectionLabel("Espaço")
+    EffectListRow(Effect.SURROUND, onOpen)
     EffectListRow(Effect.CONVOLVER, onOpen)
     EffectListRow(Effect.CROSSFEED, onOpen)
     Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz.")

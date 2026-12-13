@@ -6,6 +6,7 @@ import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.ImpulseEntry
+import dev.aurelio.resonare.settings.SofaEntry
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
 import dev.aurelio.resonare.settings.UserPreset
@@ -151,6 +152,21 @@ object ResonareState {
 
     /** O que a captura carregou no convolver. */
     val convolverStatus = MutableStateFlow<ImpulseStatus>(ImpulseStatus.None)
+
+    // ---- Surround virtual ----
+    /** Arquivos .sofa importados (ver SofaLibrary). */
+    val sofaFiles = MutableStateFlow<List<SofaEntry>>(emptyList())
+
+    sealed interface SurroundStatus {
+        /** Nada montado ainda (ou captura desligada). */
+        data object None : SurroundStatus
+        /** Tocando: [hrtf] = "Modelo de cabeça", "KEMAR (MIT)" ou o nome do arquivo. */
+        data class Ready(val hrtf: String) : SurroundStatus
+        data class Failed(val message: String) : SurroundStatus
+    }
+
+    /** O que a captura montou no surround. */
+    val surroundStatus = MutableStateFlow<SurroundStatus>(SurroundStatus.None)
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)

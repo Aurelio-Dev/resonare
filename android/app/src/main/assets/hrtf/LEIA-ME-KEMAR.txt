@@ -1,0 +1,6 @@
+mit_kemar.sofa: HRTF do manequim KEMAR (pavilhão "normal"), 710 direções,
+44,1 kHz, 1,4 m. Medida por Bill Gardner e Keith Martin no MIT Media Lab
+(1994). Os autores liberam os dados sem restrição de uso, pedindo apenas a
+citação: B. Gardner e K. Martin, "HRTF Measurements of a KEMAR Dummy-Head
+Microphone", MIT Media Lab Perceptual Computing Technical Report #280, 1994.
+Versão SOFA distribuída por sofacoustics.org (mit_kemar_normal_pinna.sofa).

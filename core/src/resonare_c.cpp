@@ -158,6 +158,55 @@ int resonare_set_convolver_impulse(resonare_engine* e, const float* interleaved,
 
 size_t resonare_convolver_length(const resonare_engine* e) { return e ? e->engine.convolverLength() : 0; }
 
+void resonare_set_surround(resonare_engine* e, int enabled, double mix, double gain_db) {
+    if (!e) return;
+    resonare::SurroundParams p;
+    p.enabled = enabled != 0;
+    p.mix = mix;
+    p.gainDb = gain_db;
+    e->engine.setSurround(p);
+}
+
+int resonare_set_surround_design(resonare_engine* e, int source, double angle_deg, double distance_m,
+                                 double room_size, double reverb) {
+    if (!e) return static_cast<int>(resonare::ImpulseStatus::Invalid);
+    resonare::SurroundDesign d;
+    d.source = source == 1 ? resonare::SurroundSource::Hrtf : resonare::SurroundSource::HeadModel;
+    d.angleDeg = angle_deg;
+    d.distanceM = distance_m;
+    d.roomSize = room_size;
+    d.reverb = reverb;
+    return static_cast<int>(e->engine.setSurroundDesign(d));
+}
+
+int resonare_set_surround_hrtf(resonare_engine* e, const float* positions, const float* left, const float* right,
+                               size_t count, size_t length, double sample_rate) {
+    if (!e) return static_cast<int>(resonare::ImpulseStatus::Invalid);
+    if (count == 0 || positions == nullptr || left == nullptr || right == nullptr) {
+        return static_cast<int>(e->engine.setSurroundHrtf(nullptr));
+    }
+    try {
+        resonare::HrtfSet set;
+        set.sampleRate = sample_rate;
+        set.length = length;
+        set.azimuth.resize(count);
+        set.elevation.resize(count);
+        set.distance.resize(count);
+        for (size_t i = 0; i < count; ++i) {
+            set.azimuth[i] = positions[3 * i];
+            set.elevation[i] = positions[3 * i + 1];
+            set.distance[i] = positions[3 * i + 2];
+        }
+        set.left.assign(left, left + count * length);
+        set.right.assign(right, right + count * length);
+        return static_cast<int>(e->engine.setSurroundHrtf(&set));
+    } catch (const std::bad_alloc&) {
+        return static_cast<int>(resonare::ImpulseStatus::NoMemory);
+    }
+}
+
+size_t resonare_surround_length(const resonare_engine* e) { return e ? e->engine.surroundLength() : 0; }
+
 float resonare_leveler_gain_db(const resonare_engine* e) { return e ? e->engine.levelerGainDb() : 0.0f; }
 
 float resonare_compressor_reduction_db(const resonare_engine* e, size_t band) {
@@ -176,6 +225,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.7.0"; }
+const char* resonare_version(void) { return "0.8.0"; }
 
 }  // extern "C"

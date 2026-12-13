@@ -600,6 +600,98 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 13. Surround virtual para fones (app 0.14.0)
+
+O surround virtual faz o som do fone parecer vir de duas caixas de som na
+sua frente, numa sala, em vez de "dentro da cabeça". **Só funciona no modo
+captura** e, por padrão, só no fone (no alto-falante do celular ele pausa).
+
+**HRTF** é o "molde" da cabeça e das orelhas que o efeito usa:
+
+- **Simples:** uma cabeça calculada, sem arquivo. Funciona para todo mundo.
+- **KEMAR:** HRTF medida num manequim do MIT, já vem no app.
+- **Arquivo SOFA:** uma HRTF medida que você baixa e importa (.sofa).
+
+**Arquivos .sofa para testar** (todos são HRTF de dois ouvidos):
+
+- Pasta de testes da libmysofa no GitHub (clique no arquivo e em
+  "Download raw file"): https://github.com/hoene/libmysofa/tree/main/tests
+  - `MIT_KEMAR_large_pinna.sofa` (1,2 MB): o KEMAR com orelha grande.
+  - `FHK_HRIR_L2354.sofa` (2,4 MB): 2.354 direções, 44,1 kHz.
+  - `D1_48K_24bit_0.3s_FIR_SOFA.sofa` (11 MB): manequim do SADIE II, 48 kHz.
+- SADIE II (Universidade de York, 20 pessoas e manequins), cada um num .zip
+  com o .sofa dentro: https://www.york.ac.uk/sadie-project/database.html
+  (por exemplo `H3_HRIR_SOFA.zip`; descompacte e importe um `.sofa` de
+  44 ou 48 kHz).
+- Acervo geral (ARI, CIPIC, SADIE, TU Berlin...):
+  https://sofacoustics.org/data/database/
+- Para testar o erro, importe também qualquer arquivo que não seja SOFA
+  (por exemplo um `.irs` renomeado para `.sofa`).
+
+Passos:
+
+1. Instale o APK por cima. Conecte o **QCY AilyBuds Pro**, ligue o **modo
+   captura** e toque uma música no Samsung Music ou YouTube (não no
+   Spotify). Deixe o crossfeed e o convolver desligados para começar.
+2. **Efeitos > Espaço > Surround virtual.** Toque no ⓘ: a janela deve
+   explicar o efeito, mostrar ✓ modo captura e ✕ modo sessão, dizer onde
+   baixar .sofa e dar os créditos do KEMAR e da libmysofa.
+3. Toque no surround para abrir a janela e ligue a chave. HRTF **Simples**,
+   Intensidade **Médio**. Deve aparecer em ciano "Tocando com Modelo de
+   cabeça". O som deve sair da frente, mais "de fora da cabeça", **sem
+   estalo** ao ligar e desligar e **sem mudar muito o volume**. Voz no
+   centro continua no centro.
+4. **Intensidade:** passe por Leve, Médio e Forte com a música tocando.
+   Forte = palco mais aberto e mais sala. A troca deve ser suave.
+5. **Mistura:** em 100% só o surround; em 0% igual ao desligado.
+6. **KEMAR:** escolha KEMAR. Deve aparecer "Tocando com KEMAR (MIT)". Compare
+   com o Simples: o KEMAR costuma soar mais "real" para uns e mais estranho
+   para outros (depende da sua orelha). Me diga qual preferiu.
+7. **Arquivo SOFA:** escolha "Arquivo SOFA" > **Importar .sofa** e escolha
+   `MIT_KEMAR_large_pinna.sofa`. Ele aparece na lista com "710 direções ·
+   44,1 kHz · 1,4 m", escolhido (✓), e o aviso "Tocando com ...". Importe
+   também o `FHK_HRIR_L2354.sofa` e o SADIE (48 kHz) e toque em cada um na
+   lista com a música tocando: troca suave, sem estalo.
+8. **Arquivo inválido:** importe o arquivo que não é SOFA: deve aparecer um
+   aviso dizendo que não é um SOFA válido, e o app não pode fechar.
+9. **"Abrir com":** no Meus Arquivos, toque e segure um `.sofa` > "Abrir
+   com" > Resonare (ou Compartilhar > Resonare). Ele entra na lista, fica
+   escolhido e o surround liga (aviso embaixo da tela). Se o Resonare não
+   aparecer no "Abrir com", me avise e use o botão Importar.
+10. **Apagar:** toque no ✕ do arquivo escolhido. A janela deve avisar que o
+    arquivo não está no app; o som fica seco (sem surround) até escolher
+    outro.
+11. **Avançado** (abra "Ângulo · distância · ..."):
+    - **Ângulo** 10° = caixas quase juntas; 90° = caixas dos lados.
+    - **Distância** 0,5 m = caixas perto; 5 m = longe.
+    - **Tamanho** Pequena/Média/Grande e **Sala** 0% (seco, só a cabeça) a
+      100% (muita sala).
+    - **Ganho** sobe e desce o volume do surround.
+    Ao mexer, o som muda depois de um instante, sem estalo. Ao mexer em
+    ângulo, tamanho ou sala, a Intensidade vira "Personalizado".
+12. **Só em fones:** com a chave "Só em fones (pausa no alto-falante)"
+    ligada, desconecte o fone: no alto-falante o surround pausa (aviso
+    "Tocando no alto-falante do celular: surround em pausa"). Reconecte: ele
+    volta sozinho. Desligue a chave e teste no alto-falante (só por
+    curiosidade; foi feito para fone).
+13. **Crossfeed junto:** ligue o crossfeed com o surround ligado: deve
+    aparecer a dica de que ele costuma sobrar.
+14. **Preset do Viper:** se você tiver um preset do ViPER4Android com
+    "Headphone Surround+" ligado, importe em EQ > Importar. O relatório deve
+    dizer (≈) que ele virou o surround virtual "Simples" com a intensidade
+    (nível 0-1 = Leve, 2 = Médio, 3-4 = Forte).
+15. **Uso longo:** deixe o surround ligado com um SOFA e sala Grande por
+    alguns minutos (e junto com o convolver, se quiser): não pode falhar o
+    som nem esquentar demais.
+16. **Sem captura:** pare o modo captura e abra o surround: deve aparecer o
+    aviso "O surround só toca no modo captura".
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

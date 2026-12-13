@@ -50,7 +50,7 @@
                 <category android:name="android.intent.category.CATEGORY_CONTENT_MUSIC" />
             </intent-filter>
             <!-- "Abrir com" e "Compartilhar": presets do Resonare (.resonare.json) e do
-                 ViPER4Android (.xml, .json, .prf), e IRs do convolver (.irs, .wav). Gerenciadores de arquivo costumam mandar
+                 ViPER4Android (.xml, .json, .prf), IRs do convolver (.irs, .wav) e HRTFs do surround (.sofa). Gerenciadores de arquivo costumam mandar
                  .prf como octet-stream ou text/plain. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -67,6 +67,10 @@
                 <data android:mimeType="audio/x-wav" />
                 <data android:mimeType="audio/wave" />
                 <data android:mimeType="audio/vnd.wave" />
+                <!-- HRTF do surround (.sofa é HDF5/netCDF-4). -->
+                <data android:mimeType="application/x-hdf5" />
+                <data android:mimeType="application/x-hdf" />
+                <data android:mimeType="application/x-netcdf" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -80,6 +84,9 @@
                 <data android:mimeType="audio/x-wav" />
                 <data android:mimeType="audio/wave" />
                 <data android:mimeType="audio/vnd.wave" />
+                <data android:mimeType="application/x-hdf5" />
+                <data android:mimeType="application/x-hdf" />
+                <data android:mimeType="application/x-netcdf" />
             </intent-filter>
         </activity>
 

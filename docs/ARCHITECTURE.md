@@ -55,37 +55,51 @@ interno e mantém a ABI estável.
      volta por uma fila atômica e é apagada no thread de controle: o áudio
      nunca aloca nem libera. Mistura, ganho e cross-channel com rampa. FFT
      real própria (`fft.hpp`, radix-2).
-  6. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  6. Surround virtual para fone (`surround.hpp`): virtualização binaural de
+     duas caixas de som. No thread de controle monta-se uma BRIR de 4 canais
+     (true stereo) que toca num segundo `ConvolverStage`, sem latência e com
+     crossfade ao trocar. A BRIR soma o som direto das caixas (a ±ângulo, à
+     distância escolhida), as reflexões de uma sala retangular (fontes-imagem
+     até a 3ª ordem, absorção de Sabine e agudos abafados a cada reflexão) e
+     uma cauda difusa de ruído com decaimento exponencial (coerente nos
+     graves). A cabeça vem de um modelo esférico (Brown-Duda: ITD + sombra
+     da cabeça; modo "Simples", sem arquivo) ou de uma HRTF medida em SOFA
+     (AES69), lida pela libmysofa (`core/sofa`, BSD) com a direção mais
+     próxima numa só distância. Uma correção de timbre de fase mínima
+     (cepstro, 1/3 de oitava) deixa o resultado plano em média e um ganho de
+     compensação mantém o volume do som mono. A HRTF genérica embutida é a
+     MIT KEMAR (Gardner e Martin, MIT Media Lab).
+  7. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  7. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
+  8. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
      parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
      1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
      Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
      mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
      alvo), para não puxar chiado.
-  8. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+  9. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  9. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+  10. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
      4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
      retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
      proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
      faixa de baixo é abaixada quando passaria de -9 dBFS.
-  10. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
-  11. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+  11. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  12. Mistura liga/desliga do motor (volume e balanço também ficam de fora
      com a chave geral desligada).
-  12. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  13. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
      antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
      com o limitador desligado), para ligar/desligar não pular no tempo.
-- Planejado (provisório): surround virtual. O grave psicoacústico completo (para fone) fica para a
+- Planejado (provisório): o grave psicoacústico completo (para fone) fica para a
   v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do
   nivelador, redução de cada banda do compressor e da proteção do

@@ -5,6 +5,8 @@ import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
+import dev.aurelio.resonare.audio.SurroundSettings
+import dev.aurelio.resonare.audio.SurroundSource
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -34,7 +36,32 @@ class SettingsJsonTest {
             clarity = ClaritySettings(enabled = true, mode = ClarityMode.PRESENCE, gainDb = 7.5f, frequencyHz = 3200f),
             speaker = SpeakerSettings(enabled = true, cutoffHz = 220f, virtualBass = 0.8f, protect = false, onlySpeaker = false),
             output = OutputSettings(volumeDb = -4.5f, balance = -0.25f),
+            surround = SurroundSettings(
+                enabled = true, source = SurroundSource.FILE, sofaName = "Minha HRTF.sofa", angleDeg = 45f,
+                distanceM = 3.5f, roomSize = 0.8f, reverb = 0.1f, mix = 0.7f, gainDb = -2f, onlyHeadphones = false,
+            ),
         )
+    }
+
+    @Test
+    fun surroundFileWithoutNameFallsBackToSimple() {
+        val o = JSONObject("""{"surround": {"enabled": true, "source": "file", "angleDeg": 200, "reverb": -1}}""")
+        val s = SettingsJson.fromJson(o).surround
+        assertEquals(SurroundSource.SIMPLE, s.source)
+        assertEquals(SurroundSettings.MAX_ANGLE, s.angleDeg)
+        assertEquals(0f, s.reverb)
+        assertEquals(true, s.enabled)
+        assertEquals(true, s.onlyHeadphones)
+    }
+
+    @Test
+    fun surroundPausesOnPhoneSpeaker() {
+        val e = EqSettings(surround = SurroundSettings(enabled = true))
+        assertFalse(e.forOutput(outputIsSpeaker = true).surround.enabled)
+        assertEquals(true, e.forOutput(outputIsSpeaker = false).surround.enabled)
+        assertEquals(true, e.forOutput(outputIsSpeaker = null).surround.enabled)
+        val always = EqSettings(surround = SurroundSettings(enabled = true, onlyHeadphones = false))
+        assertEquals(true, always.forOutput(outputIsSpeaker = true).surround.enabled)
     }
 
     @Test

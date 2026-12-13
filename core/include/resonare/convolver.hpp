@@ -43,13 +43,20 @@ struct ConvolverParams {
     double crossChannel = 0.0;  // 0 a 1: quanto do outro canal entra na convolução (1 = mono)
 };
 
-// Códigos de retorno de Engine::setConvolverImpulse (iguais aos da API em C).
+// Códigos de retorno de Engine::setConvolverImpulse e do surround (iguais
+// aos da API em C).
 enum class ImpulseStatus : int {
     Ok = 0,
     Invalid = -1,              // sem amostras, taxa inválida ou IR em silêncio
     UnsupportedChannels = -2,  // só 1, 2 ou 4 canais
     NoMemory = -3,
+    NoHrtf = -4,               // surround com HRTF de arquivo, mas nenhuma carregada
 };
+
+namespace detail {
+// Reamostragem com sinc janelado (thread de controle: aloca).
+std::vector<float> resample(const std::vector<float>& in, double fromRate, double toRate);
+}  // namespace detail
 
 // Uma IR pronta para tocar, com o estado da convolução. Criada e apagada no
 // thread de controle; tick()/reset() no thread de áudio.
@@ -60,10 +67,11 @@ public:
     static constexpr double kMaxSeconds = 10.0;
 
     // IR intercalada (irChannels = 1, 2 ou 4). Reamostra para sampleRate,
-    // corta o silêncio do fim e normaliza (energia 1 no canal mais forte).
+    // corta o silêncio do fim e normaliza (energia 1 no canal mais forte);
+    // gain multiplica depois da normalização.
     static ImpulseStatus create(const float* interleaved, std::size_t frames, std::size_t irChannels,
                                 double irSampleRate, double sampleRate, std::size_t channels,
-                                std::unique_ptr<PartitionedConvolver>& out);
+                                std::unique_ptr<PartitionedConvolver>& out, double gain = 1.0);
     // "IR vazia": deixa o som passar como está (usada para tirar a IR).
     static std::unique_ptr<PartitionedConvolver> identity();
 
@@ -115,8 +123,10 @@ public:
 
     // --- Thread de controle ---
     // Prepara a IR e entrega ao thread de áudio. frames = 0 tira a IR.
+    // gain: ganho fixo depois da normalização (o surround usa para compensar
+    // a soma do som mono das duas caixas).
     ImpulseStatus setImpulse(const float* interleaved, std::size_t frames, std::size_t irChannels,
-                             double irSampleRate);
+                             double irSampleRate, double gain = 1.0);
     // Apaga as IRs que o thread de áudio já largou.
     void collectGarbage();
     // Duração (em amostras, na taxa do motor) da última IR entregue. 0 = nenhuma.
