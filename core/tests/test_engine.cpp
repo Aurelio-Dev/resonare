@@ -475,7 +475,10 @@ void testStereoPsychoDynamic() {
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("        3 efeitos novos (8 bandas dinâmicas): 1 s de áudio em %.1f ms\n", secs * 1000);
         check(gAllocations.load() == before, "efeitos novos: process() e set*() não alocam");
+#ifdef NDEBUG
+        // Build de debug/sanitizers é lento demais para medir tempo (fica só no log).
         check(secs < 0.25, "efeitos novos rodam em tempo real com folga");
+#endif
     }
 }
 
