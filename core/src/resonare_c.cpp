@@ -63,6 +63,36 @@ void resonare_set_bass(resonare_engine* e, int enabled, double gain_db, double f
     e->engine.setBass(p);
 }
 
+void resonare_set_clarity(resonare_engine* e, int enabled, int mode, double gain_db, double frequency_hz) {
+    if (!e) return;
+    resonare::ClarityParams p;
+    p.enabled = enabled != 0;
+    p.mode = (mode >= 0 && mode <= 2) ? static_cast<resonare::ClarityMode>(mode) : resonare::ClarityMode::Natural;
+    p.gainDb = gain_db;
+    p.frequencyHz = frequency_hz;
+    e->engine.setClarity(p);
+}
+
+void resonare_set_speaker(resonare_engine* e, int enabled, double cutoff_hz, double virtual_bass, int protect) {
+    if (!e) return;
+    resonare::SpeakerParams p;
+    p.enabled = enabled != 0;
+    p.cutoffHz = cutoff_hz;
+    p.virtualBass = virtual_bass;
+    p.protect = protect != 0;
+    e->engine.setSpeaker(p);
+}
+
+void resonare_set_output(resonare_engine* e, double gain_db, double balance) {
+    if (!e) return;
+    resonare::OutputParams p;
+    p.gainDb = gain_db;
+    p.balance = balance;
+    e->engine.setOutput(p);
+}
+
+float resonare_speaker_protection_db(const resonare_engine* e) { return e ? e->engine.speakerProtectionDb() : 0.0f; }
+
 void resonare_set_limiter(resonare_engine* e, int enabled, double drive_db, double ceiling_db, double release_ms) {
     if (!e) return;
     resonare::LimiterParams p;
@@ -128,6 +158,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.5.0"; }
+const char* resonare_version(void) { return "0.6.0"; }
 
 }  // extern "C"

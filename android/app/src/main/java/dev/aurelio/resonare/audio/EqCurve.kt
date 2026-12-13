@@ -19,11 +19,32 @@ object EqCurve {
     /** Ganho (dB) de um biquad do RBJ na frequência [f]. */
     fun biquadDb(type: FilterType, f0: Double, gainDb: Double, q: Double, f: Double, fs: Double = SAMPLE_RATE): Double {
         if (gainDb == 0.0 && type.hasGain) return 0.0
+        val c = coeffs(type, f0, gainDb, q, fs)
+        val w = 2 * Math.PI * f.coerceAtMost(fs * 0.4999) / fs
+        val num = mag2(c[0], c[1], c[2], w)
+        val den = mag2(c[3], c[4], c[5], w)
+        return 10 * log10(num.coerceAtLeast(1e-30) / den)
+    }
+
+    /** Resposta complexa (parte real, parte imaginária) de um biquad do RBJ em [f]. */
+    fun biquadResponse(type: FilterType, f0: Double, gainDb: Double, q: Double, f: Double, fs: Double = SAMPLE_RATE): Pair<Double, Double> {
+        val c = coeffs(type, f0, gainDb, q, fs)
+        val w = 2 * Math.PI * f.coerceAtMost(fs * 0.4999) / fs
+        val nr = c[0] + c[1] * cos(w) + c[2] * cos(2 * w)
+        val ni = -(c[1] * sin(w) + c[2] * sin(2 * w))
+        val dr = c[3] + c[4] * cos(w) + c[5] * cos(2 * w)
+        val di = -(c[4] * sin(w) + c[5] * sin(2 * w))
+        val d = dr * dr + di * di
+        return (nr * dr + ni * di) / d to (ni * dr - nr * di) / d
+    }
+
+    /** Coeficientes b0, b1, b2, a0, a1, a2 (sem normalizar). */
+    private fun coeffs(type: FilterType, f0: Double, gainDb: Double, q: Double, fs: Double): DoubleArray {
         val w0 = 2 * Math.PI * f0.coerceIn(1.0, fs * 0.4995) / fs
         val cw = cos(w0)
         val alpha = sin(w0) / (2 * q.coerceAtLeast(0.01))
         val a = 10.0.pow(gainDb / 40)
-        val c: DoubleArray = when (type) {
+        return when (type) {
             FilterType.PEAKING -> doubleArrayOf(1 + alpha * a, -2 * cw, 1 - alpha * a, 1 + alpha / a, -2 * cw, 1 - alpha / a)
             FilterType.LOW_SHELF -> {
                 val s = 2 * sqrt(a) * alpha
@@ -42,10 +63,6 @@ object EqCurve {
             FilterType.LOW_PASS -> doubleArrayOf((1 - cw) / 2, 1 - cw, (1 - cw) / 2, 1 + alpha, -2 * cw, 1 - alpha)
             FilterType.HIGH_PASS -> doubleArrayOf((1 + cw) / 2, -(1 + cw), (1 + cw) / 2, 1 + alpha, -2 * cw, 1 - alpha)
         }
-        val w = 2 * Math.PI * f.coerceAtMost(fs * 0.4999) / fs
-        val num = mag2(c[0], c[1], c[2], w)
-        val den = mag2(c[3], c[4], c[5], w)
-        return 10 * log10(num.coerceAtLeast(1e-30) / den)
     }
 
     /** Ganho total (dB) de uma cadeia de bandas em [f]. */
@@ -62,14 +79,23 @@ object EqCurve {
      * faixa, ganho em dB). As faixas são iguais em escala log de 20 Hz a
      * 20 kHz; o ganho de cada uma é a média (em dB) da curva dentro dela, para
      * um pico estreito entre dois centros não sumir. Ganhos limitados a
-     * ±[limitDb] (um passa-alta fundo vira -30 dB, não -100).
+     * ±[limitDb] (um passa-alta fundo vira -30 dB, não -100). [extraDb] soma
+     * outras curvas (clarity, corte do alto-falante) que não são bandas do EQ.
      */
-    fun bandGains(bands: List<EqBand>, count: Int, limitDb: Float = 30f): List<Pair<Float, Float>> {
+    fun bandGains(
+        bands: List<EqBand>,
+        count: Int,
+        limitDb: Float = 30f,
+        extraDb: (Double) -> Double = { 0.0 },
+    ): List<Pair<Float, Float>> {
         val centers = logGrid(count)
         return centers.mapIndexed { i, c ->
             val lo = if (i == 0) c / 1.12 else sqrt(centers[i - 1] * c)
             val hi = if (i == count - 1) 20_000.0 else sqrt(c * centers[i + 1])
-            val avg = (0 until 5).sumOf { k -> totalDb(bands, lo * (hi / lo).pow((k + 0.5) / 5)) } / 5
+            val avg = (0 until 5).sumOf { k ->
+                val f = lo * (hi / lo).pow((k + 0.5) / 5)
+                totalDb(bands, f) + extraDb(f)
+            } / 5
             hi.toFloat() to avg.toFloat().coerceIn(-limitDb, limitDb)
         }
     }

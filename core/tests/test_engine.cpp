@@ -897,6 +897,174 @@ int main() {
               "paramétrico: sino estreito de -6 dB em 3150 Hz");
     }
 
+    // --- Clarity ---
+    {
+        auto gainAt = [&](resonare::ClarityMode mode, double f) {
+            resonare::Engine e(kRate, 2);
+            resonare::ClarityParams c;
+            c.enabled = true;
+            c.mode = mode;
+            c.gainDb = 6.0;
+            c.frequencyHz = 4000.0;
+            e.setClarity(c);
+            return toDb(rmsAfter(e, f));
+        };
+        const double n100 = gainAt(resonare::ClarityMode::Natural, 100);
+        const double n12k = gainAt(resonare::ClarityMode::Natural, 12000);
+        std::printf("        clarity natural +6 dB: 100 Hz %+.2f dB, 12 kHz %+.2f dB\n", n100, n12k);
+        check(std::fabs(n100) < 0.1, "clarity natural: graves intactos");
+        check(n12k > 4.5 && n12k < 6.5, "clarity natural: agudos reforçados ~6 dB");
+        const double p4k = gainAt(resonare::ClarityMode::Presence, 4000);
+        const double p100 = gainAt(resonare::ClarityMode::Presence, 100);
+        const double p16k = gainAt(resonare::ClarityMode::Presence, 16000);
+        std::printf("        clarity presença +6 dB: 100 Hz %+.2f, 4 kHz %+.2f, 16 kHz %+.2f dB\n", p100, p4k, p16k);
+        check(p4k > 4.0 && p4k < 6.5, "clarity presença: reforço em volta da frequência");
+        check(std::fabs(p100) < 0.2 && p16k < p4k - 2.0, "clarity presença: graves intactos, agudo extremo menos");
+        const double b12k = gainAt(resonare::ClarityMode::Bright, 12000);
+        const double b100 = gainAt(resonare::ClarityMode::Bright, 100);
+        std::printf("        clarity brilho +6 dB: 100 Hz %+.2f dB, 12 kHz %+.2f dB\n", b100, b12k);
+        check(std::fabs(b100) < 0.2 && b12k > 4.0, "clarity brilho: agudos reforçados, graves intactos");
+    }
+    {
+        // Brilho gera harmônicos: um seno de 3 kHz ganha energia em 6 kHz.
+        resonare::Engine e(kRate, 1);
+        resonare::ClarityParams c;
+        c.enabled = true;
+        c.mode = resonare::ClarityMode::Bright;
+        c.gainDb = 9.0;
+        c.frequencyHz = 2000.0;
+        e.setClarity(c);
+        const std::size_t frames = 48000;
+        std::vector<float> buf(frames);
+        for (std::size_t i = 0; i < frames; ++i) buf[i] = static_cast<float>(0.25 * std::sin(2 * kPi * 3000.0 * i / kRate));
+        e.process(buf.data(), frames);
+        // Correlação com 6 kHz na segunda metade.
+        double re = 0, im = 0;
+        for (std::size_t i = frames / 2; i < frames; ++i) {
+            re += buf[i] * std::cos(2 * kPi * 6000.0 * i / kRate);
+            im += buf[i] * std::sin(2 * kPi * 6000.0 * i / kRate);
+        }
+        const double amp6k = 2.0 * std::sqrt(re * re + im * im) / (frames / 2);
+        std::printf("        clarity brilho: harmônico de 6 kHz em %.1f dB do seno\n", toDb(amp6k / 0.25));
+        check(toDb(amp6k / 0.25) > -24.0 && toDb(amp6k / 0.25) < -8.0, "clarity brilho: gera harmônicos (discretos)");
+    }
+    {
+        auto onClick = [&](resonare::ClarityMode mode) {
+            resonare::Engine e(kRate, 2);
+            return clickPeak(e, [&](resonare::Engine& en) {
+                resonare::ClarityParams c;
+                c.enabled = true;
+                c.mode = mode;
+                c.gainDb = 12.0;
+                en.setClarity(c);
+            });
+        };
+        const double nat = onClick(resonare::ClarityMode::Natural), pres = onClick(resonare::ClarityMode::Presence);
+        std::printf("        ligar o clarity: estalo %.2e (natural), %.2e (presença)\n", nat, pres);
+        check(nat < 1e-4 && pres < 1e-4, "ligar o clarity sem estalo");
+        resonare::Engine e(kRate, 2);
+        resonare::ClarityParams c;
+        c.enabled = true;
+        e.setClarity(c);
+        const double sw = clickPeak(e, [&](resonare::Engine& en) {
+            auto m = c;
+            m.mode = resonare::ClarityMode::Presence;
+            m.frequencyHz = 2500.0;
+            m.gainDb = 10.0;
+            en.setClarity(m);
+        });
+        std::printf("        trocar modo/frequência do clarity: estalo %.2e\n", sw);
+        check(sw < 1e-4, "trocar modo e frequência do clarity sem estalo");
+    }
+
+    // --- Otimização de alto-falante ---
+    {
+        auto gainAt = [&](double f, double vb) {
+            resonare::Engine e(kRate, 2);
+            resonare::SpeakerParams s;
+            s.enabled = true;
+            s.cutoffHz = 150.0;
+            s.virtualBass = vb;
+            s.protect = false;
+            e.setSpeaker(s);
+            return toDb(rmsAfter(e, f));
+        };
+        const double at50 = gainAt(50, 0.0), at1k = gainAt(1000, 0.0), at300 = gainAt(300, 0.0);
+        std::printf("        alto-falante (corte 150 Hz): 50 Hz %+.1f dB, 300 Hz %+.2f dB, 1 kHz %+.2f dB\n", at50,
+                    at300, at1k);
+        check(at50 < -30.0, "alto-falante: graves abaixo do corte somem");
+        check(std::fabs(at1k) < 0.1 && std::fabs(at300) < 0.5, "alto-falante: médios intactos");
+        const double vb60 = gainAt(60, 1.0), novb60 = gainAt(60, 0.0);
+        std::printf("        grave virtual em 60 Hz: %+.1f dB (sem: %+.1f dB)\n", vb60, novb60);
+        check(vb60 > novb60 + 15.0 && vb60 < 3.0, "alto-falante: grave virtual põe harmônicos no lugar do grave");
+    }
+    {
+        // Proteção: grave forte logo acima do corte é segurado; baixo passa.
+        auto peakOut = [&](bool protect, double amp) {
+            resonare::Engine e(kRate, 1);
+            resonare::SpeakerParams s;
+            s.enabled = true;
+            s.cutoffHz = 150.0;
+            s.virtualBass = 0.0;
+            s.protect = protect;
+            e.setSpeaker(s);
+            const std::size_t frames = 48000;
+            std::vector<float> buf(frames);
+            for (std::size_t i = 0; i < frames; ++i) buf[i] = static_cast<float>(amp * std::sin(2 * kPi * 200.0 * i / kRate));
+            e.process(buf.data(), frames);
+            double p = 0;
+            for (std::size_t i = frames / 2; i < frames; ++i) p = std::fmax(p, std::fabs(buf[i]));
+            return p;
+        };
+        const double loud = toDb(peakOut(true, 0.9) / peakOut(false, 0.9));
+        const double quiet = toDb(peakOut(true, 0.1) / peakOut(false, 0.1));
+        std::printf("        proteção em 200 Hz: forte %+.1f dB, baixo %+.2f dB\n", loud, quiet);
+        check(loud < -3.0, "alto-falante: proteção segura grave forte");
+        check(std::fabs(quiet) < 0.1, "alto-falante: proteção não mexe em grave baixo");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        const double click = clickPeak(e, [&](resonare::Engine& en) {
+            resonare::SpeakerParams s;
+            s.enabled = true;
+            s.cutoffHz = 250.0;
+            en.setSpeaker(s);
+        });
+        std::printf("        ligar a otimização de alto-falante: estalo %.2e\n", click);
+        check(click < 1e-4, "ligar a otimização de alto-falante sem estalo");
+    }
+
+    // --- Volume e balanço ---
+    {
+        resonare::Engine e(kRate, 2);
+        e.setOutput({-6.0, 0.0});
+        const auto [l, r] = stereoPeak(e, 1000, 0.25, 0.25);
+        check(std::fabs(toDb(l / 0.25) + 6.0) < 0.05 && std::fabs(toDb(r / 0.25) + 6.0) < 0.05, "volume de saída -6 dB");
+        e.setOutput({0.0, 0.5});
+        const auto [l2, r2] = stereoPeak(e, 1000, 0.25, 0.25);
+        std::printf("        balanço +50%%: L %+.2f dB, R %+.2f dB\n", toDb(l2 / 0.25), toDb(r2 / 0.25));
+        check(std::fabs(toDb(l2 / 0.25) + 6.02) < 0.1 && std::fabs(toDb(r2 / 0.25)) < 0.05,
+              "balanço para a direita abaixa só a esquerda");
+        e.setEnabled(false);
+        const auto [l3, r3] = stereoPeak(e, 1000, 0.25, 0.25);
+        check(std::fabs(toDb(l3 / 0.25)) < 0.05 && std::fabs(toDb(r3 / 0.25)) < 0.05,
+              "chave geral desligada: volume e balanço não valem");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        const double click = clickPeak(e, [&](resonare::Engine& en) { en.setOutput({-12.0, -0.8}); });
+        std::printf("        mudar volume e balanço: estalo %.2e\n", click);
+        check(click < 1e-4, "mudar volume e balanço sem estalo");
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_output(h, -6.0, 0.0);
+        resonare_set_clarity(h, 1, 7, 3.0, 4000.0);
+        resonare_set_speaker(h, 1, 150.0, 0.5, 1);
+        float frame[2] = {0.1f, 0.1f};
+        for (int i = 0; i < 100; ++i) resonare_process(h, frame, 1);
+        check(std::isfinite(frame[0]) && resonare_speaker_protection_db(h) <= 0.0f, "API C: clarity, alto-falante e saída");
+        resonare_destroy(h);
+    }
+
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;
 }

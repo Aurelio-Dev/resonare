@@ -99,7 +99,10 @@ enum Effect : int {
     kLevEnabled, kLevTarget, kLevMaxGain, kLevSpeed,
     kCompEnabled, kCompLowX, kCompHighX, kCompAttack, kCompRelease,
     kCompBands,  // 3 x (limiar, razão, ganho)
-    kEffectCount = kCompBands + 3 * 3,
+    kClarityEnabled = kCompBands + 3 * 3, kClarityMode, kClarityGain, kClarityFreq,
+    kSpkEnabled, kSpkCutoff, kSpkVirtualBass, kSpkProtect,
+    kOutVolume, kOutBalance,
+    kEffectCount,
 };
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
@@ -155,20 +158,31 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         m.compressor.bands[b].ratio = band[1];
         m.compressor.bands[b].gainDb = band[2];
     }
+    m.clarity.enabled = fx[kClarityEnabled] != 0.0;
+    const int mode = static_cast<int>(fx[kClarityMode]);
+    m.clarity.mode = (mode >= 0 && mode <= 2) ? static_cast<resonare::ClarityMode>(mode) : resonare::ClarityMode::Natural;
+    m.clarity.gainDb = fx[kClarityGain];
+    m.clarity.frequencyHz = fx[kClarityFreq];
+    m.speaker.enabled = fx[kSpkEnabled] != 0.0;
+    m.speaker.cutoffHz = fx[kSpkCutoff];
+    m.speaker.virtualBass = fx[kSpkVirtualBass];
+    m.speaker.protect = fx[kSpkProtect] != 0.0;
+    m.output.gainDb = fx[kOutVolume];
+    m.output.balance = fx[kOutBalance];
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
 
 // Thread de áudio (logo depois do process). Só lê atômicos; não aloca.
-// out: [limitador, nivelador, compressor graves, médios, agudos] em dB.
+// out: [limitador, nivelador, compressor graves, médios, agudos, proteção do alto-falante] em dB.
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
     CaptureProcessor* p = fromHandle(handle);
-    if (!p || !out || env->GetArrayLength(out) < 5) return;
-    const jfloat m[5] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
+    if (!p || !out || env->GetArrayLength(out) < 6) return;
+    const jfloat m[6] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
                          p->engine.compressorReductionDb(0), p->engine.compressorReductionDb(1),
-                         p->engine.compressorReductionDb(2)};
-    env->SetFloatArrayRegion(out, 0, 5, m);
+                         p->engine.compressorReductionDb(2), p->engine.speakerProtectionDb()};
+    env->SetFloatArrayRegion(out, 0, 6, m);
 }
 
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.

@@ -8,11 +8,13 @@
 
 #include "resonare/bass.hpp"
 #include "resonare/biquad.hpp"
+#include "resonare/clarity.hpp"
 #include "resonare/compressor.hpp"
 #include "resonare/crossfeed.hpp"
 #include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
 #include "resonare/ramp.hpp"
+#include "resonare/speaker.hpp"
 #include "resonare/triple_buffer.hpp"
 
 namespace resonare {
@@ -20,6 +22,12 @@ namespace resonare {
 // 48: EQ gráfico de 31 bandas + até 16 filtros da correção do fone (AutoEQ).
 constexpr std::size_t kMaxBands = 48;
 constexpr std::size_t kMaxChannels = 8;
+
+// Volume de saída e balanço esquerda/direita.
+struct OutputParams {
+    double gainDb = 0.0;   // -30 a +12 dB
+    double balance = 0.0;  // -1 (só esquerda) a +1 (só direita); 0 = centro
+};
 
 // Todos os parâmetros do motor. Os efeitos da v1 entram aqui como novos campos.
 struct EngineParams {
@@ -30,14 +38,18 @@ struct EngineParams {
     std::size_t bandCount = 0;
     std::array<BiquadParams, kMaxBands> bands{};
     BassParams bass{};
+    ClarityParams clarity{};
     CrossfeedParams crossfeed{};
     LevelerParams leveler{};
     CompressorParams compressor{};
+    SpeakerParams speaker{};
+    OutputParams output{};
     LimiterParams limiter{};
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> reforço de
-// graves -> crossfeed -> nivelador de volume -> compressor multibanda ->
+// graves -> clarity -> crossfeed -> nivelador de volume -> compressor
+// multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
 //
 // Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
@@ -78,6 +90,9 @@ public:
     void setEnabled(bool enabled);
     void setSmoothingMs(double ms);
     void setBass(const BassParams& bass);
+    void setClarity(const ClarityParams& clarity);
+    void setSpeaker(const SpeakerParams& speaker);
+    void setOutput(const OutputParams& output);
     void setCrossfeed(const CrossfeedParams& crossfeed);
     void setLeveler(const LevelerParams& leveler);
     void setCompressor(const CompressorParams& compressor);
@@ -87,6 +102,8 @@ public:
     float limiterGainReductionDb() const { return gainReductionDb_.load(std::memory_order_relaxed); }
     // Ganho atual do nivelador, em dB (positivo = subindo o volume).
     float levelerGainDb() const { return levelerGainDb_.load(std::memory_order_relaxed); }
+    // Quanto a proteção do alto-falante está abaixando os graves, em dB (<= 0).
+    float speakerProtectionDb() const { return speakerProtectionDb_.load(std::memory_order_relaxed); }
     // Maior redução de ganho de uma banda do compressor no último bloco, em dB (<= 0).
     float compressorReductionDb(std::size_t band) const {
         return band < MultibandCompressor::kBands ? compressorReductionDb_[band].load(std::memory_order_relaxed)
@@ -124,6 +141,7 @@ private:
 
     void publishLocked();
     void publishMeters(bool bypassed);
+    void setOutputTarget(std::size_t rampSamples);
     void applyTarget();
     bool isStructuralChange(const Bank& bank) const;
     void setBankInstant(Bank& bank, const EngineParams& p);
@@ -150,12 +168,17 @@ private:
     std::array<Bank, 2> banks_{};
     std::size_t active_ = 0;
     BassBoost bass_;
+    Clarity clarity_;
+    SpeakerOptimizer speaker_;
+    // Ganho de saída de cada canal (volume x balanço), linear.
+    std::array<Ramp, kMaxChannels> outGain_{};
     Crossfeed crossfeed_;
     Leveler leveler_;
     MultibandCompressor compressor_;
     Limiter limiter_;
     std::atomic<float> gainReductionDb_{0.0f};
     std::atomic<float> levelerGainDb_{0.0f};
+    std::atomic<float> speakerProtectionDb_{0.0f};
     std::array<std::atomic<float>, MultibandCompressor::kBands> compressorReductionDb_{};
 };
 

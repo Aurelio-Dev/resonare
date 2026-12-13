@@ -70,7 +70,7 @@ class CaptureService : Service() {
             projection = mp
 
             val l = CaptureLoop(this, mp)
-            l.updateEq(ResonareState.eq.value)
+            l.updateEq(ResonareState.effective(ResonareState.eq.value, ResonareState.currentOutput.value))
             l.start()
             loop = l
             ResonareState.capture.value = CaptureStatus.Running(
@@ -88,7 +88,7 @@ class CaptureService : Service() {
         muter = m
         m.start()
 
-        scope.launch { ResonareState.eq.collect { loop?.updateEq(it) } }
+        scope.launch { ResonareState.effectiveEq().collect { loop?.updateEq(it) } }
         scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
         return START_NOT_STICKY
     }

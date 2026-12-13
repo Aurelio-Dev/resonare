@@ -12,8 +12,10 @@ import dev.aurelio.resonare.ResonareState
  *
  * Cadeia do DynamicsProcessing: ganho de entrada -> pré-EQ -> compressor
  * multibanda -> pós-EQ -> limitador. Usamos:
- *  - ganho de entrada: pré-amp + ganho do maximizador;
- *  - pré-EQ: a curva do nosso EQ (gráfico ou paramétrico). O pré-EQ do
+ *  - ganho de entrada (por canal): pré-amp + ganho do maximizador + volume
+ *    de saída, e o balanço (um lado abaixa);
+ *  - pré-EQ: a curva do nosso EQ (gráfico ou paramétrico), somada à do
+ *    clarity e à do corte de graves do alto-falante. O pré-EQ do
  *    DynamicsProcessing não tem filtros paramétricos, só faixas com um ganho
  *    cada; então a curva, calculada com os mesmos filtros do núcleo, vai em
  *    31 faixas de 1/3 de oitava (ou 16 ou 10, se o aparelho recusar). Assim o
@@ -24,8 +26,9 @@ import dev.aurelio.resonare.ResonareState
  *  - limitador: teto e soltura do nosso limitador (sem antecipação, então um
  *    pico muito rápido ainda pode passar um pouco do teto).
  * Crossfeed e nivelador de volume não têm equivalente no DynamicsProcessing
- * (ele não mistura canais nem tem controle automático de ganho lento): só
- * existem no modo captura.
+ * (ele não mistura canais nem tem controle automático de ganho lento), nem o
+ * que não é um EQ: os harmônicos do clarity "Brilho", o grave virtual e a
+ * proteção do alto-falante. Esses só existem no modo captura.
  */
 class SessionEffectController {
 
@@ -135,7 +138,7 @@ class SessionEffectController {
         var eqRejected = false
         step("EQ") {
             val eq = DynamicsProcessing.Eq(true, true, eqBands)
-            EqCurve.bandGains(settings.bands(), eqBands).forEachIndexed { i, (cutoff, gain) ->
+            EqCurve.bandGains(settings.bands(), eqBands) { f -> EffectCurves.sessionExtraDb(settings, f) }.forEachIndexed { i, (cutoff, gain) ->
                 eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff, gain))
             }
             try {
@@ -152,7 +155,11 @@ class SessionEffectController {
         val lim = settings.limiter
         step("pré-amp") {
             val drive = if (lim.enabled) lim.driveDb else 0f
-            dp.setInputGainAllChannelsTo(settings.totalPreampDb() + drive)
+            val base = settings.totalPreampDb() + drive
+            val (left, right) = settings.output.channelGainsDb()
+            // Balanço: um ganho por canal (0 = esquerda, 1 = direita).
+            dp.setInputGainbyChannel(0, (base + left).coerceAtLeast(MIN_INPUT_GAIN_DB))
+            dp.setInputGainbyChannel(1, (base + right).coerceAtLeast(MIN_INPUT_GAIN_DB))
         }
         step("limitador") {
             dp.setLimiterAllChannelsTo(
@@ -220,5 +227,7 @@ class SessionEffectController {
         const val COMPRESSOR_KNEE_DB = 6f
         const val LIMITER_ATTACK_MS = 1f
         const val LIMITER_RATIO = 10f
+        /** Balanço todo para um lado: o outro fica em -60 dB (praticamente mudo). */
+        const val MIN_INPUT_GAIN_DB = -60f
     }
 }

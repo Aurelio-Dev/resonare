@@ -369,8 +369,9 @@ fun HomeScreen(
                 Text(if (pendingSetup == 0) "Permissões ✓" else "Permissões: $pendingSetup pendentes")
             }
             OutlinedButton(onClick = {
-                // Volta tudo ao padrão (EQ plano; graves, compressor, nivelador e
-                // crossfeed desligados; limitador de fábrica), mantendo a chave
+                // Volta tudo ao padrão (EQ plano; graves, clarity, compressor,
+                // nivelador, crossfeed e alto-falante desligados; volume 0 dB e
+                // balanço no centro; limitador de fábrica), mantendo a chave
                 // geral. Entra com rampa, sem estalo.
                 ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
             }) { Text("Zerar tudo") }
@@ -380,9 +381,12 @@ fun HomeScreen(
         HeadphoneCorrectionCard(onImportCorrection)
         EqCard()
         BassCard()
+        ClarityCard()
         CompressorCard()
         LevelerCard()
         CrossfeedCard()
+        SpeakerCard()
+        OutputCard()
         LimiterCard()
         SessionCard()
         CaptureCard(onStartCapture, onStopCapture)
@@ -633,7 +637,7 @@ private fun CrossfeedCard() {
 
 /** Lê um medidor escrito pelo thread de áudio, 10 vezes por segundo. */
 @Composable
-private fun rememberMeter(read: () -> Float): Float {
+internal fun rememberMeter(read: () -> Float): Float {
     var value by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -799,7 +803,7 @@ internal fun DbSlider(label: String, value: Float, min: Float, max: Float, onCha
     ValueSlider(label, value, min, max, step = 0.5f, format = { String.format(Locale.ROOT, "%+.1f dB", it) }, onChange)
 
 @Composable
-private fun ValueSlider(
+internal fun ValueSlider(
     label: String,
     value: Float,
     min: Float,

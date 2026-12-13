@@ -27,40 +27,55 @@ interno e mantém a ABI estável.
 - C++17, CMake, nenhuma dependência externa, para compilar igual no NDK e no MSVC.
 - Hoje, na ordem da cadeia:
   1. Pré-amplificação.
-  2. Até 32 bandas biquad (peaking, shelves, passa-baixa/alta), fórmulas do
+  2. Até 48 bandas biquad (peaking, shelves, passa-baixa/alta), fórmulas do
      Audio EQ Cookbook (RBJ).
   3. Reforço de graves (`bass.hpp`): soma uma cópia dos graves (passa-baixa
      Butterworth na frequência escolhida, 20 a 500 Hz) com ganho de até 18 dB.
      O modo dinâmico acompanha o nível dos graves e reduz o reforço quando o
      grave reforçado passaria de -6 dBFS (evita distorção, sobretudo no
      alto-falante do celular).
-  4. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  4. Clarity (`clarity.hpp`): soma ao sinal uma parte filtrada dos agudos,
+     com três modos (nomes do Viper entre parênteses): Natural (passa-alta de
+     2ª ordem na frequência, 1,5 a 10 kHz), Brilho (OZone+: o Natural mais
+     harmônicos pares de um retificador sobre os agudos, ~15 dB abaixo deles)
+     e Presença (XHiFi: passa-faixa de uma oitava e meia em volta da
+     frequência). Troca de modo por crossfade dos ganhos.
+  5. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  5. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
+  6. Nivelador de volume (`leveler.hpp`): mede o volume com uma ponderação
      parecida com a K do LUFS (passa-alta em 100 Hz + shelf de +4 dB em
      1,5 kHz, média de ~400 ms) e leva o ganho devagar (dB/s) até o alvo.
      Sobe no máximo o ganho máximo escolhido, desce no máximo 12 dB, desce 4x
      mais rápido do que sobe e congela o ganho no silêncio (30 dB abaixo do
      alvo), para não puxar chiado.
-  6. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+  7. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  7. Mistura liga/desliga do motor.
-  8. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  8. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+     4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
+     retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
+     proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
+     faixa de baixo é abaixada quando passaria de -9 dBFS.
+  9. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  10. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+     com a chave geral desligada).
+  11. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
      antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
      com o limitador desligado), para ligar/desligar não pular no tempo.
 - Planejado (provisório): convolução (impulsos `.wav`, como no Viper),
-  surround virtual. Graves psicoacústicos (harmônicos) ficam para a v2.
+  surround virtual. O grave psicoacústico completo (para fone) fica para a
+  v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do
-  nivelador e redução de cada banda do compressor.
+  nivelador, redução de cada banda do compressor e da proteção do
+  alto-falante.
 
 ### Troca de parâmetros (sem alocação, sem lock, sem estalos)
 
@@ -109,16 +124,19 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
 - Vantagem: zero latência extra e nenhuma permissão especial.
 - Limite: só usa o que o `DynamicsProcessing` oferece (EQ multibanda,
   compressor multibanda, limitador). O núcleo C++ **não** roda nesse modo.
-  Mapeamento: pré-amp + ganho do maximizador vão no ganho de entrada; o EQ no
+  Mapeamento: pré-amp + ganho do maximizador + volume vão no ganho de
+  entrada, um por canal (é assim que o balanço funciona); o EQ no
   pré-EQ (que só tem faixas de ganho fixo, sem filtros paramétricos: a curva do
   EQ gráfico ou paramétrico é calculada com os mesmos filtros do núcleo e vai
-  em 31 faixas de 1/3 de oitava, ou 16/10 se o aparelho recusar); o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
+  em 31 faixas de 1/3 de oitava, ou 16/10 se o aparelho recusar; o clarity e o
+  corte do alto-falante entram somados nessa curva); o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
   parâmetros; o Galaxy S25 recusa qualquer banda do MBC, então lá o compressor
   só existe no modo captura e o app avisa no cartão); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
-  um pico muito rápido ainda pode passar um pouco do teto). Crossfeed e
-  nivelador não existem nesse modo (o efeito do Android não mistura canais
-  nem tem controle de ganho lento).
+  um pico muito rápido ainda pode passar um pouco do teto). Crossfeed,
+  nivelador, os harmônicos do clarity "Brilho", o grave virtual e a proteção
+  do alto-falante não existem nesse modo (o efeito do Android não mistura
+  canais, não tem controle de ganho lento e não gera harmônicos).
   E só funciona nos players que anunciam a sessão.
 - A sessão global 0 está obsoleta e não é confiável em aparelhos recentes,
   por isso não é usada.

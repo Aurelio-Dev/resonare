@@ -51,6 +51,27 @@ void resonare_set_smoothing_ms(resonare_engine* engine, double ms);
  */
 void resonare_set_bass(resonare_engine* engine, int enabled, double gain_db, double frequency_hz, int dynamic);
 /*
+ * Clarity: realce de agudos/presença. mode: 0 natural (prateleira suave),
+ * 1 brilho (natural + harmônicos, estilo OZone+), 2 presença (faixa em volta
+ * de frequency_hz, estilo XHiFi). gain_db: 0 a 15. frequency_hz: 1500 a 10000.
+ */
+void resonare_set_clarity(resonare_engine* engine, int enabled, int mode, double gain_db, double frequency_hz);
+/*
+ * Otimização para o alto-falante do celular: corta abaixo de cutoff_hz
+ * (80 a 300 Hz, 24 dB/oitava), põe no lugar um grave virtual (harmônicos;
+ * virtual_bass de 0 a 1) e, com protect != 0, abaixa os graves logo acima do
+ * corte quando passariam de -9 dBFS.
+ */
+void resonare_set_speaker(resonare_engine* engine, int enabled, double cutoff_hz, double virtual_bass, int protect);
+/*
+ * Volume de saída (-30 a +12 dB) e balanço (-1 = só esquerda, 0 = centro,
+ * +1 = só direita). Entra antes do limitador: volume acima de 0 dB é segurado
+ * pelo teto se o limitador estiver ligado.
+ */
+void resonare_set_output(resonare_engine* engine, double gain_db, double balance);
+/* Redução atual da proteção do alto-falante, em dB (<= 0). Qualquer thread. */
+float resonare_speaker_protection_db(const resonare_engine* engine);
+/*
  * Crossfeed para fone (estilo bs2b): mistura em cada canal uma cópia sem
  * agudos do canal oposto. cutoff_hz: 300 a 1000 Hz. feed_db: 1 a 15 dB de
  * separação (menos = mais mistura). Só faz efeito em estéreo.

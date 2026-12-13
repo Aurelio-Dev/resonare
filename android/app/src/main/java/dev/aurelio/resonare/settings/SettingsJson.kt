@@ -1,6 +1,8 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
+import dev.aurelio.resonare.audio.ClarityMode
+import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.CompressorBandSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
@@ -14,6 +16,8 @@ import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
+import dev.aurelio.resonare.audio.OutputSettings
+import dev.aurelio.resonare.audio.SpeakerSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,6 +62,23 @@ object SettingsJson {
             put("gainDb", s.bass.gainDb.toDouble())
             put("frequencyHz", s.bass.frequencyHz.toDouble())
             put("dynamic", s.bass.dynamic)
+        })
+        put("clarity", JSONObject().apply {
+            put("enabled", s.clarity.enabled)
+            put("mode", s.clarity.mode.id)
+            put("gainDb", s.clarity.gainDb.toDouble())
+            put("frequencyHz", s.clarity.frequencyHz.toDouble())
+        })
+        put("speaker", JSONObject().apply {
+            put("enabled", s.speaker.enabled)
+            put("cutoffHz", s.speaker.cutoffHz.toDouble())
+            put("virtualBass", s.speaker.virtualBass.toDouble())
+            put("protect", s.speaker.protect)
+            put("onlySpeaker", s.speaker.onlySpeaker)
+        })
+        put("output", JSONObject().apply {
+            put("volumeDb", s.output.volumeDb.toDouble())
+            put("balance", s.output.balance.toDouble())
         })
         put("crossfeed", JSONObject().apply {
             put("enabled", s.crossfeed.enabled)
@@ -187,6 +208,36 @@ object SettingsJson {
             )
         }
 
+        val clarity = o.optJSONObject("clarity").let { c ->
+            val cd = d.clarity
+            ClaritySettings(
+                enabled = c.bool("enabled", cd.enabled),
+                mode = ClarityMode.byId(c?.optString("mode")) ?: cd.mode,
+                gainDb = c.float("gainDb", cd.gainDb).clamp(0f, ClaritySettings.MAX_GAIN_DB),
+                frequencyHz = c.float("frequencyHz", cd.frequencyHz)
+                    .clamp(ClaritySettings.MIN_FREQ_HZ, ClaritySettings.MAX_FREQ_HZ),
+            )
+        }
+
+        val speaker = o.optJSONObject("speaker").let { k ->
+            val kd = d.speaker
+            SpeakerSettings(
+                enabled = k.bool("enabled", kd.enabled),
+                cutoffHz = k.float("cutoffHz", kd.cutoffHz)
+                    .clamp(SpeakerSettings.MIN_CUTOFF_HZ, SpeakerSettings.MAX_CUTOFF_HZ),
+                virtualBass = k.float("virtualBass", kd.virtualBass).clamp(0f, 1f),
+                protect = k.bool("protect", kd.protect),
+                onlySpeaker = k.bool("onlySpeaker", kd.onlySpeaker),
+            )
+        }
+
+        val output = o.optJSONObject("output").let { v ->
+            OutputSettings(
+                volumeDb = v.float("volumeDb", 0f).clamp(OutputSettings.MIN_VOLUME_DB, OutputSettings.MAX_VOLUME_DB),
+                balance = v.float("balance", 0f).clamp(-1f, 1f),
+            )
+        }
+
         val crossfeed = o.optJSONObject("crossfeed").let { x ->
             val xd = d.crossfeed
             CrossfeedSettings(
@@ -258,9 +309,12 @@ object SettingsJson {
             graphic = graphic,
             parametric = parametric,
             bass = bass,
+            clarity = clarity,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = compressor,
+            speaker = speaker,
+            output = output,
             limiter = limiter,
             correction = correctionFromJson(o.optJSONObject("correction")),
         )

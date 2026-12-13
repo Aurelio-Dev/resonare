@@ -6,13 +6,25 @@ import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
 import dev.aurelio.resonare.settings.UserPreset
+import dev.aurelio.resonare.settings.OutputKind
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
 /** Estado compartilhado entre a tela, o serviço de captura e o modo sessão. */
 object ResonareState {
 
     val eq = MutableStateFlow(EqSettings())
+
+    /**
+     * Os ajustes que de fato vão para o áudio: [eq] adaptado à saída atual
+     * (ex.: otimização de alto-falante desligada no fone).
+     */
+    fun effectiveEq(): Flow<EqSettings> = combine(eq, currentOutput) { e, out -> effective(e, out) }
+
+    fun effective(e: EqSettings, out: OutputDevice?): EqSettings =
+        e.forOutput(out?.let { it.kind == OutputKind.SPEAKER })
 
     // ---- Presets e perfis (salvos pelo SettingsStore) ----
     val presets = MutableStateFlow<List<UserPreset>>(emptyList())
@@ -99,6 +111,10 @@ object ResonareState {
 
     @Volatile
     var compressorHighDb: Float = 0f
+
+    /** Redução da proteção do alto-falante (dB, <= 0). Escrito pelo thread de áudio. */
+    @Volatile
+    var speakerProtectionDb: Float = 0f
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)
