@@ -1,6 +1,19 @@
 package dev.aurelio.resonare
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -12,11 +25,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,42 +77,126 @@ import kotlin.math.ln
 private fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
 
 /**
- * Cartão do equalizador: pré-amplificação, escolha entre EQ gráfico (5, 10,
- * 15, 25 ou 31 bandas) e paramétrico (até 16 bandas livres), e a curva
- * resultante desenhada em cima.
+ * Aba EQ: presets, a curva (com a correção do fone tracejada), gráfico ou
+ * paramétrico, as bandas e o pré-amp.
  */
 @Composable
-internal fun EqCard() {
+internal fun EqTab(
+    onImport: () -> Unit,
+    onExportFile: (List<dev.aurelio.resonare.settings.UserPreset>) -> Unit,
+    onShare: (List<dev.aurelio.resonare.settings.UserPreset>) -> Unit,
+) {
     val eq by ResonareState.eq.collectAsState()
     val sessionMode by ResonareState.sessionModeEnabled.collectAsState()
     val sessionBands by ResonareState.sessionEqBands.collectAsState()
     var selected by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
     val parametric = eq.eqMode == EqMode.PARAMETRIC
 
-    Section("Equalizador") {
-        DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
-            updateEq { it.copy(preampDb = v) }
-        }
-        ChoiceRow(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0) { i ->
-            updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
-        }
+    ScreenHeader("Equalizador", Infos.EQ)
+    PresetBar(
+        onImport = onImport,
+        onExportFile = onExportFile,
+        onShare = onShare,
+        onResetEq = {
+            message = null
+            updateEq {
+                if (it.eqMode == EqMode.PARAMETRIC) it.copy(preampDb = 0f, parametric = it.parametric.flat())
+                else it.copy(preampDb = 0f, graphic = it.graphic.flat())
+            }
+        },
+    )
+    RCard(padding = 14.dp, spacing = 8.dp) {
         EqCurveView(
             bands = eq.userBands(),
+            correction = eq.correctionBands(),
             markers = if (parametric) eq.parametric.bands else emptyList(),
             selected = if (parametric) selected else -1,
             onSelect = { selected = it },
+            height = 170.dp,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Legend("Seu EQ", Rc.accent)
+            if (eq.correctionBands().isNotEmpty()) Legend("Correção do fone", Rc.cyan)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Segmented(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0, Modifier.weight(1f)) { i ->
+            message = null
+            updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
+        }
+        if (!parametric) BandLayoutMenu(eq.graphic) { message = it }
+    }
+    RCard(padding = 12.dp, spacing = 8.dp) {
         if (parametric) {
             ParametricEditor(eq.parametric, selected) { selected = it }
         } else {
-            GraphicEditor(eq.graphic) { selected = 0 }
+            GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
         }
-        if (sessionMode) {
-            Text(
-                "Modo sessão: o Android não tem filtros paramétricos, então a curva acima vai em " +
-                    "$sessionBands faixas (aproximação bem próxima). No modo captura vale a curva exata.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+    }
+    RCard(padding = 14.dp, spacing = 4.dp) {
+        DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
+            updateEq { it.copy(preampDb = v) }
+        }
+    }
+    if (sessionMode) {
+        Note("Modo sessão (Spotify): a curva vai em $sessionBands faixas, uma aproximação bem próxima. No modo captura vale a curva exata.")
+    }
+}
+
+@Composable
+private fun Legend(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.width(14.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Rc.muted)
+    }
+}
+
+/** Escolha do número de bandas do gráfico. Troca sem mudar o som (a curva é recalculada). */
+@Composable
+private fun BandLayoutMenu(g: GraphicEq, onMessage: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(false) }
+    var converting by remember { mutableStateOf(false) }
+    Box {
+        Surface(onClick = { expanded = true }, shape = RoundedCornerShape(14.dp), color = Rc.surface) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(if (converting) "…" else "${g.layout.bands.size} bandas", style = MaterialTheme.typography.labelLarge)
+                Icon(RIcons.Down, null, tint = Rc.muted, modifier = Modifier.size(16.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = Rc.surface2) {
+            GraphicLayout.ALL.forEach { to ->
+                DropdownMenuItem(
+                    text = { Text(to.label + if (to == g.layout) "  ✓" else "") },
+                    onClick = {
+                        expanded = false
+                        if (to == g.layout || converting) return@DropdownMenuItem
+                        converting = true
+                        // Troca de disposição sem mudar o som: a curva atual é recalculada nas
+                        // bandas novas (alguns décimos de segundo com 31 bandas, fora da tela).
+                        scope.launch {
+                            val r = withContext(Dispatchers.Default) { EqFit.convert(g, to) }
+                            updateEq { cur ->
+                                if (cur.graphic != g) return@updateEq cur // mudou no meio: não atropela
+                                cur.copy(
+                                    graphic = GraphicEq(to, r.gainsDb),
+                                    preampDb = (cur.preampDb + r.offsetDb).coerceIn(SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB),
+                                )
+                            }
+                            onMessage(
+                                if (g.isFlat || r.maxErrorDb <= 0.5f) null
+                                else "Curva levada para ${to.size} bandas (diferença máxima ${fmt1(r.maxErrorDb)} dB).",
+                            )
+                            converting = false
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -108,83 +204,59 @@ internal fun EqCard() {
 // ------------------------------------------------------------------ gráfico
 
 @Composable
-private fun GraphicEditor(g: GraphicEq, onCopiedToParametric: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
-    var converting by remember { mutableStateOf(false) }
-
-    Text("Bandas", style = MaterialTheme.typography.bodySmall)
-    ChoiceRow(GraphicLayout.ALL.map { it.label }, GraphicLayout.ALL.indexOf(g.layout)) { i ->
-        val to = GraphicLayout.ALL[i]
-        if (to == g.layout || converting) return@ChoiceRow
-        converting = true
-        // Troca de disposição sem mudar o som: a curva atual é recalculada nas
-        // bandas novas (alguns décimos de segundo com 31 bandas, fora da tela).
-        scope.launch {
-            val r = withContext(Dispatchers.Default) { EqFit.convert(g, to) }
-            updateEq { cur ->
-                if (cur.graphic != g) return@updateEq cur // mudou no meio: não atropela
-                cur.copy(
-                    graphic = GraphicEq(to, r.gainsDb),
-                    preampDb = (cur.preampDb + r.offsetDb).coerceIn(SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB),
+private fun GraphicEditor(g: GraphicEq, message: String?, onMessage: (String?) -> Unit, onCopiedToParametric: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val n = g.layout.bands.size
+        val fits = maxWidth / n >= 30.dp
+        val w = if (fits) maxWidth / n else 34.dp
+        Row(
+            Modifier.fillMaxWidth().then(if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+        ) {
+            g.layout.bands.forEachIndexed { i, def ->
+                VerticalDbSlider(
+                    label = GraphicLayout.hzLabel(def.frequencyHz),
+                    value = g.gainsDb.getOrElse(i) { 0f },
+                    max = EqSettings.MAX_GAIN_DB,
+                    width = w,
+                    onChange = { v -> updateEq { it.copy(graphic = it.graphic.withGain(i, v)) } },
                 )
             }
-            message = if (g.isFlat || r.maxErrorDb <= 0.5f) {
-                null
-            } else {
-                "Curva levada para ${to.size} bandas (diferença máxima ${fmt1(r.maxErrorDb)} dB)."
-            }
-            converting = false
         }
     }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        g.layout.bands.forEachIndexed { i, def ->
-            VerticalDbSlider(
-                label = GraphicLayout.hzLabel(def.frequencyHz),
-                value = g.gainsDb.getOrElse(i) { 0f },
-                max = EqSettings.MAX_GAIN_DB,
-                onChange = { v -> updateEq { it.copy(graphic = it.graphic.withGain(i, v)) } },
-            )
-        }
-    }
-    Text("Arraste cada banda. Toque duas vezes para voltar a 0 dB.", style = MaterialTheme.typography.bodySmall)
-    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = {
-            message = null
-            updateEq { it.copy(preampDb = 0f, graphic = it.graphic.flat()) }
-        }) { Text("Zerar EQ") }
-        OutlinedButton(onClick = {
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Rc.muted) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Toque duas vezes numa banda para voltar a 0", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Rc.muted)
+        TextButton(onClick = {
             val p = ParametricEq.fromGraphic(g)
             if (p == null) {
-                message = "Mais de ${ParametricEq.MAX_BANDS} bandas mexidas: não cabe no paramétrico."
+                onMessage("Mais de ${ParametricEq.MAX_BANDS} bandas mexidas: não cabe no paramétrico.")
             } else {
-                message = null
+                onMessage(null)
                 updateEq { it.copy(eqMode = EqMode.PARAMETRIC, parametric = p) }
                 onCopiedToParametric()
             }
-        }) { Text("Copiar para o paramétrico") }
+        }) { Text("Copiar p/ paramétrico") }
     }
 }
 
 /** Controle vertical de ganho (como num EQ gráfico de verdade). */
 @Composable
-private fun VerticalDbSlider(label: String, value: Float, max: Float, onChange: (Float) -> Unit) {
+private fun VerticalDbSlider(label: String, value: Float, max: Float, width: Dp = 40.dp, onChange: (Float) -> Unit) {
     val active = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    val track = Rc.surface2
+    val knob = Rc.text
     val change by rememberUpdatedState(onChange)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(40.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(width)) {
         Text(
-            if (value == 0f) "0" else String.format(Locale.ROOT, "%+.1f", value).replace('.', ','),
+            if (value == 0f) "0" else String.format(Locale.ROOT, "%+.1f", value).replace('.', ',').replace(",0", ""),
             style = MaterialTheme.typography.labelSmall,
+            color = if (value == 0f) Rc.muted else Rc.text,
+            maxLines = 1,
         )
         Canvas(
             Modifier
-                .width(36.dp)
-                .height(168.dp)
+                .width(width)
+                .height(190.dp)
                 .pointerInput(max) { detectTapGestures(onDoubleTap = { change(0f) }) }
                 .pointerInput(max) {
                     val pad = 10.dp.toPx()
@@ -206,9 +278,10 @@ private fun VerticalDbSlider(label: String, value: Float, max: Float, onChange: 
             drawLine(track, Offset(cx, pad), Offset(cx, pad + h), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
             drawLine(track, Offset(cx - 9.dp.toPx(), zeroY), Offset(cx + 9.dp.toPx(), zeroY), strokeWidth = 1.dp.toPx())
             drawLine(active, Offset(cx, zeroY), Offset(cx, y), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(active, radius = 8.dp.toPx(), center = Offset(cx, y))
+            drawCircle(knob, radius = 9.dp.toPx(), center = Offset(cx, y))
+            drawCircle(active, radius = 9.dp.toPx(), center = Offset(cx, y), style = Stroke(3.dp.toPx()))
         }
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Rc.muted, maxLines = 1)
     }
 }
 
@@ -225,14 +298,10 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
     if (p.bands.isEmpty()) {
         Text("Nenhuma banda. Toque em \"Adicionar banda\".", style = MaterialTheme.typography.bodySmall)
     } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             p.bands.forEachIndexed { i, b ->
                 val text = "${i + 1}: ${GraphicLayout.hzLabel(b.frequencyHz.toDouble())}" + if (b.enabled) "" else " (off)"
-                if (i == selected) {
-                    Button(onClick = { onSelect(i) }) { Text(text) }
-                } else {
-                    OutlinedButton(onClick = { onSelect(i) }) { Text(text) }
-                }
+                ChipButton(text, i == selected) { onSelect(i) }
             }
         }
     }
@@ -240,7 +309,10 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
     if (selected >= 0) {
         val b = p.bands[selected]
         LabeledSwitch("Banda ${selected + 1} ligada", b.enabled) { setBand(selected, b.copy(enabled = it)) }
-        Text("Tipo de filtro", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tipo de filtro", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+            InfoButton(Infos.PARAMETRIC_Q, size = 15.dp)
+        }
         ChoiceRow(FilterType.entries.map { it.label }, b.type.ordinal) { t ->
             setBand(selected, b.copy(type = FilterType.entries[t]))
         }
@@ -265,24 +337,20 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
             format = { String.format(Locale.ROOT, "%.2f", it).replace('.', ',') },
             round = { Math.round(it * 100) / 100f },
         ) { setBand(selected, b.copy(q = it)) }
-        Text(qHint(b), style = MaterialTheme.typography.bodySmall)
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
-            enabled = p.bands.size < ParametricEq.MAX_BANDS,
-            onClick = {
-                updateEq { it.copy(parametric = it.parametric.added()) }
-                onSelect(p.bands.size)
-            },
-        ) { Text("Adicionar banda") }
+        SmallButton("Adicionar banda", enabled = p.bands.size < ParametricEq.MAX_BANDS) {
+            updateEq { it.copy(parametric = it.parametric.added()) }
+            onSelect(p.bands.size)
+        }
         if (selected >= 0) {
-            OutlinedButton(onClick = {
+            SmallButton("Remover", soft = false) {
                 updateEq { cur ->
                     if (selected < cur.parametric.bands.size) cur.copy(parametric = cur.parametric.removeAt(selected)) else cur
                 }
                 onSelect((selected - 1).coerceAtLeast(0))
-            }) { Text("Remover") }
+            }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -295,15 +363,10 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
         }) { Text("Bandas iniciais") }
     }
     Text(
-        "${p.bands.size} de ${ParametricEq.MAX_BANDS} bandas. Toque num ponto da curva para escolher a banda.",
-        style = MaterialTheme.typography.bodySmall,
+        "${p.bands.size} de ${ParametricEq.MAX_BANDS} bandas · toque num ponto da curva para escolher",
+        style = MaterialTheme.typography.labelSmall,
+        color = Rc.muted,
     )
-}
-
-private fun qHint(b: ParametricBand): String = when (b.type) {
-    FilterType.PEAKING -> "Q alto = sino estreito (cortar uma ressonância); Q baixo = largo e suave."
-    FilterType.LOW_SHELF, FilterType.HIGH_SHELF -> "Q 0,71 é a prateleira normal; acima disso a transição fica mais marcada."
-    FilterType.LOW_PASS, FilterType.HIGH_PASS -> "Q 0,71 corta sem pico; acima disso aparece um pico no corte."
 }
 
 /** Controle em escala log (frequência, Q). */
@@ -347,21 +410,35 @@ private const val CURVE_POINTS = 160
  * tocar perto de um ponto escolhe a banda.
  */
 @Composable
-internal fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun EqCurveView(
+    bands: List<EqBand>,
+    markers: List<ParametricBand>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    correction: List<EqBand> = emptyList(),
+    height: Dp = 150.dp,
+    grid: Boolean = true,
+) {
     val curve = remember(bands) {
         val fs = EqCurve.logGrid(CURVE_POINTS, CURVE_MIN_HZ, CURVE_MAX_HZ)
         FloatArray(CURVE_POINTS) { EqCurve.totalDb(bands, fs[it]).toFloat() }
     }
-    val peak = curve.maxOf { abs(it) }
+    val corr = remember(correction) {
+        if (correction.isEmpty()) null else {
+            val fs = EqCurve.logGrid(CURVE_POINTS, CURVE_MIN_HZ, CURVE_MAX_HZ)
+            FloatArray(CURVE_POINTS) { EqCurve.totalDb(correction, fs[it]).toFloat() }
+        }
+    }
+    val peak = maxOf(curve.maxOf { abs(it) }, corr?.maxOf { abs(it) } ?: 0f)
     val range = when {
         peak <= 12f -> 15f
         peak <= 21f -> 24f
         else -> 36f
     }
-    val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-    val offColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+    val lineColor = Rc.accent
+    val gridColor = Rc.outline
+    val textColor = Rc.muted
+    val offColor = Rc.muted.copy(alpha = 0.5f)
     val measurer = rememberTextMeasurer()
     val select by rememberUpdatedState(onSelect)
     val markerList by rememberUpdatedState(markers)
@@ -372,7 +449,7 @@ internal fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, sel
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(150.dp)
+            .height(height)
             .pointerInput(Unit) {
                 detectTapGestures { pos ->
                     val list = markerList
@@ -386,12 +463,14 @@ internal fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, sel
         val h = size.height
         val label = TextStyle(fontSize = 9.sp, color = textColor)
         // Grade: 0 dB, ±metade do alcance; 100 Hz, 1 kHz, 10 kHz.
-        for (db in listOf(-range / 2, 0f, range / 2)) {
+        if (!grid) {
+            drawLine(gridColor, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+        } else for (db in listOf(-range / 2, 0f, range / 2)) {
             val y = yOf(db, h)
             drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = if (db == 0f) 2f else 1f)
             drawText(measurer, (if (db > 0) "+" else "") + db.toInt() + " dB", Offset(2f, y - 12.dp.toPx()), label)
         }
-        for ((f, t) in listOf(100.0 to "100", 1000.0 to "1k", 10000.0 to "10k")) {
+        if (grid) for ((f, t) in listOf(100.0 to "100", 1000.0 to "1k", 10000.0 to "10k")) {
             val x = xOf(f, w)
             drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
             drawText(measurer, t, Offset(x + 2f, h - 12.dp.toPx()), label)
@@ -402,7 +481,23 @@ internal fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, sel
             val y = yOf(curve[i].coerceIn(-range, range), h)
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, lineColor, style = Stroke(width = 2.5.dp.toPx()))
+        val fillPath = Path().apply {
+            addPath(path)
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(fillPath, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.40f), lineColor.copy(alpha = 0f)), 0f, h))
+        corr?.let { c ->
+            val cp = Path()
+            for (i in 0 until CURVE_POINTS) {
+                val x = i * w / (CURVE_POINTS - 1)
+                val y = yOf(c[i].coerceIn(-range, range), h)
+                if (i == 0) cp.moveTo(x, y) else cp.lineTo(x, y)
+            }
+            drawPath(cp, Rc.cyan, style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 9f))))
+        }
+        drawPath(path, lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
         markers.forEachIndexed { i, b ->
             val f = b.frequencyHz.toDouble()
             val x = xOf(f, w)

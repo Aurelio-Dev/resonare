@@ -14,7 +14,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -54,8 +55,6 @@ private fun setCorrection(c: HeadphoneCorrection?) = ResonareState.eq.update { i
 internal fun HeadphoneCorrectionCard(onImportFile: () -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val current by ResonareState.currentOutput.collectAsState()
-    val profilesOn by ResonareState.profilesEnabled.collectAsState()
-    val sessionMode by ResonareState.sessionModeEnabled.collectAsState()
     var searching by remember { mutableStateOf(false) }
     val c = eq.correction
 
@@ -70,54 +69,51 @@ internal fun HeadphoneCorrectionCard(onImportFile: () -> Unit) {
         )
     }
 
-    Section("Correção do fone (AutoEQ)") {
+    Section(
+        "Correção do fone (AutoEQ)",
+        Infos.CORRECTION,
+        trailing = if (c != null) ({ Switch(checked = c.enabled, onCheckedChange = { on -> setCorrection(c.copy(enabled = on)) }) }) else null,
+    ) {
         if (c == null) {
             Text(
-                "Escolha o modelo do seu fone e o Resonare aplica a correção medida pelo projeto AutoEQ, que " +
-                    "deixa o fone perto da curva de referência (Harman). O seu EQ continua valendo por cima dela.",
+                "Nenhuma correção. Escolha o modelo do seu fone para deixá-lo perto da curva de referência.",
                 style = MaterialTheme.typography.bodySmall,
+                color = Rc.muted,
             )
         } else {
-            Text(c.name, style = MaterialTheme.typography.titleSmall)
             Text(
-                "${c.source} · ${c.filters.size} filtros · pré-amp ${fmtDb(c.preampDb)}",
-                style = MaterialTheme.typography.bodySmall,
+                "${c.name} · ${c.filters.size} filtros",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Rc.muted,
             )
-            LabeledSwitch("Correção ligada", c.enabled) { on -> setCorrection(c.copy(enabled = on)) }
-            if (c.enabled) {
-                EqCurveView(bands = c.bands(), markers = emptyList(), selected = -1, onSelect = {})
-            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { searching = true }) { Text(if (c == null) "Buscar meu fone" else "Trocar modelo") }
-            OutlinedButton(onClick = onImportFile) { Text("Importar .txt") }
-            if (c != null) TextButton(onClick = { setCorrection(null) }) { Text("Remover") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SoftButton(if (c == null) "Buscar meu fone" else "Trocar modelo", Modifier.weight(1f)) { searching = true }
+            RButtonPlain("Importar .txt", Modifier.weight(1f), onImportFile)
+        }
+        if (c != null) {
+            TextButton(onClick = { setCorrection(null) }) { Text("Remover correção", color = Rc.muted) }
         }
         val out = current
-        if (c != null && out?.kind == OutputKind.SPEAKER) {
-            Text(
-                "Atenção: está tocando no alto-falante do celular, e essa correção é feita para um fone.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+        if (c != null && c.enabled && out?.kind == OutputKind.SPEAKER) {
+            Note("Está tocando no alto-falante do celular, e essa correção é feita para um fone.", Rc.warn)
         }
-        if (profilesOn && out != null) {
-            Text(
-                "Fica guardada no perfil de \"${out.name}\": cada saída usa a sua correção. Presets não mexem nela.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (c != null && sessionMode) {
-            Text(
-                "Modo sessão: os filtros estreitos da correção ficam aproximados (o Android só aceita faixas). " +
-                    "No modo captura a correção é exata.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    }
+}
+
+@Composable
+private fun RButtonPlain(text: String, modifier: Modifier, onClick: () -> Unit) {
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = Rc.surface2,
+        modifier = modifier,
+    ) {
         Text(
-            "Dados do AutoEQ (Jaakko Pasanen, licença MIT), embutidos no app: funciona sem internet. " +
-                "\"Importar .txt\" aceita o ParametricEQ.txt do AutoEQ ou uma configuração do Equalizer APO.",
-            style = MaterialTheme.typography.labelSmall,
+            text,
+            Modifier.padding(vertical = 13.dp),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }
@@ -266,6 +262,5 @@ internal fun noteText(n: ImportNote): String = when (n.kind) {
     ImportNote.Kind.INFO -> "ℹ ${n.text}"
 }
 
-private fun fmtDb(v: Float) = String.format(Locale.ROOT, "%+.1f dB", v).replace('.', ',')
 
 private fun fmtCount(n: Int) = String.format(Locale.forLanguageTag("pt-BR"), "%,d", n)

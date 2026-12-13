@@ -5,45 +5,82 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.aurelio.resonare.GhostButton
+import dev.aurelio.resonare.IconBox
+import dev.aurelio.resonare.InfoButton
+import dev.aurelio.resonare.InfoContent
+import dev.aurelio.resonare.InfoSheet
+import dev.aurelio.resonare.Infos
+import dev.aurelio.resonare.Note
+import dev.aurelio.resonare.PrimaryButton
+import dev.aurelio.resonare.RCard
+import dev.aurelio.resonare.RIcons
+import dev.aurelio.resonare.Rc
+import dev.aurelio.resonare.SafetyCard
+import dev.aurelio.resonare.Segmented
+import dev.aurelio.resonare.SmallButton
+import dev.aurelio.resonare.SoftButton
+import dev.aurelio.resonare.StatusBadge
 import kotlinx.coroutines.launch
 
+private enum class Page { WELCOME, ESSENTIALS, ADVANCED, DONE }
+
 /**
- * Configuração inicial: explica e pede cada permissão que o app usa, mostra o
- * que já está ok e entrega prontos os comandos do ADB (que o app não consegue
- * pedir sozinho). Abre sozinha na primeira vez e depois pelo botão da tela
- * principal.
+ * Configuração inicial em passos: boas-vindas, essenciais (no próprio
+ * celular), avançadas opcionais (Shizuku ou ADB, com o quadro "É seguro?") e
+ * o resumo. Abre sozinha na primeira vez e depois por Ajustes > Permissões
+ * (aí começa nos essenciais).
  */
 @Composable
 fun SetupScreen(
     status: SetupStatus,
+    firstRun: Boolean,
     onRequestPermissions: () -> Unit,
     onBattery: () -> Unit,
     onOpenSoundSettings: () -> Unit,
@@ -51,260 +88,423 @@ fun SetupScreen(
     onOpenShizuku: () -> Unit,
     onRefresh: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val pkg = context.packageName
-    val dumpCmd = "adb shell pm grant $pkg android.permission.DUMP"
-    val projectCmd = "adb shell appops set $pkg PROJECT_MEDIA allow"
+    var page by rememberSaveable { mutableStateOf(if (firstRun) Page.WELCOME else Page.ESSENTIALS) }
+    val first = if (firstRun) Page.WELCOME else Page.ESSENTIALS
+    BackHandler(enabled = page != first) { page = Page.entries[page.ordinal - 1] }
 
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier
+            .fillMaxSize()
+            .background(Rc.bg)
+            .systemBarsPadding(),
     ) {
-        Text("Configuração inicial", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "O Resonare funciona sem root, mas precisa de algumas permissões. Cada item abaixo diz para que " +
-                "serve. Os itens com ✓ já estão ok; você pode voltar aqui quando quiser pelo botão " +
-                "\"Permissões\" da tela principal.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-
-        Text("No próprio celular", style = MaterialTheme.typography.titleMedium)
-
-        val permsOk = status.notifications && status.recordAudio
-        Step(
-            title = "Notificações e áudio",
-            done = permsOk,
-            body = buildString {
-                append("• Gravar áudio: o modo captura lê o som dos outros apps para processar. ")
-                append("Nada é gravado nem enviado para lugar nenhum.\n")
-                append("• Notificações: o modo captura roda como serviço e mostra uma notificação fixa ")
-                append("com o botão Parar. Sem ela, o Android pode encerrar a captura.")
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    append(" (Nesta versão do Android a notificação já vem liberada.)")
-                }
-            },
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Button(onClick = onRequestPermissions, enabled = !permsOk) { Text(if (permsOk) "Concedidas" else "Permitir") }
-        }
-
-        Step(
-            title = "Bateria sem restrições",
-            done = status.batteryUnrestricted,
-            body = "A One UI da Samsung fecha apps em segundo plano para economizar bateria. O modo sessão " +
-                "(Spotify) só funciona com o Resonare vivo, e a captura pode cair. Toque em Liberar e " +
-                "escolha Permitir. Se o celular abrir a lista de apps, procure o Resonare e marque " +
-                "\"Sem restrições\".",
-        ) {
-            Button(onClick = onBattery, enabled = !status.batteryUnrestricted) {
-                Text(if (status.batteryUnrestricted) "Liberada" else "Liberar")
+            when (page) {
+                Page.WELCOME -> Welcome()
+                Page.ESSENTIALS -> Essentials(status, onRequestPermissions, onBattery, onOpenSoundSettings)
+                Page.ADVANCED -> Advanced(status, onInstallShizuku, onOpenShizuku, onRefresh)
+                Page.DONE -> Done(status)
             }
         }
-
-        Step(
-            title = "Desligar os efeitos da Samsung (recomendado)",
-            done = null,
-            body = "Dolby Atmos, Equalizador e Adapt Sound da Samsung disputam o áudio com o Resonare e " +
-                "mudam o som. Em Qualidade de som e efeitos, desligue o Dolby Atmos, deixe o Equalizador " +
-                "em Normal e desligue o Adapt Sound.",
+        Column(
+            Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            OutlinedButton(onClick = onOpenSoundSettings) { Text("Abrir configurações de som") }
-        }
-
-        Text("Permissões avançadas (opcionais)", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Duas permissões o Android não deixa nenhum app pedir sozinho, nem com a sua autorização: só o " +
-                "\"modo de depuração\" do sistema pode dá-las. Elas são opcionais, mas melhoram muito o modo " +
-                "captura:\n" +
-                "• DUMP: deixa o Resonare ver quais apps estão tocando, para silenciar o som original deles " +
-                "(sem ela você ouve o som duplicado).\n" +
-                "• PROJECT_MEDIA: o Android para de perguntar \"Iniciar gravação?\" toda vez que a captura liga.\n\n" +
-                "Há dois jeitos de dar, e você só precisa fazer uma vez (as permissões continuam depois de " +
-                "reiniciar o celular e de atualizar o Resonare):\n" +
-                "1. Sem computador, pelo Shizuku (logo abaixo).\n" +
-                "2. Com computador, pelo ADB (mais abaixo).",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        val adbDone = status.dump && status.projectMedia
-        SafetyNote()
-        ShizukuStep(adbDone, onInstallShizuku, onOpenShizuku, onRefresh)
-
-        Text("Com computador (ADB)", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Se preferir não instalar o Shizuku, dá para rodar os mesmos dois comandos pelo computador.\n\n" +
-                "Como preparar:\n" +
-                "1. No celular: Configurações > Sobre o telefone > Informações do software > toque 7 vezes " +
-                "em Número de compilação. Isso libera as Opções do desenvolvedor.\n" +
-                "2. Em Opções do desenvolvedor, ative a Depuração USB.\n" +
-                "3. No computador, instale o Android Platform Tools (o programa adb) e ligue o celular no USB. " +
-                "Aceite a pergunta \"Permitir depuração USB?\" no celular.\n" +
-                "4. Rode os comandos abaixo num terminal (Prompt de Comando ou PowerShell, na pasta do adb).",
-            style = MaterialTheme.typography.bodySmall,
-        )
-
-        Step(
-            title = "Silenciar o som original (DUMP)",
-            done = status.dump,
-            body = "No modo captura, o Resonare toca o som processado, mas o original continua tocando: sem " +
-                "esta permissão você ouve os dois (som duplicado, com eco). Com ela, o app descobre quais " +
-                "apps estão tocando e silencia o original deles. Precisa de Android 12 ou mais novo.",
-        ) {
-            Command(dumpCmd)
-        }
-
-        Step(
-            title = "Não perguntar a captura toda vez (PROJECT_MEDIA)",
-            done = status.projectMedia,
-            body = "Sem esta, o Android pergunta \"Iniciar gravação ou transmissão?\" a cada vez que você " +
-                "liga a captura. Com ela, a captura liga direto.",
-        ) {
-            Command(projectCmd)
-        }
-
-        OutlinedButton(onClick = { copy(context, "$dumpCmd\n$projectCmd") }) { Text("Copiar os dois comandos") }
-        Text(
-            "Depois de rodar, volte para o Resonare: os itens viram ✓ sozinhos. Se um continuar pendente, " +
-                "feche o Resonare e abra de novo.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-            Text(if (status.pending == 0) "Tudo pronto, continuar" else "Continuar (dá para voltar depois)")
+            when (page) {
+                Page.WELCOME -> PrimaryButton("Começar", Modifier.fillMaxWidth()) { page = Page.ESSENTIALS }
+                Page.ESSENTIALS -> {
+                    PrimaryButton("Próximo", Modifier.fillMaxWidth()) { page = Page.ADVANCED }
+                    GhostButton("Fazer depois", Modifier.fillMaxWidth(), onClick = onDone)
+                }
+                Page.ADVANCED -> {
+                    PrimaryButton(if (status.dump && status.projectMedia) "Próximo" else "Concluir", Modifier.fillMaxWidth()) {
+                        page = Page.DONE
+                    }
+                    if (!(status.dump && status.projectMedia)) {
+                        GhostButton("Pular por agora", Modifier.fillMaxWidth()) { page = Page.DONE }
+                    }
+                }
+                Page.DONE -> PrimaryButton(if (firstRun) "Começar a usar" else "Pronto", Modifier.fillMaxWidth(), onClick = onDone)
+            }
         }
     }
 }
 
+// ------------------------------------------------------------------ páginas
+
 @Composable
-private fun SafetyNote() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+private fun Welcome() {
+    Spacer(Modifier.height(32.dp))
+    Logo()
+    Text("Bem-vindo ao\nResonare", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+    Text(
+        "Equalizador e efeitos para todo o som do celular, sem root. Antes de começar, vamos liberar o que o app " +
+            "precisa. Leva cerca de 1 minuto.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = Rc.muted,
+    )
+    RCard(spacing = 14.dp) {
+        NumberedLine("1", "Essenciais", "Notificações, áudio e bateria. Tudo pelo próprio celular.")
+        NumberedLine("2", "Avançadas (opcional)", "Sem som duplicado e sem perguntar a captura toda vez. Pelo Shizuku ou pelo computador.")
+    }
+    Note("Nada é gravado nem enviado para a internet. O Resonare não tem permissão de internet.", Rc.cyan)
+}
+
+@Composable
+private fun Logo() {
+    Box(
+        Modifier.size(96.dp).clip(RoundedCornerShape(30.dp)).background(Rc.accentSoft),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("É seguro? Pode estragar o celular?", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "É seguro, e não danifica o aparelho:\n" +
-                    "• Não é root e não desbloqueia nada. Não mexe no sistema, não apaga dados, não afeta a " +
-                    "garantia nem o Knox da Samsung, e as atualizações do Android continuam normais.\n" +
-                    "• A Depuração USB/sem fio é um recurso oficial do Android para desenvolvedores, o mesmo " +
-                    "que o Android Studio usa.\n" +
-                    "• O Shizuku é um app gratuito e de código aberto (github.com/RikkaApps/Shizuku), usado há " +
-                    "anos por apps conhecidos como o RootlessJamesDSP. Ele só faz o que o computador faria pelo ADB.\n" +
-                    "• O Resonare roda apenas os dois comandos mostrados nesta tela, nada além disso. As duas " +
-                    "permissões só servem para o áudio. O Resonare não envia nada para a internet.\n" +
-                    "• É reversível: desinstalar o Resonare remove as duas permissões. Depois de liberar, você " +
-                    "pode parar ou desinstalar o Shizuku e desligar a Depuração sem fio.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+        Canvas(Modifier.size(64.dp)) {
+            val w = size.width
+            val h = size.height
+            val p = Path().apply {
+                moveTo(0f, h * 0.6f)
+                cubicTo(w * 0.18f, h * 0.6f, w * 0.2f, h * 0.15f, w * 0.36f, h * 0.15f)
+                cubicTo(w * 0.52f, h * 0.15f, w * 0.52f, h * 0.85f, w * 0.68f, h * 0.85f)
+                cubicTo(w * 0.84f, h * 0.85f, w * 0.86f, h * 0.45f, w, h * 0.45f)
+            }
+            drawPath(p, Rc.accent, style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }
 
 @Composable
-private fun ShizukuStep(
-    done: Boolean,
-    onInstall: () -> Unit,
-    onOpen: () -> Unit,
+private fun NumberedLine(n: String, title: String, detail: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(Rc.accentSoft), contentAlignment = Alignment.Center) {
+            Text(n, color = Rc.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        }
+    }
+}
+
+@Composable
+private fun Progress(step: Int, label: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 1..2) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (i <= step) Rc.accent else Rc.surface2),
+                )
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Rc.muted)
+    }
+}
+
+@Composable
+private fun Essentials(
+    status: SetupStatus,
+    onRequestPermissions: () -> Unit,
+    onBattery: () -> Unit,
+    onOpenSoundSettings: () -> Unit,
+) {
+    Progress(1, "Passo 1 de 2")
+    Text("Essenciais", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Text(
+        "Sem isto o Resonare não consegue processar o som. Toque em ⓘ para ver para que serve cada item.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = Rc.muted,
+    )
+    val permsOk = status.notifications && status.recordAudio
+    StepCard(
+        icon = RIcons.Bell,
+        title = "Notificações e áudio",
+        state = if (permsOk) StepState.OK else StepState.PENDING,
+        detail = "Para o modo captura ler o som dos outros apps e mostrar o botão Parar." +
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) " (Nesta versão do Android a notificação já vem liberada.)" else "",
+        info = Infos.NOTIFICATIONS,
+    ) { if (!permsOk) SmallButton("Permitir", onClick = onRequestPermissions) }
+    StepCard(
+        icon = RIcons.Battery,
+        title = "Bateria sem restrições",
+        state = if (status.batteryUnrestricted) StepState.OK else StepState.PENDING,
+        detail = "A One UI fecha apps em segundo plano. Sem isto o Spotify perde o EQ e a captura pode cair.",
+        info = Infos.BATTERY,
+    ) { if (!status.batteryUnrestricted) SmallButton("Liberar", onClick = onBattery) }
+    StepCard(
+        icon = RIcons.Settings,
+        title = "Efeitos da Samsung",
+        state = StepState.TIP,
+        detail = "Desligue Dolby Atmos e Adapt Sound e deixe o Equalizador em Normal.",
+        info = Infos.SAMSUNG,
+    ) { SmallButton("Abrir config. de som", soft = false, onClick = onOpenSoundSettings) }
+}
+
+@Composable
+private fun Advanced(
+    status: SetupStatus,
+    onInstallShizuku: () -> Unit,
+    onOpenShizuku: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    var method by rememberSaveable { mutableIntStateOf(0) }
+    Progress(2, "Passo 2 de 2 · opcional")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Avançadas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        InfoButton(Infos.ADVANCED)
+    }
+    RCard(padding = 0.dp, spacing = 0.dp) {
+        PermissionLine("Silenciar o som original", "DUMP · evita som duplicado", status.dump, Infos.DUMP, divider = true)
+        PermissionLine("Captura sem perguntar", "PROJECT_MEDIA · liga direto", status.projectMedia, Infos.PROJECT_MEDIA, divider = false)
+    }
+    SafetyCard("É seguro? Pode estragar o celular?", "Não é root, não mexe no sistema nem na garantia. Toque para ler tudo.", Infos.SAFETY)
+    Segmented(listOf("Sem computador", "Com computador"), method, Modifier.fillMaxWidth()) { method = it }
+    if (method == 0) ShizukuSteps(status.dump && status.projectMedia, onInstallShizuku, onOpenShizuku, onRefresh) else AdbSteps(status)
+}
+
+@Composable
+private fun Done(status: SetupStatus) {
+    Spacer(Modifier.height(40.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(96.dp).clip(CircleShape).background(Rc.cyan.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(Rc.cyan), contentAlignment = Alignment.Center) {
+                Icon(RIcons.Check, null, tint = Rc.bg, modifier = Modifier.size(34.dp))
+            }
+        }
+    }
+    Text(
+        if (status.pending == 0) "Tudo pronto" else "Quase pronto",
+        Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        "O Resonare já pode processar o som. Dá para rever as permissões quando quiser em Ajustes > Permissões.",
+        Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Rc.muted,
+        textAlign = TextAlign.Center,
+    )
+    RCard(padding = 0.dp, spacing = 0.dp) {
+        val rows = listOf(
+            "Notificações e áudio" to (status.notifications && status.recordAudio),
+            "Bateria sem restrições" to status.batteryUnrestricted,
+            "Silenciar o som original" to status.dump,
+            "Captura sem perguntar" to status.projectMedia,
+        )
+        rows.forEachIndexed { i, (name, ok) ->
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (ok) StatusBadge("✓ ok", Rc.cyan) else StatusBadge("pendente", Rc.warn)
+            }
+            if (i < rows.lastIndex) HorizontalDivider(color = Rc.outline, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+    if (!status.projectMedia) {
+        Note("Sem \"Captura sem perguntar\", o Android pede confirmação cada vez que a captura liga. O resto funciona normalmente.", Rc.warn)
+    }
+    if (!status.dump) {
+        Note("Sem \"Silenciar o som original\", no modo captura você ouve o som duplicado. O modo sessão (Spotify) não precisa dela.", Rc.warn)
+    }
+}
+
+// ----------------------------------------------------------------- pedaços
+
+private enum class StepState { OK, PENDING, TIP }
+
+@Composable
+private fun StepCard(
+    icon: ImageVector,
+    title: String,
+    state: StepState,
+    detail: String,
+    info: InfoContent,
+    action: @Composable () -> Unit,
+) {
+    RCard(spacing = 10.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            IconBox(icon, on = state != StepState.OK, color = Rc.accent)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                    InfoButton(info, size = 16.dp)
+                }
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+            }
+            when (state) {
+                StepState.OK -> StatusBadge("✓ ok", Rc.cyan)
+                StepState.PENDING -> StatusBadge("pendente", Rc.warn)
+                StepState.TIP -> StatusBadge("dica", Rc.muted)
+            }
+        }
+        Row(Modifier.padding(start = 52.dp)) { action() }
+    }
+}
+
+@Composable
+private fun PermissionLine(title: String, detail: String, ok: Boolean, info: InfoContent, divider: Boolean) {
+    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                InfoButton(info, size = 15.dp)
+            }
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        }
+        if (ok) StatusBadge("✓ ok", Rc.cyan) else StatusBadge("pendente", Rc.warn)
+    }
+    if (divider) HorizontalDivider(color = Rc.outline, modifier = Modifier.padding(horizontal = 16.dp))
+}
+
+@Composable
+private fun ShizukuSteps(done: Boolean, onInstall: () -> Unit, onOpen: () -> Unit, onRefresh: () -> Unit) {
     val context = LocalContext.current
     val state by ShizukuHelper.state.collectAsState()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    val body = when (state) {
-        ShizukuHelper.State.NOT_INSTALLED ->
-            "1. Instale o Shizuku (gratuito, na Play Store).\n" +
-                "2. Abra o Shizuku e siga \"Iniciar via Depuração sem fio\": ele pede para ativar as Opções " +
-                "do desenvolvedor (Configurações > Sobre o telefone > Informações do software > toque 7 vezes " +
-                "em Número de compilação) e a Depuração sem fio, e para parear com um código. Precisa estar " +
-                "num Wi-Fi.\n" +
-                "3. Volte aqui e toque em Liberar."
-        ShizukuHelper.State.NOT_RUNNING ->
-            "O Shizuku está instalado, mas não está rodando. Abra o Shizuku e toque em Iniciar (via " +
-                "Depuração sem fio). Depois de reiniciar o celular ele para, mas você só precisa dele de novo " +
-                "se quiser liberar outra vez."
-        ShizukuHelper.State.OUTDATED -> "Seu Shizuku é antigo. Atualize pela Play Store e abra de novo."
-        ShizukuHelper.State.NEEDS_PERMISSION ->
-            "O Shizuku está rodando. Toque em Autorizar: o Shizuku vai perguntar se o Resonare pode usá-lo. " +
-                "Escolha Permitir."
-        ShizukuHelper.State.READY ->
-            "Tudo pronto. Toque em Liberar e o Resonare roda os dois comandos pelo Shizuku:\n" +
-                ShizukuHelper.commands(context.packageName).joinToString("\n") { "  " + it.joinToString(" ") }
-    }
+    val installed = state != ShizukuHelper.State.NOT_INSTALLED && state != ShizukuHelper.State.OUTDATED
+    val running = state == ShizukuHelper.State.NEEDS_PERMISSION || state == ShizukuHelper.State.READY
+    val authorized = state == ShizukuHelper.State.READY
+    val steps = listOf(
+        Triple(
+            "Instalar o Shizuku",
+            if (state == ShizukuHelper.State.OUTDATED) "Seu Shizuku é antigo: atualize pela Play Store" else "Gratuito, na Play Store",
+            installed || done,
+        ),
+        Triple("Iniciar o Shizuku", "\"Iniciar via Depuração sem fio\" (precisa de Wi-Fi)", running || done),
+        Triple("Autorizar o Resonare", "O Shizuku pergunta: escolha Permitir", authorized || done),
+        Triple("Liberar as duas permissões", "O Resonare roda só os 2 comandos", done),
+    )
+    val current = steps.indexOfFirst { !it.third }
 
-    Step(title = "Sem computador: Shizuku (recomendado)", done = done, body = body) {
-        if (!done) {
-            when (state) {
-                ShizukuHelper.State.NOT_INSTALLED, ShizukuHelper.State.OUTDATED ->
-                    Button(onClick = onInstall) { Text("Baixar o Shizuku") }
-                ShizukuHelper.State.NOT_RUNNING -> Button(onClick = onOpen) { Text("Abrir o Shizuku") }
-                ShizukuHelper.State.NEEDS_PERMISSION ->
-                    Button(onClick = { ShizukuHelper.requestPermission() }) { Text("Autorizar") }
-                ShizukuHelper.State.READY -> Button(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            val err = ShizukuHelper.grantAll(context.packageName)
-                            message = err?.let { "Não deu certo: $it" } ?: "Pronto! As duas permissões foram liberadas."
-                            busy = false
-                            onRefresh()
-                        }
-                    },
-                ) { Text(if (busy) "Liberando…" else "Liberar") }
+    RCard(spacing = 0.dp) {
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Pelo Shizuku", style = MaterialTheme.typography.titleSmall)
+            InfoButton(Infos.SHIZUKU, size = 16.dp)
+        }
+        steps.forEachIndexed { i, (title, detail, ok) ->
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val bg = when {
+                    ok -> Rc.cyan
+                    i == current -> Rc.accent
+                    else -> Rc.surface2
+                }
+                Box(Modifier.size(24.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                    if (ok) Icon(RIcons.Check, null, tint = Rc.bg, modifier = Modifier.size(14.dp))
+                    else Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (i == current) Rc.bg else Rc.muted)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (ok || i == current) Rc.text else Rc.muted,
+                    )
+                    if (i == current || ok) Text(detail, style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+                }
             }
         }
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
-}
-
-/** done: true = ok, false = pendente, null = só uma dica (o app não tem como conferir). */
-@Composable
-private fun Step(title: String, done: Boolean?, body: String, action: @Composable () -> Unit) {
-    val colors = when (done) {
-        true -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        else -> CardDefaults.cardColors()
-    }
-    Card(modifier = Modifier.fillMaxWidth(), colors = colors) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(
-                    when (done) {
-                        true -> "✓ ok"
-                        false -> "pendente"
-                        null -> "dica"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (done == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
+    if (!done) {
+        when (state) {
+            ShizukuHelper.State.NOT_INSTALLED, ShizukuHelper.State.OUTDATED ->
+                SoftButton("Baixar o Shizuku", Modifier.fillMaxWidth(), onClick = onInstall)
+            ShizukuHelper.State.NOT_RUNNING -> SoftButton("Abrir o Shizuku", Modifier.fillMaxWidth(), onClick = onOpen)
+            ShizukuHelper.State.NEEDS_PERMISSION ->
+                SoftButton("Autorizar", Modifier.fillMaxWidth()) { ShizukuHelper.requestPermission() }
+            ShizukuHelper.State.READY -> SoftButton(if (busy) "Liberando…" else "Liberar", Modifier.fillMaxWidth(), enabled = !busy) {
+                busy = true
+                scope.launch {
+                    val err = ShizukuHelper.grantAll(context.packageName)
+                    message = err?.let { "Não deu certo: $it" } ?: "Pronto! As duas permissões foram liberadas."
+                    busy = false
+                    onRefresh()
+                }
             }
-            Text(body, style = MaterialTheme.typography.bodySmall)
-            action()
         }
-    }
-}
-
-@Composable
-private fun Command(cmd: String) {
-    val context = LocalContext.current
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
-        SelectionContainer {
+        if (state == ShizukuHelper.State.READY) {
             Text(
-                cmd,
+                "Comandos que o Resonare vai rodar:\n" +
+                    ShizukuHelper.commands(context.packageName).joinToString("\n") { it.joinToString(" ") },
+                style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(8.dp),
+                color = Rc.muted,
             )
         }
     }
-    OutlinedButton(onClick = { copy(context, cmd) }) { Text("Copiar comando") }
+    message?.let { Note(it, if (it.startsWith("Pronto")) Rc.cyan else Rc.warn) }
+}
+
+@Composable
+private fun AdbSteps(status: SetupStatus) {
+    val context = LocalContext.current
+    val pkg = context.packageName
+    val dumpCmd = "adb shell pm grant $pkg android.permission.DUMP"
+    val projectCmd = "adb shell appops set $pkg PROJECT_MEDIA allow"
+    var prepOpen by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Rc.surface)
+            .clickable { prepOpen = true }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Como preparar o computador", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text("Depuração USB + Platform Tools · 4 passos", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        }
+        Icon(RIcons.Chevron, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
+    }
+    if (prepOpen) InfoSheet(Infos.ADB) { prepOpen = false }
+    CommandCard("Silenciar o som original (DUMP)", dumpCmd, status.dump, Infos.DUMP)
+    CommandCard("Captura sem perguntar (PROJECT_MEDIA)", projectCmd, status.projectMedia, Infos.PROJECT_MEDIA)
+    SmallButton("Copiar os dois comandos") { copy(context, "$dumpCmd\n$projectCmd") }
+    Note("Depois de rodar, volte para o Resonare: os itens viram ✓ sozinhos. Se um continuar pendente, feche o Resonare e abra de novo.")
+}
+
+@Composable
+private fun CommandCard(title: String, cmd: String, ok: Boolean, info: InfoContent) {
+    val context = LocalContext.current
+    RCard(spacing = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+            InfoButton(info, size = 15.dp)
+            Spacer(Modifier.weight(1f))
+            if (ok) StatusBadge("✓ ok", Rc.cyan) else StatusBadge("pendente", Rc.warn)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Rc.bg)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(cmd, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Rc.cyan, lineHeight = 17.sp)
+            }
+            Text(
+                "Copiar",
+                Modifier.clickable { copy(context, cmd) }.padding(4.dp),
+                color = Rc.accent,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
 }
 
 private fun copy(context: Context, text: String) {
@@ -315,3 +515,4 @@ private fun copy(context: Context, text: String) {
         Toast.makeText(context, "Copiado", Toast.LENGTH_SHORT).show()
     }
 }
+

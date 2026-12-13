@@ -1,0 +1,327 @@
+package dev.aurelio.resonare
+
+/**
+ * Textos informativos de cada função. Saíram da tela e aparecem numa janela
+ * ao tocar no ⓘ (ou segurar a opção).
+ */
+internal object Infos {
+    private val captureYes = Where(Support.YES, "Modo captura", "Samsung Music, YouTube, jogos e a maioria dos apps")
+    private val sessionYes = Where(Support.YES, "Modo sessão", "Spotify e players que anunciam a sessão")
+    private fun sessionNo(detail: String) = Where(Support.NO, "Modo sessão (Spotify)", detail)
+    private fun sessionPartial(detail: String) = Where(Support.PARTIAL, "Modo sessão (Spotify)", detail)
+
+    val MASTER = InfoContent(
+        title = "Chave geral",
+        icon = RIcons.Power,
+        body = "Liga e desliga todo o processamento do Resonare. Desligado, você ouve o som original. " +
+            "Ligar de novo também reconecta o modo sessão (resolve quando o Android ou outro app tomou o controle do áudio).",
+    )
+
+    val EQ = InfoContent(
+        title = "Equalizador",
+        icon = RIcons.Eq,
+        body = "Gráfico: bandas fixas (5, 10, 15, 25 ou 31, as mesmas frequências do ViPER). Arraste cada banda; toque " +
+            "duas vezes para voltar a 0 dB. Trocar o número de bandas recalcula a curva sem mudar o som.\n\n" +
+            "Paramétrico: até 16 bandas livres, com tipo de filtro, frequência, ganho e Q. Toque num ponto da curva " +
+            "para escolher a banda.\n\n" +
+            "O gráfico mostra a curva do seu EQ e, tracejada, a correção do fone (AutoEQ), que entra antes dele. " +
+            "Pré-amp abaixa tudo para dar espaço aos reforços sem estourar.",
+        where = listOf(
+            Where(Support.YES, "Modo captura", "Curva exata"),
+            sessionPartial("O Android só aceita faixas: a curva vai em até 31 faixas, uma aproximação bem próxima"),
+        ),
+        tip = "Prefira cortar o que sobra a reforçar o que falta. Se reforçar muito, abaixe o pré-amp.",
+    )
+
+    val PARAMETRIC_Q = InfoContent(
+        title = "Q do filtro",
+        icon = RIcons.Eq,
+        body = "Sino (peaking): Q alto = sino estreito (para cortar uma ressonância); Q baixo = largo e suave.\n\n" +
+            "Prateleiras: Q 0,71 é a prateleira normal; acima disso a transição fica mais marcada.\n\n" +
+            "Passa-baixa e passa-alta: Q 0,71 corta sem pico; acima disso aparece um pico no corte.",
+    )
+
+    val PRESETS = InfoContent(
+        title = "Presets",
+        icon = RIcons.Save,
+        body = "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, crossfeed, alto-falante, volume e " +
+            "limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
+            "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
+            "entrou e o que foi ignorado antes de salvar.",
+    )
+
+    val BASS = InfoContent(
+        title = "Reforço de graves",
+        icon = RIcons.Bass,
+        body = "Reforça os graves até a frequência escolhida. O modo dinâmico segura o reforço quando o grave já está " +
+            "forte, para não distorcer.",
+        where = listOf(captureYes, sessionPartial("Funciona, mas sem o modo dinâmico")),
+        tip = "Fone: reforce embaixo (50 a 80 Hz). Alto-falante do celular: ele quase não toca abaixo de 150 Hz, então " +
+            "reforce mais alto (140 a 180 Hz) e deixe o dinâmico ligado.",
+    )
+
+    val CLARITY = InfoContent(
+        title = "Clarity",
+        icon = RIcons.Clarity,
+        body = "Deixa o som mais claro e com mais detalhe, como o ViPER Clarity.\n\n" +
+            "Natural: realça os agudos de leve.\nBrilho: além disso, gera harmônicos e dá \"ar\" até em gravação abafada.\n" +
+            "Presença: destaca a voz e o ataque dos instrumentos sem subir o chiado.",
+        where = listOf(captureYes, sessionPartial("Natural e Presença entram na curva do EQ; o Brilho soa como o Natural")),
+        tip = "Comece com 3 a 6 dB. Fone escuro ou abafado: Natural em 3 a 5 kHz. Voz e podcast: Presença em 2,5 a 3,5 kHz.",
+    )
+
+    fun compressor(sessionUnsupported: Boolean) = InfoContent(
+        title = "Compressor multibanda",
+        icon = RIcons.Compressor,
+        body = "Divide o som em graves, médios e agudos e comprime cada parte sozinha: o que é baixo sobe, o que é alto " +
+            "segura. Deixa o som mais \"cheio\" e constante, bom para ouvir com barulho em volta e no alto-falante do celular.\n\n" +
+            "Nos ajustes avançados: limiar (a partir de onde comprime), razão (quanto comprime: 4:1 = cada 4 dB acima do " +
+            "limiar viram 1) e ganho (sobe a banda depois de comprimir). Ataque curto segura picos; soltura longa soa mais natural.",
+        where = listOf(
+            captureYes,
+            if (sessionUnsupported) sessionNo("Este aparelho não aceita o compressor no modo sessão")
+            else sessionPartial("Depende do aparelho: alguns recusam"),
+        ),
+        tip = "Comece pelo \"Médio\". Se o som parecer \"respirar\" ou bombear, troque para \"Suave\".",
+    )
+
+    val LEVELER = InfoContent(
+        title = "Nivelador de volume",
+        icon = RIcons.Leveler,
+        body = "Deixa músicas e vídeos com volume parecido: o que está baixo sobe devagar, o que está alto desce.\n\n" +
+            "Alvo: o volume que ele busca. Sobe até: o máximo que ele pode aumentar. Velocidade: quão rápido ele corrige.",
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão")),
+        tip = "\"Normal\" serve para quase tudo. Use \"Lento\" em música, para não mexer na dinâmica de cada faixa.",
+    )
+
+    val LIMITER = InfoContent(
+        title = "Limitador",
+        icon = RIcons.Limiter,
+        body = "Nenhum pico passa do teto, então o som não estoura. \"Ganho\" é o maximizador: deixa o som mais alto " +
+            "sem estourar.\n\nSoltura curta = mais alto e mais \"apertado\"; longa = mais natural.",
+        where = listOf(captureYes, sessionYes),
+        tip = "Deixe ligado com teto em -1 dB: protege quando você reforça graves ou sobe o volume.",
+    )
+
+    val CROSSFEED = InfoContent(
+        title = "Crossfeed",
+        icon = RIcons.Crossfeed,
+        body = "No fone, cada ouvido só escuta o seu lado. O crossfeed passa um pouco de cada lado para o outro, como " +
+            "numa caixa de som: músicas com instrumento só de um lado cansam menos.\n\n" +
+            "Separação menor = mais mistura (som mais \"no meio\" da cabeça).",
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão")),
+        tip = "Use só no fone. Comece pelo \"Padrão\"; o \"Jan Meier\" é o mais forte.",
+    )
+
+    val SPEAKER = InfoContent(
+        title = "Otimização de alto-falante",
+        icon = RIcons.Phone,
+        body = "Para o alto-falante do celular, que quase não toca grave: corta o grave que ele não reproduz (só " +
+            "distorce e gasta volume), põe no lugar um grave \"virtual\" (harmônicos que o ouvido entende como grave) " +
+            "e segura o grave forte antes de ele distorcer.\n\n\"Só no alto-falante\" deixa a otimização em pausa no fone.",
+        where = listOf(captureYes, sessionPartial("Só o corte; grave virtual e proteção só no modo captura")),
+        tip = "O corte certo depende do aparelho: comece em 150 Hz e suba até o grave parar de \"vibrar\" ou distorcer " +
+            "no volume máximo. Combina com o reforço de graves em \"Alto-falante\".",
+    )
+
+    val OUTPUT = InfoContent(
+        title = "Volume e balanço",
+        icon = RIcons.Volume,
+        body = "Volume: ganho final do Resonare (acima de 0 dB, o limitador segura os picos).\n\nBalanço: puxa o som " +
+            "para um lado abaixando o outro, útil para fone com um lado mais fraco ou para ouvir melhor de um ouvido.",
+        where = listOf(captureYes, sessionYes),
+    )
+
+    val CORRECTION = InfoContent(
+        title = "Correção do fone (AutoEQ)",
+        icon = RIcons.Headphones,
+        body = "Escolha o modelo do seu fone e o Resonare aplica a correção medida pelo projeto AutoEQ, que deixa o " +
+            "fone perto da curva de referência (Harman). O seu EQ continua valendo por cima dela.\n\n" +
+            "Fica guardada no perfil da saída que está tocando: cada fone usa a sua correção. Presets não mexem nela.\n\n" +
+            "\"Importar .txt\" aceita o ParametricEQ.txt do AutoEQ ou uma configuração do Equalizer APO. Dados do " +
+            "AutoEQ (Jaakko Pasanen, licença MIT), embutidos no app: funciona sem internet.",
+        where = listOf(
+            Where(Support.YES, "Modo captura", "Correção exata"),
+            sessionPartial("Os filtros estreitos ficam aproximados (o Android só aceita faixas)"),
+        ),
+        tip = "Se o seu fone não está no banco, teste um modelo irmão da mesma marca com cuidado: variações como Pro e Pro+ soam diferente.",
+    )
+
+    val OUTPUT_PROFILES = InfoContent(
+        title = "Perfis por saída",
+        icon = RIcons.Headphones,
+        body = "Ligado: o que você ajusta fica guardado para a saída que está tocando (alto-falante, fone com fio, cada " +
+            "fone Bluetooth), um som para cada perfil por conteúdo. Ao conectar ou desconectar, o Resonare troca " +
+            "sozinho para os ajustes daquela saída. Uma saída nova começa com o som que estava tocando.\n\n" +
+            "\"Usar aqui\" copia o perfil daquela saída para a atual. \"Esquecer\" apaga todos os perfis da saída.",
+    )
+
+    val CONTENT = InfoContent(
+        title = "Perfis por conteúdo",
+        icon = RIcons.Effects,
+        body = "Cada perfil é um som separado, como no Dolby. Os prontos (Música, Filme e vídeo, Jogo, Voz e podcast) " +
+            "começam com um ajuste pensado para aquele tipo de conteúdo, e o que você mexer fica guardado no perfil. " +
+            "O Personalizado é o seu som de sempre.\n\nPresets e \"Zerar tudo\" mudam o som do perfil atual. A correção " +
+            "do fone vale em todos os perfis da saída.",
+    )
+
+    val CONTENT_AUTO = InfoContent(
+        title = "Troca automática de perfil",
+        icon = RIcons.Effects,
+        body = "Troca o perfil pelo app que está tocando. Ex.: Spotify vira Música, YouTube e Netflix viram Filme e " +
+            "vídeo, jogos viram Jogo, Pocket Casts vira Voz e podcast. Se você escolher um perfil na mão, ele fica até " +
+            "tocar outro app.\n\nPara saber qual app toca cada som, ajuda ter a permissão DUMP (a mesma do modo " +
+            "captura). Sem ela, o Resonare só vê o tipo de áudio que o app declara.",
+    )
+
+    val SESSION = InfoContent(
+        title = "Modo sessão",
+        icon = RIcons.Wave,
+        body = "Usa o efeito do próprio Android nos players que anunciam a sessão de áudio. É o caminho do Spotify, que " +
+            "bloqueia a captura. Abra o player, dê play e veja se ele aparece na lista.\n\nAlguns efeitos não existem " +
+            "neste modo (nivelador, crossfeed, Brilho, grave virtual) e o EQ vai em faixas.",
+        tip = "Se um player aparecer \"sem EQ\", feche ele (deslize nos recentes) e abra de novo.",
+    )
+
+    val CAPTURE = InfoContent(
+        title = "Modo captura",
+        icon = RIcons.Wave,
+        body = "Captura o som dos outros apps, processa no núcleo C++ do Resonare e toca de novo. Tem todos os efeitos " +
+            "e a curva exata. Spotify e Chrome bloqueiam a captura e ficam de fora (o Spotify usa o modo sessão).",
+        tip = "Com a permissão PROJECT_MEDIA o Android para de perguntar \"Iniciar gravação?\" toda vez.",
+    )
+
+    val MUTE = InfoContent(
+        title = "Silenciar o som original",
+        icon = RIcons.Volume,
+        body = "No modo captura, o Resonare toca o som processado, mas o original continua tocando. Esta opção " +
+            "silencia o original dos apps capturados, para você não ouvir os dois (som duplicado, com eco). " +
+            "Precisa da permissão DUMP e de Android 12 ou mais novo.",
+    )
+
+    val RESET_ALL = InfoContent(
+        title = "Zerar tudo",
+        icon = RIcons.Reset,
+        body = "Volta o perfil atual ao padrão: EQ plano; graves, clarity, compressor, nivelador, crossfeed e " +
+            "alto-falante desligados; volume 0 dB e balanço no centro; limitador de fábrica. A chave geral fica como está.",
+    )
+
+    // ---- Configuração inicial ----
+
+    val NOTIFICATIONS = InfoContent(
+        title = "Notificações e áudio",
+        icon = RIcons.Bell,
+        kicker = "PARA QUE SERVE",
+        body = "Gravar áudio: o modo captura lê o som dos outros apps para processar. Nada é gravado nem enviado para " +
+            "lugar nenhum.\n\nNotificações: o modo captura roda como serviço e mostra uma notificação fixa com o botão " +
+            "Parar. Sem ela, o Android pode encerrar a captura.",
+    )
+
+    val BATTERY = InfoContent(
+        title = "Bateria sem restrições",
+        icon = RIcons.Battery,
+        kicker = "PARA QUE SERVE",
+        body = "A One UI da Samsung fecha apps em segundo plano para economizar bateria. O modo sessão (Spotify) só " +
+            "funciona com o Resonare vivo, e a captura pode cair.\n\nToque em Liberar e escolha Permitir. Se o celular " +
+            "abrir a lista de apps, procure o Resonare e marque \"Sem restrições\".",
+    )
+
+    val SAMSUNG = InfoContent(
+        title = "Efeitos da Samsung",
+        icon = RIcons.Settings,
+        kicker = "DICA",
+        body = "Dolby Atmos, Equalizador e Adapt Sound da Samsung disputam o áudio com o Resonare e mudam o som. Em " +
+            "Qualidade de som e efeitos, desligue o Dolby Atmos, deixe o Equalizador em Normal e desligue o Adapt Sound.",
+    )
+
+    val ADVANCED = InfoContent(
+        title = "Permissões avançadas",
+        icon = RIcons.Shield,
+        kicker = "PARA QUE SERVEM",
+        body = "Duas permissões o Android não deixa nenhum app pedir sozinho, nem com a sua autorização: só o \"modo de " +
+            "depuração\" do sistema pode dá-las. Elas são opcionais, mas melhoram muito o modo captura.\n\n" +
+            "Há dois jeitos de dar, e você só precisa fazer uma vez (as permissões continuam depois de reiniciar o " +
+            "celular e de atualizar o Resonare): sem computador, pelo Shizuku, ou com computador, pelo ADB.",
+    )
+
+    val DUMP = InfoContent(
+        title = "Silenciar o som original (DUMP)",
+        icon = RIcons.Volume,
+        kicker = "PARA QUE SERVE",
+        body = "No modo captura, o Resonare toca o som processado, mas o original continua tocando: sem esta " +
+            "permissão você ouve os dois (som duplicado, com eco). Com ela, o app descobre quais apps estão tocando e " +
+            "silencia o original deles. Também ajuda a troca automática de perfil. Precisa de Android 12 ou mais novo.",
+    )
+
+    val PROJECT_MEDIA = InfoContent(
+        title = "Captura sem perguntar (PROJECT_MEDIA)",
+        icon = RIcons.Wave,
+        kicker = "PARA QUE SERVE",
+        body = "Sem esta, o Android pergunta \"Iniciar gravação ou transmissão?\" a cada vez que você liga a captura. " +
+            "Com ela, a captura liga direto.",
+    )
+
+    val SHIZUKU = InfoContent(
+        title = "Shizuku",
+        icon = RIcons.Shield,
+        kicker = "COMO FUNCIONA",
+        body = "1. Instale o Shizuku (gratuito, na Play Store).\n" +
+            "2. Abra o Shizuku e siga \"Iniciar via Depuração sem fio\": ele pede para ativar as Opções do " +
+            "desenvolvedor (Configurações > Sobre o telefone > Informações do software > toque 7 vezes em Número de " +
+            "compilação) e a Depuração sem fio, e para parear com um código. Precisa estar num Wi-Fi.\n" +
+            "3. Volte aqui, autorize o Resonare e toque em Liberar.\n\n" +
+            "Depois de reiniciar o celular o Shizuku para, mas você só precisa dele de novo se quiser liberar outra vez.",
+    )
+
+    val ADB = InfoContent(
+        title = "Como preparar o computador",
+        icon = RIcons.Usb,
+        kicker = "PASSO A PASSO",
+        body = "1. No celular: Configurações > Sobre o telefone > Informações do software > toque 7 vezes em Número " +
+            "de compilação. Isso libera as Opções do desenvolvedor.\n" +
+            "2. Em Opções do desenvolvedor, ative a Depuração USB.\n" +
+            "3. No computador, instale o Android Platform Tools (o programa adb) e ligue o celular no USB. Aceite a " +
+            "pergunta \"Permitir depuração USB?\" no celular.\n" +
+            "4. Rode os comandos num terminal (Prompt de Comando ou PowerShell, na pasta do adb).\n\n" +
+            "Depois de rodar, volte para o Resonare: os itens viram ✓ sozinhos. Se um continuar pendente, feche o " +
+            "Resonare e abra de novo.",
+    )
+
+    /** O quadro "É seguro?": o Aurélio quer este texto completo e claro. */
+    val SAFETY = InfoContent(
+        title = "É seguro? Pode estragar o celular?",
+        icon = RIcons.Shield,
+        kicker = "PERMISSÕES AVANÇADAS",
+        subtitle = "É seguro, e não danifica o aparelho.",
+        body = "",
+        points = listOf(
+            "Não é root" to "Não desbloqueia nada, não mexe no sistema, não apaga dados, não afeta a garantia nem o " +
+                "Knox da Samsung. As atualizações do Android continuam normais.",
+            "Recurso oficial do Android" to "A Depuração USB/sem fio é um recurso oficial do Android para " +
+                "desenvolvedores, o mesmo que o Android Studio usa.",
+            "Shizuku é aberto e conhecido" to "Gratuito e de código aberto (github.com/RikkaApps/Shizuku), usado há " +
+                "anos por apps conhecidos como o RootlessJamesDSP. Ele só faz o que o computador faria pelo ADB.",
+            "Só dois comandos, só para o áudio" to "O Resonare roda apenas os dois comandos mostrados nesta tela, nada " +
+                "além disso. As duas permissões só servem para o áudio. O Resonare não envia nada para a internet.",
+            "Dá para desfazer" to "Desinstalar o Resonare remove as duas permissões. Depois de liberar, você pode parar " +
+                "ou desinstalar o Shizuku e desligar a Depuração sem fio.",
+        ),
+    )
+
+    val USAGE_ACCESS = InfoContent(
+        title = "Acesso aos dados de uso",
+        icon = RIcons.Shield,
+        kicker = "OPCIONAL",
+        subtitle = "É seguro: é um acesso oficial do Android.",
+        body = "Deixa o Resonare saber qual app está na tela. Ajuda quando dois apps tocam ao mesmo tempo e quando não " +
+            "há a permissão DUMP. A troca automática funciona sem isso.",
+        points = listOf(
+            "Só o nome do app" to "O Resonare só lê o nome do app que está na tela, para escolher o perfil. Não lê " +
+                "mensagens, telas, senhas nem o que você digita.",
+            "Nada sai do celular" to "Nada é guardado nem enviado: o Resonare não tem permissão de internet.",
+            "Sem root" to "Não é root, não mexe no sistema e não afeta a garantia. É o mesmo acesso que apps de " +
+                "bem-estar digital usam (Configurações > Apps > Acesso especial > Acesso aos dados de uso).",
+            "Reversível" to "Desligue na mesma tela quando quiser, ou desinstale o app.",
+        ),
+    )
+}
