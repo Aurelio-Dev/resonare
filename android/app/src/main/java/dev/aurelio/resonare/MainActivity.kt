@@ -58,6 +58,7 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.audio.SessionRecovery
+import dev.aurelio.resonare.settings.SettingsStore
 import dev.aurelio.resonare.setup.SetupScreen
 import dev.aurelio.resonare.setup.SetupStatus
 import dev.aurelio.resonare.setup.ShizukuHelper
@@ -141,6 +142,16 @@ class MainActivity : ComponentActivity() {
         // Pode ter perdido o anúncio do player enquanto o app estava fechado.
         val ctx = applicationContext
         Thread { SessionRecovery.recover(ctx) }.start()
+        // A saída pode ter mudado pelo painel do sistema sem conectar/desconectar nada.
+        (application as ResonareApp).outputs.check()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Garante a gravação antes de o sistema poder fechar o app.
+        val ctx = applicationContext
+        val state = SettingsStore.snapshot()
+        Thread { SettingsStore.save(ctx, state) }.start()
     }
 
     private fun refreshSetup() {
@@ -237,6 +248,8 @@ fun HomeScreen(
                 ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
             }) { Text("Zerar tudo") }
         }
+        PresetsCard()
+        OutputProfilesCard()
         EqCard()
         BassCard()
         CompressorCard()
@@ -652,7 +665,7 @@ private fun CaptureCard(onStart: () -> Unit, onStop: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -662,7 +675,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
