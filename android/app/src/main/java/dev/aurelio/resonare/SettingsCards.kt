@@ -1,14 +1,28 @@
 package dev.aurelio.resonare
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,68 +41,102 @@ import dev.aurelio.resonare.settings.UserPreset
 import kotlinx.coroutines.flow.update
 
 /**
- * Presets do usuário: salvar o som atual com um nome, aplicar, renomear, apagar,
- * exportar e importar (do Resonare e do ViPER4Android).
+ * Barra de presets da aba EQ: o seletor (abre a lista de presets), salvar o som
+ * atual e zerar o EQ. Aplicar, renomear, apagar, exportar e importar (do
+ * Resonare e do ViPER4Android) ficam na janela da lista.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PresetsCard(
+internal fun PresetBar(
     onImport: () -> Unit,
     onExportFile: (List<UserPreset>) -> Unit,
     onShare: (List<UserPreset>) -> Unit,
+    onResetEq: () -> Unit,
 ) {
     val eq by ResonareState.eq.collectAsState()
     val presets by ResonareState.presets.collectAsState()
     val active = Presets.active(presets, eq)
     var saving by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<UserPreset?>(null) }
     var deleting by remember { mutableStateOf<UserPreset?>(null) }
     var exporting by remember { mutableStateOf(false) }
 
-    Section("Presets") {
-        Text(
-            "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, crossfeed, alto-falante, volume e " +
-                "limitador) com um nome e " +
-                "volte para ele com um toque. A chave geral não muda ao aplicar.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (presets.isEmpty()) {
-            Text("Nenhum preset salvo ainda.", style = MaterialTheme.typography.bodyMedium)
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.forEach { p ->
-                    val apply = { ResonareState.eq.value = Presets.apply(p, ResonareState.eq.value) }
-                    if (p.id == active?.id) Button(onClick = apply) { Text(p.name) }
-                    else OutlinedButton(onClick = apply) { Text(p.name) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            onClick = { listing = true },
+            shape = RoundedCornerShape(16.dp),
+            color = Rc.surface,
+            modifier = Modifier.weight(1f).height(52.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Preset", style = MaterialTheme.typography.labelSmall, color = Rc.muted)
+                    Text(
+                        active?.name ?: if (presets.isEmpty()) "Nenhum salvo" else "Som atual (não salvo)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
-            }
-            Text(
-                active?.let { "Tocando: ${it.name}" } ?: "Som atual não está salvo em nenhum preset.",
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { saving = true }) { Text("Salvar som atual") }
-            if (presets.isNotEmpty()) {
-                OutlinedButton(onClick = { managing = !managing }) { Text(if (managing) "Pronto" else "Gerenciar") }
+                Icon(RIcons.Down, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onImport) { Text("Importar") }
-            if (presets.isNotEmpty()) OutlinedButton(onClick = { exporting = true }) { Text("Exportar") }
-        }
-        Text(
-            "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). " +
-                "Você vê o que entrou e o que foi ignorado antes de salvar.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (managing) {
-            presets.forEach { p ->
+        IconSquare(RIcons.Save, "Salvar som atual") { saving = true }
+        IconSquare(RIcons.Reset, "Zerar EQ", onClick = onResetEq)
+    }
+
+    if (listing) {
+        val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { listing = false; managing = false }, sheetState = state, containerColor = Rc.surface) {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { renaming = p }) { Text("Renomear") }
-                    TextButton(onClick = { deleting = p }) { Text("Apagar") }
+                    TitleInfo("Presets", Infos.PRESETS, Modifier.weight(1f))
+                    if (presets.isNotEmpty()) {
+                        TextButton(onClick = { managing = !managing }) { Text(if (managing) "Pronto" else "Gerenciar") }
+                    }
+                }
+                if (presets.isEmpty()) {
+                    Text("Nenhum preset salvo ainda.", style = MaterialTheme.typography.bodyMedium, color = Rc.muted)
+                }
+                presets.forEach { p ->
+                    val isActive = p.id == active?.id
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isActive) Rc.accentSoft else Rc.surface2)
+                            .clickable(enabled = !managing) { ResonareState.eq.value = Presets.apply(p, ResonareState.eq.value) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            p.name,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isActive) Rc.accent else Rc.text,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (managing) {
+                            TextButton(onClick = { renaming = p }) { Text("Renomear") }
+                            TextButton(onClick = { deleting = p }) { Text("Apagar", color = Rc.warn) }
+                        } else if (isActive) {
+                            Icon(RIcons.Check, "Tocando", tint = Rc.accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                PrimaryButton("Salvar som atual", Modifier.fillMaxWidth()) { saving = true }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton("Importar", Modifier.weight(1f)) { listing = false; onImport() }
+                    SoftButton("Exportar", Modifier.weight(1f), enabled = presets.isNotEmpty()) { exporting = true }
                 }
             }
         }
@@ -199,28 +247,29 @@ internal fun OutputProfilesCard() {
     val profiles by ResonareState.outputProfiles.collectAsState()
     val mode by ResonareState.contentMode.collectAsState()
 
-    Section("Perfis por saída") {
-        LabeledSwitch("Cada saída lembra seus ajustes", enabled) { ResonareState.profilesEnabled.value = it }
-        Text(
-            "Ligado: o que você ajusta fica guardado para a saída que está tocando (alto-falante, fone com " +
-                "fio, cada fone Bluetooth), um som para cada perfil por conteúdo. Ao conectar ou desconectar, " +
-                "o Resonare troca sozinho para os ajustes daquela saída, no mesmo perfil. Uma saída nova " +
-                "começa com o som que estava tocando.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            current?.let { "Tocando em: ${it.name} (${it.kind.label})" } ?: "Saída atual: ainda não sei",
-            style = MaterialTheme.typography.bodyMedium,
+    SettingsGroup("Perfis por saída") {
+        SettingsItem(
+            title = "Cada saída lembra seus ajustes",
+            detail = "EQ, efeitos e correção por aparelho",
+            checked = enabled,
+            onCheckedChange = { ResonareState.profilesEnabled.value = it },
+            info = Infos.OUTPUT_PROFILES,
+            divider = enabled && profiles.isNotEmpty(),
         )
         if (enabled) {
-            OutputProfiles.sorted(profiles).forEach { p ->
+            val list = OutputProfiles.sorted(profiles)
+            list.forEachIndexed { i, p ->
                 val isCurrent = p.device.key == current?.key
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.device.name)
+                        Text(p.device.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             p.device.kind.label + if (isCurrent) " · agora" else "",
                             style = MaterialTheme.typography.bodySmall,
+                            color = if (isCurrent) Rc.cyan else Rc.muted,
                         )
                     }
                     if (!isCurrent) {
@@ -233,15 +282,11 @@ internal fun OutputProfilesCard() {
                         }
                         TextButton(onClick = {
                             ResonareState.outputProfiles.update { OutputProfiles.forget(it, p.device.key) }
-                        }) { Text("Esquecer") }
+                        }) { Text("Esquecer", color = Rc.muted) }
                     }
                 }
+                if (i < list.lastIndex) HorizontalDivider(color = Rc.outline, modifier = Modifier.padding(horizontal = 16.dp))
             }
-            Text(
-                "\"Usar aqui\" copia o perfil ${mode.label} daquela saída para a atual. \"Esquecer\" apaga " +
-                    "todos os perfis da saída: na próxima conexão ela começa com o som que estiver tocando.",
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
     }
 }

@@ -1,0 +1,69 @@
+package dev.aurelio.resonare
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** Ícones de traço (24x24), os mesmos do Figma. Sem depender da biblioteca de ícones. */
+internal object RIcons {
+    private fun circle(cx: Float, cy: Float, r: Float) =
+        "M${cx - r},${cy}a$r,$r 0 1,0 ${2 * r},0a$r,$r 0 1,0 ${-2 * r},0"
+
+    private fun icon(name: String, vararg paths: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            paths.forEach {
+                addPath(
+                    pathData = addPathNodes(it),
+                    fill = null,
+                    stroke = SolidColor(Color.White),
+                    strokeLineWidth = 2f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+
+    val Home = icon("home", "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z")
+    val Eq = icon(
+        "eq", "M6 4v6M6 14v6M12 4v2M12 10v10M18 4v10M18 18v2",
+        circle(6f, 12f, 2f), circle(12f, 8f, 2f), circle(18f, 16f, 2f),
+    )
+    val Effects = icon(
+        "effects", "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z",
+        "M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z",
+    )
+    val Headphones = icon(
+        "headphones", "M4 15v-3a8 8 0 0 1 16 0v3", "M4 15h3v6H5a1 1 0 0 1-1-1z", "M20 15h-3v6h2a1 1 0 0 0 1-1z",
+    )
+    val Settings = icon("settings", circle(12f, 12f, 3f), circle(12f, 12f, 7f), "M12 2v3M12 19v3M2 12h3M19 12h3")
+    val Info = icon("info", circle(12f, 12f, 9f), "M12 11v5M12 8h.01")
+    val Bass = icon("bass", "M4 9v6h4l5 4V5L8 9z", "M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12")
+    val Clarity = icon("clarity", "M12 3v18M8 7v10M16 7v10M4 10v4M20 10v4")
+    val Compressor = icon("compressor", "M3 12h4l2-6 4 12 2-6h6")
+    val Leveler = icon("leveler", "M5 10v4M9 8v8M13 8v8M17 8v8M21 10v4")
+    val Limiter = icon("limiter", "M3 5h18", "M4 19l3-8 3 5 3-9 3 7 2-3 2 3")
+    val Crossfeed = icon("crossfeed", "M5 8h13l-3-3M19 16H6l3 3")
+    val Phone = icon("phone", "M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M12 17h.01")
+    val Volume = icon("volume", "M4 9v6h4l5 4V5L8 9z", "M17 9l4 6M21 9l-4 6")
+    val Chevron = icon("chevron", "m9 18 6-6-6-6")
+    val Down = icon("down", "m6 9 6 6 6-6")
+    val Power = icon("power", "M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0")
+    val Plus = icon("plus", "M12 5v14M5 12h14")
+    val Bluetooth = icon("bt", "m7 7 10 10-5 4V3l5 4L7 17")
+    val Usb = icon("usb", "M12 3v14", "M9 6l3-3 3 3", "M8 12v2l4 3 4-3v-3", circle(12f, 19f, 2f))
+    val Save = icon("save", "M5 3h11l3 3v15H5z", "M8 3v6h7V3M8 21v-7h8v7")
+    val Reset = icon("reset", "M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5")
+    val Shield = icon("shield", "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z", "m8.5 12 2.5 2.5 4.5-5")
+    val Check = icon("check", "m5 12 5 5 9-10")
+    val Close = icon("close", "M6 6l12 12M18 6 6 18")
+    val Wave = icon("wave", "M3 14 C6 14 7 8 9.5 8 S12 17 14.5 17 17 11 21 11")
+    val Battery = icon("battery", "M7 4h10a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M10 2h4", "M9 12h6M9 16h6")
+    val Bell = icon("bell", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 21h4")
+    val Copy = icon("copy", "M9 9h11v11H9z", "M5 15H4V4h11v1")
+    val Upload = icon("upload", "M12 16V4M7 9l5-5 5 5", "M4 20h16")
+    val Download = icon("download", "M12 4v12M7 11l5 5 5-5", "M4 20h16")
+}
