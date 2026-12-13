@@ -53,6 +53,7 @@ import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.setup.SetupScreen
 import dev.aurelio.resonare.setup.SetupStatus
+import dev.aurelio.resonare.setup.ShizukuHelper
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -102,6 +103,11 @@ class MainActivity : ComponentActivity() {
                             onRequestPermissions = ::requestSetupPermissions,
                             onBattery = ::requestBatteryExemption,
                             onOpenSoundSettings = { open(Intent(Settings.ACTION_SOUND_SETTINGS)) },
+                            onInstallShizuku = ::openShizukuStore,
+                            onOpenShizuku = {
+                                packageManager.getLaunchIntentForPackage(ShizukuHelper.PACKAGE)?.let { open(it) }
+                            },
+                            onRefresh = ::refreshSetup,
                             onDone = ::closeSetup,
                             modifier = Modifier.padding(padding),
                         )
@@ -122,7 +128,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // O usuário pode ter voltado das configurações ou rodado um comando no ADB.
+        // O usuário pode ter voltado das configurações, do Shizuku ou rodado um comando no ADB.
+        ShizukuHelper.refresh()
         refreshSetup()
     }
 
@@ -157,6 +164,13 @@ class MainActivity : ComponentActivity() {
     private fun requestBatteryExemption() {
         val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
         if (!open(direct)) open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+
+    private fun openShizukuStore() {
+        val market = Intent(Intent.ACTION_VIEW, "market://details?id=${ShizukuHelper.PACKAGE}".toUri())
+        if (!open(market)) {
+            open(Intent(Intent.ACTION_VIEW, "https://shizuku.rikka.app/download/".toUri()))
+        }
     }
 
     private fun open(intent: Intent): Boolean = try {

@@ -21,12 +21,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * Configuração inicial: explica e pede cada permissão que o app usa, mostra o
@@ -40,6 +47,9 @@ fun SetupScreen(
     onRequestPermissions: () -> Unit,
     onBattery: () -> Unit,
     onOpenSoundSettings: () -> Unit,
+    onInstallShizuku: () -> Unit,
+    onOpenShizuku: () -> Unit,
+    onRefresh: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -104,11 +114,27 @@ fun SetupScreen(
             OutlinedButton(onClick = onOpenSoundSettings) { Text("Abrir configurações de som") }
         }
 
-        Text("Pelo computador (ADB, uma vez só)", style = MaterialTheme.typography.titleMedium)
+        Text("Permissões avançadas (opcionais)", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Duas permissões o Android não deixa nenhum app pedir sozinho: elas só podem ser dadas por um " +
-                "computador, pelo ADB. São opcionais, mas melhoram muito o modo captura. Você só faz isso " +
-                "uma vez: as atualizações do Resonare instalam por cima e mantêm as permissões.\n\n" +
+            "Duas permissões o Android não deixa nenhum app pedir sozinho, nem com a sua autorização: só o " +
+                "\"modo de depuração\" do sistema pode dá-las. Elas são opcionais, mas melhoram muito o modo " +
+                "captura:\n" +
+                "• DUMP: deixa o Resonare ver quais apps estão tocando, para silenciar o som original deles " +
+                "(sem ela você ouve o som duplicado).\n" +
+                "• PROJECT_MEDIA: o Android para de perguntar \"Iniciar gravação?\" toda vez que a captura liga.\n\n" +
+                "Há dois jeitos de dar, e você só precisa fazer uma vez (as permissões continuam depois de " +
+                "reiniciar o celular e de atualizar o Resonare):\n" +
+                "1. Sem computador, pelo Shizuku (logo abaixo).\n" +
+                "2. Com computador, pelo ADB (mais abaixo).",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        val adbDone = status.dump && status.projectMedia
+        SafetyNote()
+        ShizukuStep(adbDone, onInstallShizuku, onOpenShizuku, onRefresh)
+
+        Text("Com computador (ADB)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Se preferir não instalar o Shizuku, dá para rodar os mesmos dois comandos pelo computador.\n\n" +
                 "Como preparar:\n" +
                 "1. No celular: Configurações > Sobre o telefone > Informações do software > toque 7 vezes " +
                 "em Número de compilação. Isso libera as Opções do desenvolvedor.\n" +
@@ -148,6 +174,92 @@ fun SetupScreen(
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
             Text(if (status.pending == 0) "Tudo pronto, continuar" else "Continuar (dá para voltar depois)")
         }
+    }
+}
+
+@Composable
+private fun SafetyNote() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("É seguro? Pode estragar o celular?", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "É seguro, e não danifica o aparelho:\n" +
+                    "• Não é root e não desbloqueia nada. Não mexe no sistema, não apaga dados, não afeta a " +
+                    "garantia nem o Knox da Samsung, e as atualizações do Android continuam normais.\n" +
+                    "• A Depuração USB/sem fio é um recurso oficial do Android para desenvolvedores, o mesmo " +
+                    "que o Android Studio usa.\n" +
+                    "• O Shizuku é um app gratuito e de código aberto (github.com/RikkaApps/Shizuku), usado há " +
+                    "anos por apps conhecidos como o RootlessJamesDSP. Ele só faz o que o computador faria pelo ADB.\n" +
+                    "• O Resonare roda apenas os dois comandos mostrados nesta tela, nada além disso. As duas " +
+                    "permissões só servem para o áudio. O Resonare não envia nada para a internet.\n" +
+                    "• É reversível: desinstalar o Resonare remove as duas permissões. Depois de liberar, você " +
+                    "pode parar ou desinstalar o Shizuku e desligar a Depuração sem fio.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShizukuStep(
+    done: Boolean,
+    onInstall: () -> Unit,
+    onOpen: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val context = LocalContext.current
+    val state by ShizukuHelper.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val body = when (state) {
+        ShizukuHelper.State.NOT_INSTALLED ->
+            "1. Instale o Shizuku (gratuito, na Play Store).\n" +
+                "2. Abra o Shizuku e siga \"Iniciar via Depuração sem fio\": ele pede para ativar as Opções " +
+                "do desenvolvedor (Configurações > Sobre o telefone > Informações do software > toque 7 vezes " +
+                "em Número de compilação) e a Depuração sem fio, e para parear com um código. Precisa estar " +
+                "num Wi-Fi.\n" +
+                "3. Volte aqui e toque em Liberar."
+        ShizukuHelper.State.NOT_RUNNING ->
+            "O Shizuku está instalado, mas não está rodando. Abra o Shizuku e toque em Iniciar (via " +
+                "Depuração sem fio). Depois de reiniciar o celular ele para, mas você só precisa dele de novo " +
+                "se quiser liberar outra vez."
+        ShizukuHelper.State.OUTDATED -> "Seu Shizuku é antigo. Atualize pela Play Store e abra de novo."
+        ShizukuHelper.State.NEEDS_PERMISSION ->
+            "O Shizuku está rodando. Toque em Autorizar: o Shizuku vai perguntar se o Resonare pode usá-lo. " +
+                "Escolha Permitir."
+        ShizukuHelper.State.READY ->
+            "Tudo pronto. Toque em Liberar e o Resonare roda os dois comandos pelo Shizuku:\n" +
+                ShizukuHelper.commands(context.packageName).joinToString("\n") { "  " + it.joinToString(" ") }
+    }
+
+    Step(title = "Sem computador: Shizuku (recomendado)", done = done, body = body) {
+        if (!done) {
+            when (state) {
+                ShizukuHelper.State.NOT_INSTALLED, ShizukuHelper.State.OUTDATED ->
+                    Button(onClick = onInstall) { Text("Baixar o Shizuku") }
+                ShizukuHelper.State.NOT_RUNNING -> Button(onClick = onOpen) { Text("Abrir o Shizuku") }
+                ShizukuHelper.State.NEEDS_PERMISSION ->
+                    Button(onClick = { ShizukuHelper.requestPermission() }) { Text("Autorizar") }
+                ShizukuHelper.State.READY -> Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val err = ShizukuHelper.grantAll(context.packageName)
+                            message = err?.let { "Não deu certo: $it" } ?: "Pronto! As duas permissões foram liberadas."
+                            busy = false
+                            onRefresh()
+                        }
+                    },
+                ) { Text(if (busy) "Liberando…" else "Liberar") }
+            }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

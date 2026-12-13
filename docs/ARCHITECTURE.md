@@ -117,6 +117,10 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   permissão DUMP via ADB e Android 12+) e anexa nelas um `DynamicsProcessing`
   com ganho -200 dB e prioridade máxima. A captura pega o áudio antes desse
   efeito. Apps que bloqueiam captura não são silenciados (ficariam mudos).
+- Sem computador: a configuração inicial também libera DUMP e PROJECT_MEDIA
+  pelo **Shizuku** (app de código aberto que roda um serviço com as permissões
+  do ADB, iniciado pela Depuração sem fio do Android 11+). O Resonare roda pelo
+  Shizuku só `pm grant ... DUMP` e `appops set ... PROJECT_MEDIA allow`.
 - Limites conhecidos: apps que proíbem captura (ex.: Spotify e Chrome,
   segundo o RootlessJamesDSP) ficam de fora, e há latência extra. Por isso o
   modo sessão continua necessário: ele cobre o Spotify.
