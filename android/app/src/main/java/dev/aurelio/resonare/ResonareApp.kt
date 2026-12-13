@@ -3,11 +3,16 @@ package dev.aurelio.resonare
 import android.app.Application
 import android.content.IntentFilter
 import android.media.audiofx.AudioEffect
+import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.aurelio.resonare.audio.AudioSessionReceiver
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.SessionEffectController
 import dev.aurelio.resonare.audio.SessionRecovery
+import dev.aurelio.resonare.settings.AudioOutputs
+import dev.aurelio.resonare.settings.OutputDevice
+import dev.aurelio.resonare.settings.OutputProfiles
+import dev.aurelio.resonare.settings.SettingsStore
 import dev.aurelio.resonare.setup.ShizukuHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +26,15 @@ class ResonareApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val sessionController = SessionEffectController()
 
+    lateinit var outputs: AudioOutputs
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        // Primeiro de tudo: os ajustes salvos (antes de o modo sessão ou a captura usarem o EQ).
+        SettingsStore.load(this)
+        SettingsStore.autoSave(this, scope)
+        startOutputProfiles()
         ShizukuHelper.init(this)
 
         // Anúncios de sessão chegam por broadcast implícito: precisa de registro em tempo de execução.
@@ -54,6 +66,47 @@ class ResonareApp : Application() {
                     ResonareState.attachedSessions.value = sessionController.attachedSessions
                     ResonareState.sessionProblems.value = sessionController.problems.toMap()
                 }
+        }
+    }
+
+    /**
+     * Perfis por saída: o que o usuário mexe vai para o perfil da saída atual;
+     * ao trocar de saída entram os ajustes da nova (com rampa, sem estalo).
+     */
+    private fun startOutputProfiles() {
+        scope.launch {
+            ResonareState.eq.collect { eq ->
+                val device = ResonareState.currentOutput.value ?: return@collect
+                if (!ResonareState.profilesEnabled.value) return@collect
+                ResonareState.outputProfiles.value = OutputProfiles.store(ResonareState.outputProfiles.value, device, eq)
+            }
+        }
+        scope.launch {
+            // Ligar os perfis: a saída atual fica com o que está tocando agora.
+            ResonareState.profilesEnabled.collect { on ->
+                val device = ResonareState.currentOutput.value
+                if (on && device != null) {
+                    ResonareState.outputProfiles.value =
+                        OutputProfiles.store(ResonareState.outputProfiles.value, device, ResonareState.eq.value)
+                }
+            }
+        }
+        outputs = AudioOutputs(this, ::onOutputChanged)
+        outputs.start()
+    }
+
+    private fun onOutputChanged(device: OutputDevice) {
+        val from = ResonareState.currentOutput.value
+        if (ResonareState.profilesEnabled.value) {
+            val result = OutputProfiles.switch(ResonareState.outputProfiles.value, from, device, ResonareState.eq.value)
+            ResonareState.outputProfiles.value = result.profiles
+            ResonareState.currentOutput.value = device
+            result.apply?.let {
+                Log.i("Resonare", "Perfil de \"${device.name}\" aplicado")
+                ResonareState.eq.value = it
+            }
+        } else {
+            ResonareState.currentOutput.value = device
         }
     }
 }

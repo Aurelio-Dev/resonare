@@ -218,6 +218,44 @@ Roteiro no S25 Ultra (uns 15 minutos):
 8. **Zerar tudo.** Com tudo ligado, toque em **Zerar tudo**: os três cartões
    novos desligam, sem estalo.
 
+## 5. Ajustes salvos, presets e perfis por saída (app 0.6.0)
+
+Instale por cima da versão anterior (não desinstale). Na primeira abertura da
+0.6.0 tudo começa no padrão, porque as versões antigas não salvavam nada.
+
+1. **Salvar ao fechar.** Mude o EQ, ligue o reforço de graves e o compressor,
+   desligue o modo sessão. Feche o app pelos recentes (deslize) e abra de novo:
+   tudo tem que estar como você deixou, inclusive a chave geral e o modo sessão.
+2. **Salvar ao atualizar.** Instale este mesmo APK por cima de novo
+   (`adb install -r app-debug.apk` ou abrindo o arquivo). Abra: os ajustes
+   continuam lá.
+3. **Presets.** No cartão **Presets**, toque em **Salvar som atual**, aceite o
+   nome sugerido ou digite um (ex.: "Rock"). Mude o som e salve outro
+   ("Plano"). Toque em cada um: o som troca, com rampa e sem estalo, e o botão
+   do preset tocando fica destacado. Mexa num slider: o destaque some ("Som
+   atual não está salvo em nenhum preset").
+4. **Substituir, renomear, apagar.** Salve de novo com um nome que já existe:
+   o app avisa e o botão vira **Substituir**. Em **Gerenciar**, renomeie um
+   preset (nome repetido ou vazio não é aceito) e apague outro (o som que está
+   tocando não muda). Feche e abra o app: a lista continua igual.
+5. **Perfis por saída.** Com **Cada saída lembra seus ajustes** ligado, o
+   cartão mostra "Tocando em: Alto-falante do celular". Deixe um som bem
+   diferente no alto-falante (ex.: médios altos). Conecte o QCY AilyBuds Pro:
+   em até 3 segundos aparece "Tocando em: QCY AilyBuds Pro (Bluetooth)". Na
+   primeira vez ele começa com o som do alto-falante; ajuste um som diferente
+   (ex.: graves fortes).
+6. **Troca automática.** Desconecte o fone (ou guarde no estojo): volta o som
+   do alto-falante sozinho. Conecte de novo: volta o som do fone. Teste com o
+   Spotify tocando (modo sessão) e com o modo captura ligado: a troca tem que
+   ser suave, sem estalo. Se tiver fone com fio/USB-C, ele ganha um perfil
+   próprio também.
+7. **Usar aqui e Esquecer.** Na lista de saídas, **Usar aqui** copia o som de
+   outra saída para a atual. **Esquecer** apaga o perfil daquela saída.
+8. **Perfis desligados.** Desligue a chave dos perfis e conecte/desconecte o
+   fone: o som não muda mais sozinho.
+9. **Chave geral.** Desligue a chave geral no topo, troque de saída e aplique
+   um preset: a chave continua desligada (preset e perfil não mexem nela).
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -228,6 +266,8 @@ Roteiro no S25 Ultra (uns 15 minutos):
 - Compressor, nivelador e crossfeed: qual preset do compressor ficou melhor
   no alto-falante e no fone? O nivelador igualou o volume entre músicas? O
   crossfeed ficou agradável no fone (e com qual preset)? Algum estalo?
+- Ajustes salvos, presets e perfis: algo voltou ao padrão sozinho? A troca
+  de perfil ao conectar o Bluetooth demorou ou errou de saída? Estalou?
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
   falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
   atrasado em relação à imagem)?

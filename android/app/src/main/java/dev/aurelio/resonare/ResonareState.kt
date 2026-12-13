@@ -1,6 +1,9 @@
 package dev.aurelio.resonare
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.OutputDevice
+import dev.aurelio.resonare.settings.OutputProfile
+import dev.aurelio.resonare.settings.UserPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -8,6 +11,18 @@ import kotlinx.coroutines.flow.update
 object ResonareState {
 
     val eq = MutableStateFlow(EqSettings())
+
+    // ---- Presets e perfis (salvos pelo SettingsStore) ----
+    val presets = MutableStateFlow<List<UserPreset>>(emptyList())
+
+    /** Cada saída de áudio lembra os próprios ajustes. */
+    val profilesEnabled = MutableStateFlow(true)
+
+    /** Saída -> ajustes lembrados (chave: [OutputDevice.key]). */
+    val outputProfiles = MutableStateFlow<Map<String, OutputProfile>>(emptyMap())
+
+    /** Saída de mídia atual (null até a primeira leitura). */
+    val currentOutput = MutableStateFlow<OutputDevice?>(null)
 
     // ---- Modo sessão ----
     val sessionModeEnabled = MutableStateFlow(true)
