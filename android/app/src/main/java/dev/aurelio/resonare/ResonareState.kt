@@ -1,6 +1,8 @@
 package dev.aurelio.resonare
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.ContentDetection
+import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.OutputDevice
@@ -43,6 +45,25 @@ object ResonareState {
 
     /** Saída de mídia atual (null até a primeira leitura). */
     val currentOutput = MutableStateFlow<OutputDevice?>(null)
+
+    // ---- Perfis por conteúdo (Música, Filme e vídeo, Jogo, Voz, Personalizado) ----
+    /** Perfil que está tocando. Trocar: use ContentModes.select (guarda e carrega os sons). */
+    val contentMode = MutableStateFlow(ContentMode.DEFAULT)
+
+    /** Sons de cada perfil quando os perfis por saída estão desligados. */
+    val contentSounds = MutableStateFlow<Map<ContentMode, EqSettings>>(emptyMap())
+
+    /** Trocar o perfil sozinho pelo app que está tocando. */
+    val contentAuto = MutableStateFlow(false)
+
+    /** Regras por app: pacote -> perfil (null = não trocar com este app). */
+    val appRules = MutableStateFlow<Map<String, ContentMode?>>(emptyMap())
+
+    /** Última leitura da troca automática (null = nada tocando ou desligada). */
+    val nowPlaying = MutableStateFlow<ContentDetection.Decision?>(null)
+
+    /** Como a troca automática está enxergando os apps (para a tela). */
+    val contentWatchStatus = MutableStateFlow("")
 
     // ---- Modo sessão ----
     val sessionModeEnabled = MutableStateFlow(true)

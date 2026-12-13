@@ -424,6 +424,62 @@ Limitador. Desligue o Dolby Atmos/EQ/Adapt Sound da Samsung antes.
    "Zerar tudo" desliga Clarity e alto-falante e volta o volume a 0 dB e o
    balanço ao centro.
 
+## 10. Perfis por conteúdo (app 0.11.0)
+
+Cartão novo **Perfis por conteúdo**, logo abaixo de "Zerar tudo". O topo do
+app mostra o perfil atual ("Perfil: Música (automático)").
+
+Como funciona: cada perfil (Música, Filme e vídeo, Jogo, Voz e podcast,
+Personalizado) é um som separado. Com os perfis por saída ligados, **cada
+saída tem os seus perfis** (Música no QCY é diferente de Música no
+alto-falante), e a correção do fone (AutoEQ) vale em todos os perfis da
+saída. Presets e "Zerar tudo" mudam o som do perfil atual. Quem atualiza
+continua no **Personalizado**, com o mesmo som de antes.
+
+1. **Atualizar sem mudar o som.** Instale por cima: o app abre em
+   Personalizado e o som é o mesmo da versão 0.10 (EQ, correção do QCY,
+   presets e perfis por saída intactos).
+2. **Perfis prontos.** Com música tocando (Spotify ou captura), toque em
+   Música, Filme e vídeo, Jogo e Voz e podcast: cada um muda o som, sem
+   estalo. Voz corta o ronco dos graves e puxa a voz; Filme liga o nivelador
+   e o compressor suave; Jogo realça 2 a 8 kHz (passos). Diga quais ficaram
+   bons e quais exagerados.
+3. **Cada perfil lembra o seu som.** Em Música, mexa no EQ (ex.: +3 dB em
+   62 Hz). Vá para Personalizado: volta o seu som de sempre. Volte para
+   Música: o +3 dB está lá. "Voltar ao ajuste pronto" desfaz (pede
+   confirmação) e mantém a correção do fone, volume e balanço.
+4. **Junto com os perfis por saída.** No QCY, em Música, deixe um som. Desconecte:
+   o alto-falante entra no perfil Música dele (se nunca usou, começa pronto,
+   sem a correção do fone). Conecte de novo: volta a Música do QCY, com a
+   correção. Desligue "Cada saída lembra seus ajustes" e confira que os
+   perfis por conteúdo continuam funcionando (valendo para qualquer saída).
+5. **Troca automática.** Ligue "Trocar sozinho pelo app que está tocando"
+   (com a permissão DUMP já dada). Toque no Spotify: em uns 5 segundos vira
+   **Música** e a linha mostra "Tocando: Spotify → Música (app conhecido)".
+   Pause e abra um vídeo no YouTube: vira **Filme e vídeo**. Abra um jogo com
+   som: vira **Jogo** (pela categoria do app na loja). Se tiver o Pocket
+   Casts, um podcast vira **Voz e podcast**. Podcast no Spotify conta como
+   Música (o app é de música); dá para mudar com uma regra.
+6. **Regras por app.** Na linha "Tocando", toque em **Mudar** e escolha outro
+   perfil (ex.: YouTube → Música): a regra aparece em "Regras dos apps" e vale
+   na hora. Teste também "Não trocar" e "Remover".
+7. **Escolha manual.** Com a troca automática ligada e o YouTube tocando,
+   escolha Jogo na mão: ele fica em Jogo enquanto o YouTube tocar. Toque
+   outro app (Spotify): volta a trocar sozinho.
+8. **Acesso de uso (opcional).** Sem ele a troca automática já funciona. Se
+   quiser testar: no quadro "Opcional: acesso aos dados de uso", toque em
+   **Liberar pelo Shizuku** (ou "Abrir configuração" e ligue o Resonare). Com
+   o Spotify tocando em segundo plano e o YouTube aberto na tela, os dois
+   tocando, ele deve escolher Filme e vídeo (o app da tela ganha).
+9. **Notificações não trocam.** Com a troca automática ligada, receba uma
+   notificação ou mensagem: o perfil não pode mudar.
+10. **Reabrir.** Feche e abra o app: perfil atual, troca automática, regras e
+    o som de cada perfil continuam.
+
+Se algo trocar errado, mande o log:
+`adb logcat -d -s Resonare AndroidRuntime` (as trocas aparecem como
+"Perfil Música (automático)").
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -439,6 +495,9 @@ Limitador. Desligue o Dolby Atmos/EQ/Adapt Sound da Samsung antes.
 - Clarity, alto-falante, volume e balanço: qual modo e ganho do Clarity
   ficaram bons no fone? Qual corte ficou melhor no alto-falante do S25? O
   grave virtual ajudou ou soou estranho? Algum estalo ao trocar?
+- Perfis por conteúdo: quais perfis prontos ficaram bons? A troca automática
+  acertou o app (Spotify, YouTube, jogo)? Demorou demais ou trocou com
+  notificação?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,

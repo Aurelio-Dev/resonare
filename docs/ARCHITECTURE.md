@@ -213,6 +213,16 @@ Equalizer APO faz) ou por memória compartilhada.
 
 ## Perfis
 
+Android (app 0.11): os ajustes ficam guardados por **saída** e por **perfil
+por conteúdo** (Música, Filme e vídeo, Jogo, Voz e podcast, Personalizado).
+Cada saída tem um som para cada perfil; a correção do fone é da saída e vale
+em todos os perfis dela. Um perfil ainda não usado começa com o ajuste pronto
+(`ContentProfiles.template`). A troca automática (opcional) lê os players
+ativos (`dumpsys audio`, com DUMP; sem DUMP, só o tipo de áudio) e, se o
+usuário der o acesso de uso, o app da tela; a ordem de decisão é regra do
+usuário > lista de apps conhecidos > categoria do app > tipo de áudio
+(`ContentDetection`).
+
 Planejado (provisório): um formato JSON único para perfis, lido pelas duas
 plataformas, com suporte a importar perfis do AutoEQ e do Equalizer APO.
 

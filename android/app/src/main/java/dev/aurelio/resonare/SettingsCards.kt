@@ -197,13 +197,15 @@ internal fun OutputProfilesCard() {
     val enabled by ResonareState.profilesEnabled.collectAsState()
     val current by ResonareState.currentOutput.collectAsState()
     val profiles by ResonareState.outputProfiles.collectAsState()
+    val mode by ResonareState.contentMode.collectAsState()
 
     Section("Perfis por saída") {
         LabeledSwitch("Cada saída lembra seus ajustes", enabled) { ResonareState.profilesEnabled.value = it }
         Text(
             "Ligado: o que você ajusta fica guardado para a saída que está tocando (alto-falante, fone com " +
-                "fio, cada fone Bluetooth). Ao conectar ou desconectar, o Resonare troca sozinho para os " +
-                "ajustes daquela saída. Uma saída nova começa com o som que estava tocando.",
+                "fio, cada fone Bluetooth), um som para cada perfil por conteúdo. Ao conectar ou desconectar, " +
+                "o Resonare troca sozinho para os ajustes daquela saída, no mesmo perfil. Uma saída nova " +
+                "começa com o som que estava tocando.",
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
@@ -222,11 +224,13 @@ internal fun OutputProfilesCard() {
                         )
                     }
                     if (!isCurrent) {
-                        TextButton(onClick = {
-                            val cur = ResonareState.eq.value
-                            // A correção do fone é de quem está tocando: fica a atual.
-                            ResonareState.eq.value = p.settings.copy(enabled = cur.enabled, correction = cur.correction)
-                        }) { Text("Usar aqui") }
+                        p.sound(mode)?.let { sound ->
+                            TextButton(onClick = {
+                                val cur = ResonareState.eq.value
+                                // A correção do fone é de quem está tocando: fica a atual.
+                                ResonareState.eq.value = sound.copy(enabled = cur.enabled, correction = cur.correction)
+                            }) { Text("Usar aqui") }
+                        }
                         TextButton(onClick = {
                             ResonareState.outputProfiles.update { OutputProfiles.forget(it, p.device.key) }
                         }) { Text("Esquecer") }
@@ -234,8 +238,8 @@ internal fun OutputProfilesCard() {
                 }
             }
             Text(
-                "\"Usar aqui\" copia os ajustes daquela saída para a atual. \"Esquecer\" apaga o perfil: na " +
-                    "próxima conexão ela começa com o som que estiver tocando.",
+                "\"Usar aqui\" copia o perfil ${mode.label} daquela saída para a atual. \"Esquecer\" apaga " +
+                    "todos os perfis da saída: na próxima conexão ela começa com o som que estiver tocando.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

@@ -42,6 +42,10 @@ object SettingsStore {
         ResonareState.profilesEnabled.value = state.profilesEnabled
         ResonareState.presets.value = state.presets
         ResonareState.outputProfiles.value = state.outputs
+        ResonareState.contentMode.value = state.contentMode
+        ResonareState.contentSounds.value = state.contentSounds
+        ResonareState.contentAuto.value = state.contentAuto
+        ResonareState.appRules.value = state.appRules
     }
 
     fun snapshot() = SavedState(
@@ -52,6 +56,10 @@ object SettingsStore {
         profilesEnabled = ResonareState.profilesEnabled.value,
         presets = ResonareState.presets.value,
         outputs = ResonareState.outputProfiles.value,
+        contentMode = ResonareState.contentMode.value,
+        contentSounds = ResonareState.contentSounds.value,
+        contentAuto = ResonareState.contentAuto.value,
+        appRules = ResonareState.appRules.value,
     )
 
     /** Grava agora (fora do thread principal). */
@@ -83,6 +91,10 @@ object SettingsStore {
                 ResonareState.profilesEnabled,
                 ResonareState.presets,
                 ResonareState.outputProfiles,
+                ResonareState.contentMode,
+                ResonareState.contentSounds,
+                ResonareState.contentAuto,
+                ResonareState.appRules,
             )
                 .map { snapshot() }
                 .distinctUntilChanged()

@@ -6,10 +6,12 @@ import android.media.audiofx.AudioEffect
 import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.aurelio.resonare.audio.AudioSessionReceiver
+import dev.aurelio.resonare.audio.ContentWatcher
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.SessionEffectController
 import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.settings.AudioOutputs
+import dev.aurelio.resonare.settings.ContentProfiles
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfiles
 import dev.aurelio.resonare.settings.SettingsStore
@@ -35,6 +37,7 @@ class ResonareApp : Application() {
         SettingsStore.load(this)
         SettingsStore.autoSave(this, scope)
         startOutputProfiles()
+        ContentWatcher(this).start(scope)
         ShizukuHelper.init(this)
 
         // Anúncios de sessão chegam por broadcast implícito: precisa de registro em tempo de execução.
@@ -70,24 +73,35 @@ class ResonareApp : Application() {
     }
 
     /**
-     * Perfis por saída: o que o usuário mexe vai para o perfil da saída atual;
-     * ao trocar de saída entram os ajustes da nova (com rampa, sem estalo).
+     * Perfis por saída e por conteúdo: o que o usuário mexe vai para (saída
+     * atual, perfil atual); ao trocar de saída entra o som da nova no mesmo
+     * perfil (com rampa, sem estalo). Com os perfis por saída desligados, os
+     * perfis por conteúdo ficam num livro só, para todas as saídas.
      */
     private fun startOutputProfiles() {
         scope.launch {
             ResonareState.eq.collect { eq ->
-                val device = ResonareState.currentOutput.value ?: return@collect
-                if (!ResonareState.profilesEnabled.value) return@collect
-                ResonareState.outputProfiles.value = OutputProfiles.store(ResonareState.outputProfiles.value, device, eq)
+                val mode = ResonareState.contentMode.value
+                val device = ResonareState.currentOutput.value
+                if (ResonareState.profilesEnabled.value && device != null) {
+                    ResonareState.outputProfiles.value =
+                        OutputProfiles.store(ResonareState.outputProfiles.value, device, mode, eq)
+                } else {
+                    ResonareState.contentSounds.value = ContentProfiles.store(ResonareState.contentSounds.value, mode, eq)
+                }
             }
         }
         scope.launch {
-            // Ligar os perfis: a saída atual fica com o que está tocando agora.
+            // Ligar/desligar os perfis: quem passa a valer fica com o que está tocando agora.
             ResonareState.profilesEnabled.collect { on ->
                 val device = ResonareState.currentOutput.value
+                val mode = ResonareState.contentMode.value
+                val eq = ResonareState.eq.value
                 if (on && device != null) {
                     ResonareState.outputProfiles.value =
-                        OutputProfiles.store(ResonareState.outputProfiles.value, device, ResonareState.eq.value)
+                        OutputProfiles.store(ResonareState.outputProfiles.value, device, mode, eq)
+                } else if (!on) {
+                    ResonareState.contentSounds.value = ContentProfiles.store(ResonareState.contentSounds.value, mode, eq)
                 }
             }
         }
@@ -98,7 +112,9 @@ class ResonareApp : Application() {
     private fun onOutputChanged(device: OutputDevice) {
         val from = ResonareState.currentOutput.value
         if (ResonareState.profilesEnabled.value) {
-            val result = OutputProfiles.switch(ResonareState.outputProfiles.value, from, device, ResonareState.eq.value)
+            val result = OutputProfiles.switch(
+                ResonareState.outputProfiles.value, from, device, ResonareState.contentMode.value, ResonareState.eq.value,
+            )
             ResonareState.outputProfiles.value = result.profiles
             ResonareState.currentOutput.value = device
             result.apply?.let {
