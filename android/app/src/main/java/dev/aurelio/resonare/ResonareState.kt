@@ -21,6 +21,9 @@ object ResonareState {
      */
     val reconnectRequests = MutableStateFlow(0)
 
+    /** Partes do efeito que o Android recusou em cada sessão (ex.: "compressor"). */
+    val sessionProblems = MutableStateFlow<Map<Int, List<String>>>(emptyMap())
+
     /** Sessões em que o EQ do modo sessão foi anexado com sucesso. */
     val attachedSessions = MutableStateFlow<Set<Int>>(emptySet())
 

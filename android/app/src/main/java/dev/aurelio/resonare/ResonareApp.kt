@@ -52,6 +52,7 @@ class ResonareApp : Application() {
                     }
                     sessionController.sync(sessions, eq, enabled)
                     ResonareState.attachedSessions.value = sessionController.attachedSessions
+                    ResonareState.sessionProblems.value = sessionController.problems.toMap()
                 }
         }
     }

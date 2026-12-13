@@ -30,6 +30,9 @@ class SessionEffectController {
     /** Sessões que estão com o EQ aplicado agora. */
     val attachedSessions: Set<Int> get() = effects.keys.toSet()
 
+    /** Partes que o Android recusou, por sessão (ex.: "compressor"). */
+    val problems = mutableMapOf<Int, List<String>>()
+
     /**
      * Deixa os efeitos de acordo com o estado: anexa nas sessões novas, solta as
      * que sumiram e aplica os ajustes atuais em todas. Chamar no thread principal.
@@ -43,13 +46,14 @@ class SessionEffectController {
             // Solta e anexa de novo para retomar.
             effects[sid]?.let { if (!runCatching { it.hasControl() }.getOrDefault(false)) detach(sid) }
             val dp = effects[sid] ?: attach(sid, settings.bands().size) ?: return@forEach
-            apply(dp, settings)
+            apply(sid, dp, settings)
         }
     }
 
     fun releaseAll() {
         effects.values.forEach { it.release() }
         effects.clear()
+        problems.clear()
     }
 
     private fun attach(sessionId: Int, bandCount: Int): DynamicsProcessing? = try {
@@ -73,11 +77,26 @@ class SessionEffectController {
     }
 
     private fun detach(sessionId: Int) {
+        problems.remove(sessionId)
         effects.remove(sessionId)?.release()
     }
 
-    private fun apply(dp: DynamicsProcessing, settings: EqSettings) {
-        try {
+    /**
+     * Aplica cada parte separada: se uma falhar (ex.: o Android recusou o
+     * compressor), as outras e o liga/desliga continuam valendo. Antes, uma
+     * falha no compressor deixava o efeito todo desligado.
+     */
+    private fun apply(sessionId: Int, dp: DynamicsProcessing, settings: EqSettings) {
+        val failed = mutableListOf<String>()
+        fun step(name: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Sessão $sessionId: falha ao ajustar $name", e)
+                failed += name
+            }
+        }
+        step("EQ") {
             // O pré-EQ do DynamicsProcessing não é paramétrico: cada banda vai até
             // uma frequência de corte. Aproximação: o corte fica no meio
             // (geométrico) entre uma banda e a próxima.
@@ -88,11 +107,15 @@ class SessionEffectController {
                 eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff.toFloat(), b.gainDb.toFloat()))
             }
             dp.setPreEqAllChannelsTo(eq)
-            applyCompressor(dp, settings.compressor)
-            applyBass(dp, settings.bass)
-            val lim = settings.limiter
+        }
+        step("compressor") { applyCompressor(dp, settings.compressor) }
+        step("graves") { applyBass(dp, settings.bass) }
+        val lim = settings.limiter
+        step("pré-amp") {
             val drive = if (lim.enabled) lim.driveDb else 0f
             dp.setInputGainAllChannelsTo(settings.preampDb + drive)
+        }
+        step("limitador") {
             dp.setLimiterAllChannelsTo(
                 DynamicsProcessing.Limiter(
                     /* inUse = */ true, /* enabled = */ lim.enabled, /* linkGroup = */ 0,
@@ -100,11 +123,9 @@ class SessionEffectController {
                     /* ratio = */ LIMITER_RATIO, /* threshold = */ lim.ceilingDb, /* postGain = */ 0f,
                 ),
             )
-            dp.enabled = settings.enabled
-        } catch (e: RuntimeException) {
-            // Acontece quando outro app com prioridade maior assumiu a sessão.
-            Log.w(TAG, "Falha ao ajustar o EQ da sessão", e)
         }
+        step("liga/desliga") { dp.enabled = settings.enabled }
+        if (failed.isEmpty()) problems.remove(sessionId) else problems[sessionId] = failed
     }
 
     // MBC de 3 bandas: cada banda vai até a sua frequência de corte.
@@ -125,7 +146,17 @@ class SessionEffectController {
                 ),
             )
         }
-        dp.setMbcAllChannelsTo(mbc)
+        try {
+            dp.setMbcAllChannelsTo(mbc)
+        } catch (e: IllegalArgumentException) {
+            // Diagnóstico: descobre qual banda o aparelho recusa e com quais valores.
+            for (i in 0 until COMPRESSOR_BANDS) {
+                val b = mbc.getBand(i)
+                val ok = runCatching { dp.setMbcBandAllChannelsTo(i, b) }.isSuccess
+                Log.w(TAG, "MBC banda $i ${if (ok) "aceita" else "RECUSADA"}: $b")
+            }
+            throw e
+        }
     }
 
     // Pós-EQ de 2 bandas: tudo até a frequência dos graves recebe o reforço; o

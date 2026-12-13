@@ -575,6 +575,7 @@ private fun SessionCard() {
     val enabled by ResonareState.sessionModeEnabled.collectAsState()
     val sessions by ResonareState.announcedSessions.collectAsState()
     val attached by ResonareState.attachedSessions.collectAsState()
+    val problems by ResonareState.sessionProblems.collectAsState()
     Section("Modo sessão") {
         Text(
             "Usa o efeito do próprio Android nos players que anunciam a sessão de áudio " +
@@ -588,6 +589,14 @@ private fun SessionCard() {
             sessions.toSortedMap().forEach { (sid, pkg) ->
                 val mark = if (sid in attached) "EQ aplicado" else "sem EQ"
                 Text("• $pkg (sessão $sid): $mark")
+                problems[sid]?.let { parts ->
+                    Text(
+                        "  O Android recusou: ${parts.joinToString()}. Feche o player (deslize nos recentes) e " +
+                            "abra de novo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
