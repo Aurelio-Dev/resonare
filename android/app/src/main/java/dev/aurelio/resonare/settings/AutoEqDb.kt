@@ -90,7 +90,7 @@ class AutoEqDb(val entries: List<AutoEqEntry>, val commit: String = "", val date
     }
 
     companion object {
-        const val ASSET = "autoeq/autoeq.tsv.gz"
+        const val ASSET = "autoeq/autoeq.dat"
         const val URL = "https://github.com/jaakkopasanen/AutoEq"
 
         fun parse(lines: Sequence<String>): AutoEqDb {

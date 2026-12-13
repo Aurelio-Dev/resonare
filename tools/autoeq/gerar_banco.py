@@ -9,7 +9,8 @@ correção paramétrica pronta (ParametricEQ.txt) numa linha de texto:
 
 filtros = "TIPO:freq:ganho:Q" separados por ";" (TIPO = PK, LSC ou HSC).
 O arquivo sai compactado (gzip) em
-android/app/src/main/assets/autoeq/autoeq.tsv.gz.
+android/app/src/main/assets/autoeq/autoeq.dat (gzip; sem a extensão .gz
+porque o build do Android descompacta e renomeia assets .gz).
 
 Só precisa dos ParametricEQ.txt, então dá para clonar sem baixar o resto:
 
@@ -88,7 +89,7 @@ def main(src: str) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
     data = ("\n".join([header] + rows) + "\n").encode("utf-8")
     # mtime=0: o mesmo banco gera sempre o mesmo arquivo (diff limpo no git).
-    with open(os.path.join(OUT_DIR, "autoeq.tsv.gz"), "wb") as raw:
+    with open(os.path.join(OUT_DIR, "autoeq.dat"), "wb") as raw:
         with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0, filename="") as gz:
             gz.write(data)
     with open(os.path.join(src, "LICENSE"), encoding="utf-8") as lic:
