@@ -57,6 +57,7 @@ import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
+import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.setup.SetupScreen
 import dev.aurelio.resonare.setup.SetupStatus
 import dev.aurelio.resonare.setup.ShizukuHelper
@@ -137,6 +138,9 @@ class MainActivity : ComponentActivity() {
         // O usuário pode ter voltado das configurações, do Shizuku ou rodado um comando no ADB.
         ShizukuHelper.refresh()
         refreshSetup()
+        // Pode ter perdido o anúncio do player enquanto o app estava fechado.
+        val ctx = applicationContext
+        Thread { SessionRecovery.recover(ctx) }.start()
     }
 
     private fun refreshSetup() {
@@ -221,8 +225,7 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Resonare", style = MaterialTheme.typography.headlineMedium)
-        Text("Protótipo · núcleo DSP $coreVersion", style = MaterialTheme.typography.bodySmall)
+        MasterSwitch(coreVersion)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenSetup) {
                 Text(if (pendingSetup == 0) "Permissões ✓" else "Permissões: $pendingSetup pendentes")
@@ -245,11 +248,34 @@ fun HomeScreen(
     }
 }
 
+/** Chave geral no topo: liga/desliga todo o processamento. Ligar também reconecta o modo sessão. */
+@Composable
+private fun MasterSwitch(coreVersion: String) {
+    val eq by ResonareState.eq.collectAsState()
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Resonare", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (eq.enabled) "Ligado" else "Desligado: som original",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text("Protótipo · núcleo DSP $coreVersion", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = eq.enabled, onCheckedChange = { on ->
+                ResonareState.eq.value = ResonareState.eq.value.copy(enabled = on)
+                // Ligando: solta e anexa de novo os efeitos do modo sessão
+                // (resolve quando o Android ou outro app tomou o controle).
+                if (on) ResonareState.reconnectRequests.value++
+            })
+        }
+    }
+}
+
 @Composable
 private fun EqCard() {
     val eq by ResonareState.eq.collectAsState()
     Section("Equalizador") {
-        LabeledSwitch("Efeito ligado", eq.enabled) { on -> ResonareState.eq.value = eq.copy(enabled = on) }
         DbSlider("Pré-amp", eq.preampDb, -12f, 6f) { v -> ResonareState.eq.value = eq.copy(preampDb = v) }
         EqSettings.BANDS.forEachIndexed { i, band ->
             DbSlider(band.label, eq.gainsDb[i], -EqSettings.MAX_GAIN_DB, EqSettings.MAX_GAIN_DB) { v ->

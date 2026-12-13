@@ -38,6 +38,10 @@ class SessionEffectController {
         val wanted = if (active) sessions else emptySet()
         (effects.keys - wanted).forEach { detach(it) }
         wanted.forEach { sid ->
+            // Outro app (ou um efeito que sobrou de antes) pode ter tomado o
+            // controle: sem controle, os ajustes são ignorados em silêncio.
+            // Solta e anexa de novo para retomar.
+            effects[sid]?.let { if (!runCatching { it.hasControl() }.getOrDefault(false)) detach(sid) }
             val dp = effects[sid] ?: attach(sid, settings.bands().size) ?: return@forEach
             apply(dp, settings)
         }
@@ -57,9 +61,11 @@ class SessionEffectController {
             /* postEqInUse = */ true, BASS_BANDS,
             /* limiterInUse = */ true,
         ).build()
-        DynamicsProcessing(/* priority = */ 0, sessionId, config).also {
+        // Prioridade acima da padrão (0) dos outros equalizadores, para o nosso
+        // ganhar o controle; abaixo do silenciador do modo captura (máxima).
+        DynamicsProcessing(PRIORITY, sessionId, config).also {
             effects[sessionId] = it
-            Log.i(TAG, "EQ anexado à sessão $sessionId")
+            Log.i(TAG, "EQ anexado à sessão $sessionId (controle: ${it.hasControl()})")
         }
     } catch (e: RuntimeException) {
         Log.w(TAG, "Não foi possível anexar à sessão $sessionId", e)
@@ -134,6 +140,7 @@ class SessionEffectController {
 
     private companion object {
         const val TAG = "Resonare"
+        const val PRIORITY = 1
         const val BASS_BANDS = 2
         const val COMPRESSOR_BANDS = 3
         const val COMPRESSOR_KNEE_DB = 6f

@@ -24,10 +24,12 @@ class AudioSessionReceiver : BroadcastReceiver() {
             AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
                 Log.i("Resonare", "Sessão aberta: $sessionId ($pkg)")
                 ResonareState.onSessionOpened(sessionId, pkg)
+                if (sessionId > 0) SessionRecovery.onOpened(context, sessionId, pkg)
             }
             AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
                 Log.i("Resonare", "Sessão fechada: $sessionId ($pkg)")
                 ResonareState.onSessionClosed(sessionId)
+                SessionRecovery.onClosed(context, sessionId)
             }
         }
     }

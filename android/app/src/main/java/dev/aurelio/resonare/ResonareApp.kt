@@ -5,13 +5,16 @@ import android.content.IntentFilter
 import android.media.audiofx.AudioEffect
 import androidx.core.content.ContextCompat
 import dev.aurelio.resonare.audio.AudioSessionReceiver
+import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.SessionEffectController
+import dev.aurelio.resonare.audio.SessionRecovery
 import dev.aurelio.resonare.setup.ShizukuHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ResonareApp : Application() {
 
@@ -29,17 +32,34 @@ class ResonareApp : Application() {
         }
         ContextCompat.registerReceiver(this, AudioSessionReceiver(), filter, ContextCompat.RECEIVER_EXPORTED)
 
+        // O processo pode ter recomeçado no meio da música (ex.: depois de
+        // atualizar o app): recupera as sessões que os players já anunciaram.
+        scope.launch { withContext(Dispatchers.IO) { SessionRecovery.recover(this@ResonareApp) } }
+
         // Modo sessão: mantém o DynamicsProcessing de cada sessão anunciada em dia com o EQ.
         scope.launch {
+            var lastReconnect = ResonareState.reconnectRequests.value
             combine(
                 ResonareState.announcedSessions,
                 ResonareState.eq,
                 ResonareState.sessionModeEnabled,
-            ) { sessions, eq, enabled -> Triple(sessions, eq, enabled) }
-                .collect { (sessions, eq, enabled) ->
-                    sessionController.sync(sessions.keys, eq, enabled)
+                ResonareState.reconnectRequests,
+            ) { sessions, eq, enabled, reconnect -> Sync(sessions.keys, eq, enabled, reconnect) }
+                .collect { (sessions, eq, enabled, reconnect) ->
+                    if (reconnect != lastReconnect) {
+                        lastReconnect = reconnect
+                        sessionController.releaseAll()
+                    }
+                    sessionController.sync(sessions, eq, enabled)
                     ResonareState.attachedSessions.value = sessionController.attachedSessions
                 }
         }
     }
 }
+
+private data class Sync(
+    val sessions: Set<Int>,
+    val eq: EqSettings,
+    val enabled: Boolean,
+    val reconnect: Int,
+)

@@ -15,6 +15,12 @@ object ResonareState {
     /** Sessões que os players anunciaram (id da sessão -> pacote). */
     val announcedSessions = MutableStateFlow<Map<Int, String>>(emptyMap())
 
+    /**
+     * Cada incremento pede para soltar e anexar de novo os efeitos do modo
+     * sessão (chave geral ligada, app voltando para a frente).
+     */
+    val reconnectRequests = MutableStateFlow(0)
+
     /** Sessões em que o EQ do modo sessão foi anexado com sucesso. */
     val attachedSessions = MutableStateFlow<Set<Int>>(emptySet())
 
