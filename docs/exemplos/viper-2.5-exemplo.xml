@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <!-- Preset de exemplo no formato do ViPER4Android 2.3 a 2.5 (chaves "viper4android.*"),
      feito para testar a importação do Resonare. EQ realçando agudos, crossfeed (Cure)
-     moderado, Clarity e Reverb ligados (os dois últimos devem aparecer como ignorados). -->
+     moderado, Clarity (vira o Clarity Natural +6 dB) e Reverb ligados (o Reverb deve aparecer como ignorado). -->
 <map>
     <boolean name="viper4android.headphonefx.enable" value="true" />
     <boolean name="viper4android.headphonefx.fireq.enable" value="true" />

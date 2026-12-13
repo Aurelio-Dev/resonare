@@ -2,6 +2,7 @@ package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.ClarityMode
 import dev.aurelio.resonare.audio.GraphicLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,9 +65,14 @@ class ViperImportTest {
         assertTrue(s.crossfeed.enabled)
         assertEquals(6f, s.crossfeed.feedDb) // moderado = Chu Moy
         assertEquals(-1.9f, s.limiter.ceilingDb, 0.05f)
-        assertTrue(s.preampDb < -2.5f) // -3,1 dB do volume de saída (+ ganho geral do EQ)
+        assertEquals(-3.1f, s.output.volumeDb, 0.05f) // volume de saída 70%
+        assertEquals(0f, s.output.balance)
         assertTrue(p.has(ImportNote.Kind.IGNORED, "Convolver (Studio.irs)"))
-        assertTrue(p.has(ImportNote.Kind.IGNORED, "Clarity"))
+        // Clarity sem modo nem ganho no arquivo: Natural com o padrão do Viper (50 = 3,5 dB).
+        assertTrue(s.clarity.enabled)
+        assertEquals(ClarityMode.NATURAL, s.clarity.mode)
+        assertEquals(3.5f, s.clarity.gainDb, 0.05f)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Clarity"))
         assertFalse(p.notes.any { it.text.contains("Reverb") }) // estava desligado
         assertFalse(p.notes.any { it.text.contains("Balanço") }) // pan 0
     }
@@ -121,8 +127,12 @@ class ViperImportTest {
         assertEquals(78f, s.bass.frequencyHz) // 63 + 15
         assertEquals(12f, s.bass.gainDb, 0.1f) // índice 5 = 300
         assertTrue(p.has(ImportNote.Kind.APPROX, "Subwoofer"))
-        // Volume de saída índice 13 = 120% (+1,6 dB) vira empurrão do limitador.
-        assertEquals(1.6f, s.limiter.driveDb, 0.05f)
+        // Volume de saída índice 13 = 120% (+1,6 dB) vira o volume; pan 50 = centro.
+        assertEquals(1.6f, s.output.volumeDb, 0.05f)
+        assertEquals(0f, s.limiter.driveDb)
+        assertEquals(0f, s.output.balance)
+        assertFalse(s.clarity.enabled)
+        assertFalse(s.speaker.enabled)
         // Limiar índice 4 = 90% (-0,9 dB).
         assertEquals(-0.9f, s.limiter.ceilingDb, 0.05f)
         // Playback Gain forte (índice 2 = 300) e máximo 4x (+12 dB) viram o nivelador.
@@ -139,7 +149,7 @@ class ViperImportTest {
             .replace("<int name=\"65586\" value=\"13\"/>", "<int name=\"65608\" value=\"200\"/>")
         val s = ok(PresetFile.read("old.xml", xml.toByteArray())).settings
         assertFalse(s.graphic.isFlat)
-        assertEquals(6f, s.limiter.driveDb, 0.1f)
+        assertEquals(6f, s.output.volumeDb, 0.1f)
     }
 
     @Test
@@ -147,8 +157,39 @@ class ViperImportTest {
         val xml = numericXml("").replace("<int name=\"65587\" value=\"50\"/>", "<int name=\"65587\" value=\"30\"/>")
             .replace("<boolean name=\"36868\" value=\"true\"/>", "<boolean name=\"36868\" value=\"false\"/>")
         val p = ok(PresetFile.read("p.xml", xml.toByteArray()))
-        assertTrue(p.has(ImportNote.Kind.IGNORED, "Balanço"))
+        // 30 na escala 0..100 do 2.7 = -40 (puxado para a esquerda).
+        assertEquals(-0.4f, p.settings.output.balance, 0.001f)
+        assertTrue(p.has(ImportNote.Kind.OK, "esquerda"))
         assertTrue(p.has(ImportNote.Kind.INFO, "desligado"))
+    }
+
+    @Test
+    fun numericXmlClarityAndSpeaker() {
+        // XHiFi (2), ganho índice 3 = 150 (8 dB), otimização de alto-falante ligada.
+        val xml = numericXml("<int name=\"65579\" value=\"2\"/><int name=\"65580\" value=\"3\"/><boolean name=\"65603\" value=\"true\"/>")
+            .replace("<boolean name=\"65578\" value=\"false\"/>", "<boolean name=\"65578\" value=\"true\"/>")
+        val p = ok(PresetFile.read("c.xml", xml.toByteArray()))
+        val s = p.settings
+        assertTrue(s.clarity.enabled)
+        assertEquals(ClarityMode.PRESENCE, s.clarity.mode)
+        assertEquals(8f, s.clarity.gainDb, 0.05f)
+        assertTrue(s.speaker.enabled)
+        assertTrue(s.speaker.onlySpeaker)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "XHiFi"))
+        assertFalse(p.notes.any { it.kind == ImportNote.Kind.IGNORED && it.text.contains("alto-falante") })
+    }
+
+    @Test
+    fun legacyClarityRawGain() {
+        val xml = legacyXml.replace(
+            "<boolean name=\"viper4android.headphonefx.cure.enable\"",
+            "<string name=\"viper4android.headphonefx.fidelity.clarity.mode\">1</string>" +
+                "<string name=\"viper4android.headphonefx.fidelity.clarity.gain\">300</string>" +
+                "<boolean name=\"viper4android.headphonefx.cure.enable\"",
+        )
+        val s = ok(PresetFile.read("x.xml", xml.toByteArray())).settings
+        assertEquals(ClarityMode.BRIGHT, s.clarity.mode)
+        assertEquals(12f, s.clarity.gainDb, 0.05f)
     }
 
     @Test
@@ -190,7 +231,8 @@ class ViperImportTest {
         assertTrue(p.has(ImportNote.Kind.INFO, "alto-falante"))
         assertTrue(p.settings.at(14000.0) > 4f)
         assertEquals(200f, p.settings.bass.frequencyHz)
-        assertTrue(p.has(ImportNote.Kind.IGNORED, "Otimização de alto-falante"))
+        assertTrue(p.settings.speaker.enabled)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Otimização de alto-falante"))
     }
 
     @Test

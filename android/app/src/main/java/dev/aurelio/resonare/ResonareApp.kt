@@ -53,7 +53,7 @@ class ResonareApp : Application() {
             var lastReconnect = ResonareState.reconnectRequests.value
             combine(
                 ResonareState.announcedSessions,
-                ResonareState.eq,
+                ResonareState.effectiveEq(),
                 ResonareState.sessionModeEnabled,
                 ResonareState.reconnectRequests,
             ) { sessions, eq, enabled, reconnect -> Sync(sessions.keys, eq, enabled, reconnect) }

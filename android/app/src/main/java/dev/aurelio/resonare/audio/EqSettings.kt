@@ -2,10 +2,11 @@ package dev.aurelio.resonare.audio
 
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), pré-amplificação,
- * reforço de graves, crossfeed, nivelador de volume, compressor multibanda e
- * limitador final. A mesma configuração alimenta o modo sessão
- * (DynamicsProcessing) e o modo captura (núcleo C++). Crossfeed e nivelador
- * só existem no modo captura.
+ * reforço de graves, clarity, crossfeed, nivelador de volume, compressor
+ * multibanda, otimização de alto-falante, volume/balanço e limitador final. A
+ * mesma configuração alimenta o modo sessão (DynamicsProcessing) e o modo
+ * captura (núcleo C++). Crossfeed, nivelador, o brilho do clarity e o grave
+ * virtual/proteção do alto-falante só existem no modo captura.
  *
  * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
  * está valendo. Trocar de modo não perde o que foi ajustado no outro.
@@ -17,9 +18,12 @@ data class EqSettings(
     val graphic: GraphicEq = GraphicEq(),
     val parametric: ParametricEq = ParametricEq(),
     val bass: BassSettings = BassSettings(),
+    val clarity: ClaritySettings = ClaritySettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
     val leveler: LevelerSettings = LevelerSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
+    val speaker: SpeakerSettings = SpeakerSettings(),
+    val output: OutputSettings = OutputSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
     /** Correção do fone (AutoEQ ou arquivo do Equalizer APO). null = sem correção. */
     val correction: HeadphoneCorrection? = null,
@@ -40,6 +44,18 @@ data class EqSettings(
 
     /** Pré-amplificação total: a do usuário mais a da correção do fone (se ligada). */
     fun totalPreampDb(): Float = preampDb + (correction?.takeIf { it.enabled }?.preampDb ?: 0f)
+
+    /**
+     * Os ajustes que valem na saída atual: com "só no alto-falante" ligado, a
+     * otimização de alto-falante fica desligada em fone, Bluetooth etc.
+     * [outputIsSpeaker] null = saída ainda desconhecida (vale o que está salvo).
+     */
+    fun forOutput(outputIsSpeaker: Boolean?): EqSettings =
+        if (speaker.enabled && speaker.onlySpeaker && outputIsSpeaker == false) {
+            copy(speaker = speaker.copy(enabled = false))
+        } else {
+            this
+        }
 
     data class BandDef(val label: String, val type: FilterType, val frequencyHz: Double, val q: Double)
 
@@ -440,5 +456,78 @@ data class CompressorSettings(
                 lowCrossoverHz = 250f, attackMs = 5f, releaseMs = 120f,
             ),
         )
+    }
+}
+
+/**
+ * Clarity: realce de agudos e presença (no espírito do ViPER Clarity). Os
+ * modos seguem a ordem do Viper (Natural, OZone+, XHiFi), usada pelo
+ * importador. No modo sessão o "Brilho" vira o Natural (os harmônicos só
+ * existem no modo captura).
+ */
+data class ClaritySettings(
+    val enabled: Boolean = false,
+    val mode: ClarityMode = ClarityMode.NATURAL,
+    val gainDb: Float = 4f,
+    val frequencyHz: Float = 4000f,
+) {
+    companion object {
+        const val MAX_GAIN_DB = 15f
+        const val MIN_FREQ_HZ = 1500f
+        const val MAX_FREQ_HZ = 10000f
+    }
+}
+
+/** [id] vai para o arquivo salvo e para o núcleo (mesma ordem do enum ClarityMode do C++). */
+enum class ClarityMode(val id: String, val label: String, val viperName: String) {
+    NATURAL("natural", "Natural", "Natural"),
+    BRIGHT("bright", "Brilho", "OZone+"),
+    PRESENCE("presence", "Presença", "XHiFi"),
+    ;
+
+    companion object {
+        fun byId(id: String?): ClarityMode? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * Otimização para o alto-falante do celular: corta os graves abaixo de
+ * [cutoffHz] (que ele não toca e só distorcem), põe no lugar um grave virtual
+ * (harmônicos; [virtualBass] de 0 a 1) e, com [protect], segura os graves
+ * fortes logo acima do corte. Com [onlySpeaker], só age quando o som está
+ * saindo pelo alto-falante. No modo sessão só o corte existe.
+ */
+data class SpeakerSettings(
+    val enabled: Boolean = false,
+    val cutoffHz: Float = 150f,
+    val virtualBass: Float = 0.5f,
+    val protect: Boolean = true,
+    val onlySpeaker: Boolean = true,
+) {
+    companion object {
+        const val MIN_CUTOFF_HZ = 80f
+        const val MAX_CUTOFF_HZ = 300f
+    }
+}
+
+/**
+ * Volume de saída e balanço. [balance] vai de -1 (só esquerda) a 1 (só
+ * direita): o lado oposto ao balanço abaixa, o outro fica igual. Entra antes
+ * do limitador: volume acima de 0 dB é segurado pelo teto.
+ */
+data class OutputSettings(
+    val volumeDb: Float = 0f,
+    val balance: Float = 0f,
+) {
+    /** Ganho (dB) de cada lado: esquerda e direita. -100 = mudo. */
+    fun channelGainsDb(): Pair<Float, Float> {
+        fun side(g: Float) = if (g <= 0.001f) -100f else volumeDb + 20f * kotlin.math.log10(g)
+        val b = balance.coerceIn(-1f, 1f)
+        return side(minOf(1f, 1f - b)) to side(minOf(1f, 1f + b))
+    }
+
+    companion object {
+        const val MIN_VOLUME_DB = -30f
+        const val MAX_VOLUME_DB = 12f
     }
 }

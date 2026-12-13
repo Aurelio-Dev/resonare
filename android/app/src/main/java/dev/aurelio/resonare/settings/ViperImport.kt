@@ -1,6 +1,8 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
+import dev.aurelio.resonare.audio.ClarityMode
+import dev.aurelio.resonare.audio.ClaritySettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -8,6 +10,8 @@ import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
+import dev.aurelio.resonare.audio.OutputSettings
+import dev.aurelio.resonare.audio.SpeakerSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
@@ -51,6 +55,12 @@ object ViperImport {
         /** Escala do Viper: 50 = 3,5 dB ... 600 = 17 dB. */
         val bassGainRaw: Double? = null,
         val clarityOn: Boolean = false,
+        /** 0 Natural, 1 OZone+, 2 XHiFi. */
+        val clarityMode: Int = 0,
+        /** Mesma escala dos graves: 50 = 3,5 dB ... 450 = 14,8 dB. */
+        val clarityGainRaw: Double? = null,
+        /** Otimização de alto-falante do Viper (só liga/desliga). */
+        val speakerOptOn: Boolean = false,
         val cureOn: Boolean = false,
         val curePreset: Int = 0,
         val agcOn: Boolean = false,
@@ -151,7 +161,6 @@ object ViperImport {
             if (bool(hp + "reverb.enable")) add("Reverberação")
             if (bool(hp + "dynamicsystem.enable")) add("Dynamic System")
             if (bool(hp + "tube.enable")) add("Simulador de válvula (Tube)")
-            if (bool(spk + "spkopt.enable")) add("Otimização de alto-falante do Viper")
         }
 
         return Values(
@@ -165,6 +174,9 @@ object ViperImport {
             bassHz = num(hp + "fidelity.bass.freq"),
             bassGainRaw = num(hp + "fidelity.bass.gain"),
             clarityOn = bool(hp + "fidelity.clarity.enable"),
+            clarityMode = num(hp + "fidelity.clarity.mode")?.toInt() ?: 0,
+            clarityGainRaw = num(hp + "fidelity.clarity.gain"),
+            speakerOptOn = bool(spk + "spkopt.enable"),
             cureOn = bool(hp + "cure.enable"),
             curePreset = num(hp + "cure.crossfeed")?.toInt() ?: 0,
             agcOn = bool(hp + "playbackgain.enable"),
@@ -180,6 +192,7 @@ object ViperImport {
     private val VOLUME_STEPS = listOf(1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200)
     private val THRESHOLD_STEPS = listOf(30, 50, 70, 80, 90, 100)
     private val AGC_STRENGTH_STEPS = listOf(50, 100, 300)
+    private val CLARITY_GAIN_STEPS = listOf(0, 50, 100, 150, 200, 250, 300, 350, 400, 450)
     private val AGC_MAX_GAIN_STEPS = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 3000)
 
     /** Ids que mudaram entre builds do 2.7 (velho -> novo). */
@@ -220,7 +233,6 @@ object ViperImport {
             if (bool("65569")) add("Dynamic System")
             if (bool("65583")) add("Simulador de válvula (Tube)")
             if (bool("65584")) add("AnalogX")
-            if (bool("65603")) add("Otimização de alto-falante do Viper")
             if (bool("65610")) add("Compressor FET")
         }
 
@@ -240,6 +252,9 @@ object ViperImport {
             bassHz = bassHz,
             bassGainRaw = bassGain,
             clarityOn = bool("65578"),
+            clarityMode = num("65579")?.toInt() ?: 0,
+            clarityGainRaw = stepped("65580", CLARITY_GAIN_STEPS),
+            speakerOptOn = bool("65603"),
             cureOn = bool("65581"),
             curePreset = num("65582")?.toInt() ?: 0,
             agcOn = bool("65565"),
@@ -267,7 +282,6 @@ object ViperImport {
         "bassMono" to "Bass Mono",
         "tubeSimulator" to "Simulador de válvula (Tube)",
         "analogX" to "AnalogX",
-        "speakerCorrection" to "Otimização de alto-falante do Viper",
     )
 
     /** JSON agrupado das versões novas ("schemaVersion": 2). */
@@ -291,6 +305,9 @@ object ViperImport {
             bassHz = num("bass", "frequency"),
             bassGainRaw = num("bass", "gain"),
             clarityOn = on("clarity"),
+            clarityMode = num("clarity", "mode")?.toInt() ?: 0,
+            clarityGainRaw = num("clarity", "gain"),
+            speakerOptOn = on("speakerCorrection") || on("speakerOptimization"),
             cureOn = on("cure"),
             curePreset = num("cure", "crossfeedPreset")?.toInt() ?: 0,
             agcOn = on("playbackGainControl"),
@@ -321,7 +338,6 @@ object ViperImport {
         "bassMonoEnabled" to "Bass Mono",
         "tubeSimulatorEnabled" to "Simulador de válvula (Tube)",
         "analogxEnabled" to "AnalogX",
-        "speakerOptEnabled" to "Otimização de alto-falante do Viper",
     )
 
     /** JSON plano (v1): mesmas chaves para fone; com prefixo "spk" para o alto-falante. */
@@ -347,6 +363,9 @@ object ViperImport {
             bassHz = num("bassFrequency"),
             bassGainRaw = num("bassGain"),
             clarityOn = on("clarityEnabled"),
+            clarityMode = num("clarityMode")?.toInt() ?: 0,
+            clarityGainRaw = num("clarityGain"),
+            speakerOptOn = on("speakerOptEnabled"),
             cureOn = on("cureEnabled"),
             curePreset = num("cureStrength")?.toInt() ?: 0,
             agcOn = on("agcEnabled"),
@@ -517,16 +536,23 @@ object ViperImport {
             limiter = limiter.copy(enabled = true, ceilingDb = ceiling)
             notes += ImportNote(ImportNote.Kind.OK, "Limitador do Viper: teto em ${fmt(ceiling)} dB.")
         }
+        var output = d.output
         v.outputPercent?.let { p ->
             val db = pctToDb(p).toFloat()
-            if (db > 0.05f) {
-                val drive = round1(db.coerceAtMost(LimiterSettings.MAX_DRIVE_DB))
-                limiter = limiter.copy(enabled = true, driveDb = drive)
-                notes += ImportNote(ImportNote.Kind.APPROX, "Volume de saída +${fmt(db)} dB virou o empurrão do limitador (+${fmt(drive)} dB).")
-            } else if (db < -0.05f) {
-                preamp += db
-                notes += ImportNote(ImportNote.Kind.OK, "Volume de saída ${fmt(db)} dB foi para a pré-amplificação.")
+            if (abs(db) > 0.05f) {
+                val vol = round1(db.coerceIn(OutputSettings.MIN_VOLUME_DB, OutputSettings.MAX_VOLUME_DB))
+                output = output.copy(volumeDb = vol)
+                notes += ImportNote(
+                    if (vol == round1(db)) ImportNote.Kind.OK else ImportNote.Kind.APPROX,
+                    "Volume de saída do Viper (${p.roundToInt()}%) virou o volume ${signed(vol)} dB.",
+                )
             }
+        }
+        v.pan?.takeIf { abs(it) >= 1 }?.let { pan ->
+            val b = (pan / 100).toFloat().coerceIn(-1f, 1f)
+            output = output.copy(balance = (b * 100).roundToInt() / 100f)
+            val side = if (b < 0) "esquerda" else "direita"
+            notes += ImportNote(ImportNote.Kind.OK, "Balanço do Viper (${pan.roundToInt()}) virou o balanço ${abs(pan).roundToInt()}% para a $side.")
         }
         val preampClamped = round1(preamp.coerceIn(SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB))
         if (eqOffset != 0f) {
@@ -536,11 +562,36 @@ object ViperImport {
             )
         }
 
-        // O que não tem equivalente
-        v.pan?.takeIf { abs(it) >= 1 }?.let {
-            notes += ImportNote(ImportNote.Kind.IGNORED, "Balanço esquerda/direita (${it.roundToInt()}): ainda não existe no Resonare.")
+        // Clarity
+        var clarity = d.clarity
+        if (v.clarityOn) {
+            val mode = when (v.clarityMode) {
+                1 -> ClarityMode.BRIGHT
+                2 -> ClarityMode.PRESENCE
+                else -> ClarityMode.NATURAL
+            }
+            // 0 é o "Default" do Viper, que vale o padrão dele (50 = 3,5 dB).
+            val raw = v.clarityGainRaw?.takeIf { it > 0 } ?: 50.0
+            val db = round1(bassGainDb(raw).toFloat().coerceIn(0f, ClaritySettings.MAX_GAIN_DB))
+            val freq = if (mode == ClarityMode.PRESENCE) 3500f else ClaritySettings().frequencyHz
+            clarity = ClaritySettings(enabled = true, mode = mode, gainDb = db, frequencyHz = freq)
+            var txt = "ViPER Clarity (${mode.viperName}) virou o Clarity \"${mode.label}\" com +${fmt(db)} dB"
+            if (mode == ClarityMode.BRIGHT) txt += ". Os harmônicos do Brilho só existem no modo captura"
+            notes += ImportNote(ImportNote.Kind.APPROX, "$txt. O som é parecido, não idêntico ao do Viper.")
         }
-        if (v.clarityOn) notes += ImportNote(ImportNote.Kind.IGNORED, "ViPER Clarity: ainda não existe no Resonare (está nos planos).")
+
+        // Otimização de alto-falante
+        var speaker = d.speaker
+        if (v.speakerOptOn) {
+            speaker = SpeakerSettings(enabled = true)
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Otimização de alto-falante do Viper virou a do Resonare (corte em ${speaker.cutoffHz.roundToInt()} Hz, " +
+                    "grave virtual e proteção; só age no alto-falante). Ajuste o corte para o seu aparelho.",
+            )
+        }
+
+        // O que não tem equivalente
         v.ignoredOn.forEach { name ->
             val why = when {
                 name.startsWith("Convolver") -> "o convolver (arquivos .irs) chega na v2 do Resonare."
@@ -558,9 +609,12 @@ object ViperImport {
             eqMode = EqMode.GRAPHIC,
             graphic = graphic,
             bass = bass,
+            clarity = clarity,
             crossfeed = crossfeed,
             leveler = leveler,
             compressor = d.compressor,
+            speaker = speaker,
+            output = output,
             limiter = limiter,
         )
         return settings to notes

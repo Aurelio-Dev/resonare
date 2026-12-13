@@ -379,6 +379,51 @@ continua livre por cima.
 8. **Reabrir.** Feche o app (deslize nos recentes) e abra: a correção continua
    lá, no perfil do fone.
 
+## 9. Clarity, otimização de alto-falante, volume e balanço (app 0.10.0)
+
+Três cartões novos: **Clarity (agudos e presença)** logo abaixo do Reforço de
+graves, e **Otimização de alto-falante** e **Volume e balanço** logo acima do
+Limitador. Desligue o Dolby Atmos/EQ/Adapt Sound da Samsung antes.
+
+1. **Clarity no fone (modo captura).** Ligue a captura, toque uma música no
+   YouTube Music ou Samsung Music e ligue o Clarity em **Natural**, 4 dB,
+   4 kHz: os agudos ficam mais claros, os graves não mudam. Troque para
+   **Brilho** e **Presença** com a música tocando: tem que trocar sem estalo.
+   O Brilho dá "ar" (mais forte em música abafada); a Presença puxa a voz para
+   frente. Mexa no ganho e na frequência e diga se algum chiado ou aspereza
+   (sibilância) ficou incômodo, e com qual valor.
+2. **Clarity no Spotify (modo sessão).** No Spotify, Natural e Presença têm que
+   mudar o som igual ao modo captura (entram na curva do EQ). O Brilho no
+   Spotify soa como o Natural (o cartão avisa).
+3. **Otimização de alto-falante.** Sem fone, no alto-falante do S25, ligue a
+   otimização com 150 Hz, grave virtual 50% e proteção ligada. Ponha uma música
+   com grave forte no volume máximo: o grave tem que parar de "vibrar" ou
+   distorcer e o som geral fica mais alto e limpo. Suba o corte (180, 220 Hz)
+   e diga a partir de qual valor ficou melhor no S25. Desligue e ligue o
+   **Grave virtual** (0% e 100%) e diga se dá para perceber o grave. Com a
+   proteção ligada, a barra **Proteção agora** mexe nos graves fortes.
+4. **Só no alto-falante.** Com a otimização ligada, conecte o QCY: o cartão
+   diz "otimização em pausa" e o grave do fone fica normal (sem corte).
+   Desconecte: volta a valer no alto-falante. (Com os perfis por saída
+   ligados, o fone tem o próprio perfil; teste também com os perfis
+   desligados.)
+5. **Alto-falante no Spotify.** No modo sessão só o corte vale (o cartão
+   avisa). O grave abaixo do corte tem que sumir também no Spotify.
+6. **Volume e balanço.** Com música tocando, desça o volume para -10 dB e
+   suba para +6 dB (com o limitador ligado não pode estourar). Puxe o balanço
+   para a esquerda e para a direita: o lado oposto abaixa, sem estalo. Teste
+   nos dois modos (Spotify e captura). Desligue a chave geral: o volume e o
+   balanço voltam ao original.
+7. **Presets e Viper.** Salve um preset com Clarity, alto-falante, volume e
+   balanço e aplique outro e volte: tudo volta. Importe de novo
+   `docs/exemplos/viper-2.5-exemplo.xml` e `viper-2.7-exemplo.xml` (e os seus
+   arquivos do Viper, se tiver): Clarity, volume de saída, balanço e
+   otimização de alto-falante agora entram (com ≈), em vez de aparecer como
+   ignorados.
+8. **Reabrir e Zerar tudo.** Feche e abra o app: os ajustes novos continuam.
+   "Zerar tudo" desliga Clarity e alto-falante e volta o volume a 0 dB e o
+   balanço ao centro.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -391,6 +436,9 @@ continua livre por cima.
   crossfeed ficou agradável no fone (e com qual preset)? Algum estalo?
 - Ajustes salvos, presets e perfis: algo voltou ao padrão sozinho? A troca
   de perfil ao conectar o Bluetooth demorou ou errou de saída? Estalou?
+- Clarity, alto-falante, volume e balanço: qual modo e ganho do Clarity
+  ficaram bons no fone? Qual corte ficou melhor no alto-falante do S25? O
+  grave virtual ajudou ou soou estranho? Algum estalo ao trocar?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,

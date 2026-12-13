@@ -40,6 +40,9 @@ Engine::Engine(double sampleRate, std::size_t channels)
     wet_.snap(1.0);
     crossfade_.snap(1.0);
     bass_.prepare(sampleRate_, channels_);
+    clarity_.prepare(sampleRate_, channels_);
+    speaker_.prepare(sampleRate_, channels_);
+    for (auto& g : outGain_) g.snap(1.0);
     crossfeed_.prepare(sampleRate_, channels_);
     leveler_.prepare(sampleRate_, channels_);
     compressor_.prepare(sampleRate_, channels_);
@@ -95,6 +98,24 @@ void Engine::setSmoothingMs(double ms) {
 void Engine::setBass(const BassParams& bass) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.bass = bass;
+    publishLocked();
+}
+
+void Engine::setClarity(const ClarityParams& clarity) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.clarity = clarity;
+    publishLocked();
+}
+
+void Engine::setSpeaker(const SpeakerParams& speaker) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.speaker = speaker;
+    publishLocked();
+}
+
+void Engine::setOutput(const OutputParams& output) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.output = output;
     publishLocked();
 }
 
@@ -186,6 +207,18 @@ void Engine::stepCoeffs(Bank& bank) {
     }
 }
 
+// Volume e balanço viram um ganho por canal. Balanço para a direita abaixa a
+// esquerda (e vice-versa) sem subir o outro lado: nunca passa do volume pedido.
+void Engine::setOutputTarget(std::size_t rampSamples) {
+    const double g = dbToGain(std::clamp(target_.output.gainDb, -30.0, 12.0));
+    const double b = std::clamp(target_.output.balance, -1.0, 1.0);
+    for (std::size_t ch = 0; ch < channels_; ++ch) {
+        double side = 1.0;
+        if (channels_ == 2) side = ch == 0 ? std::min(1.0, 1.0 - b) : std::min(1.0, 1.0 + b);
+        outGain_[ch].moveTo(g * side, rampSamples);
+    }
+}
+
 void Engine::applyTarget() {
     target_.bandCount = std::min(target_.bandCount, kMaxBands);
     const std::size_t n = primed_ ? smoothingSamples() : 0;
@@ -196,17 +229,22 @@ void Engine::applyTarget() {
     if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) {
         bank.resetState();
         bass_.reset();
+        clarity_.reset();
         crossfeed_.reset();
         leveler_.reset();
         compressor_.reset();
+        speaker_.reset();
     }
 
     preamp_.moveTo(dbToGain(target_.preampDb), n);
     wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
     bass_.setTarget(target_.bass, n);
+    clarity_.setTarget(target_.clarity, n);
     crossfeed_.setTarget(target_.crossfeed, n);
     leveler_.setTarget(target_.leveler, n);
     compressor_.setTarget(target_.compressor, n);
+    speaker_.setTarget(target_.speaker, n);
+    setOutputTarget(n);
     limiter_.setTarget(target_.limiter, n);
 
     if (n == 0) {
@@ -266,6 +304,9 @@ void Engine::process(float* interleaved, std::size_t frames) {
         Bank& bank = banks_[active_];
         if (bank.ramping()) setBankInstant(bank, target_);
         if (preamp_.moving()) preamp_.snap(preamp_.target);
+        for (auto& og : outGain_) {
+            if (og.moving()) og.snap(og.target);
+        }
         for (std::size_t i = 0; i < frames; ++i) {
             float* frame = interleaved + i * nch;
             for (std::size_t ch = 0; ch < nch; ++ch) y[ch] = frame[ch];
@@ -284,8 +325,10 @@ void Engine::process(float* interleaved, std::size_t frames) {
         Bank& old = banks_[1 - active_];
         advanceBankRamp(cur, chunk);
         bass_.beginBlock(chunk);
+        clarity_.beginBlock(chunk);
         crossfeed_.beginBlock(chunk);
         compressor_.beginBlock(chunk);
+        speaker_.beginBlock(chunk);
         const std::size_t curBands = cur.count;
         const std::size_t oldBands = old.count;
 
@@ -309,19 +352,23 @@ void Engine::process(float* interleaved, std::size_t frames) {
                 y[ch] = v;
             }
             bass_.tick(y);
+            clarity_.tick(y);
             crossfeed_.tick(y);
             leveler_.tick(y);
             compressor_.tick(y);
+            speaker_.tick(y);
             for (std::size_t ch = 0; ch < nch; ++ch) {
                 const double x = frame[ch];
-                y[ch] = x + (y[ch] - x) * w;
+                y[ch] = x + (y[ch] * outGain_[ch].next() - x) * w;
             }
             limiter_.tick(y, w);
             for (std::size_t ch = 0; ch < nch; ++ch) frame[ch] = static_cast<float>(y[ch]);
         }
         bass_.endBlock();
+        clarity_.endBlock();
         crossfeed_.endBlock();
         compressor_.endBlock();
+        speaker_.endBlock();
         done += chunk;
         if (cur.stepping) {
             // Corrige o arredondamento acumulado: termina no valor exato.
@@ -349,12 +396,14 @@ void Engine::publishMeters(bool bypassed) {
     if (bypassed) {
         gainReductionDb_.store(0.0f, std::memory_order_relaxed);
         levelerGainDb_.store(0.0f, std::memory_order_relaxed);
+        speakerProtectionDb_.store(0.0f, std::memory_order_relaxed);
         for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
         return;
     }
     gainReductionDb_.store(static_cast<float>(20.0 * std::log10(std::max(minGain, 1e-6))),
                            std::memory_order_relaxed);
     levelerGainDb_.store(static_cast<float>(leveler_.gainDb() * wet_.current), std::memory_order_relaxed);
+    speakerProtectionDb_.store(static_cast<float>(speaker_.protectionDb() * wet_.current), std::memory_order_relaxed);
     for (std::size_t b = 0; b < comp.size(); ++b) {
         compressorReductionDb_[b].store(static_cast<float>(comp[b]), std::memory_order_relaxed);
     }
@@ -372,6 +421,11 @@ void Engine::reset() {
     setBankInstant(banks_[active_], target_);
     bass_.reset();
     bass_.setTarget(target_.bass, 0);
+    clarity_.reset();
+    clarity_.setTarget(target_.clarity, 0);
+    speaker_.reset();
+    speaker_.setTarget(target_.speaker, 0);
+    setOutputTarget(0);
     crossfeed_.reset();
     crossfeed_.setTarget(target_.crossfeed, 0);
     leveler_.reset();

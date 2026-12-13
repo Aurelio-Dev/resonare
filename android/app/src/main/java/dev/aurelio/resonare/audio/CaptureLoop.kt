@@ -138,6 +138,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
                 ResonareState.compressorLowDb = meters[2]
                 ResonareState.compressorMidDb = meters[3]
                 ResonareState.compressorHighDb = meters[4]
+                ResonareState.speakerProtectionDb = meters[5]
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
                 track.write(buffer, frames * frameBytes, AudioTrack.WRITE_BLOCKING)
@@ -162,6 +163,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         ResonareState.compressorLowDb = 0f
         ResonareState.compressorMidDb = 0f
         ResonareState.compressorHighDb = 0f
+        ResonareState.speakerProtectionDb = 0f
     }
 
     companion object {

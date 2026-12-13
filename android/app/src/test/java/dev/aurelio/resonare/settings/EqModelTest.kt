@@ -1,6 +1,10 @@
 package dev.aurelio.resonare.settings
 
+import dev.aurelio.resonare.audio.ClarityMode
+import dev.aurelio.resonare.audio.ClaritySettings
+import dev.aurelio.resonare.audio.EffectCurves
 import dev.aurelio.resonare.audio.EqCurve
+import dev.aurelio.resonare.audio.SpeakerSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.GraphicEq
@@ -100,5 +104,20 @@ class EqModelTest {
         // Passa-alta: o fundo fica limitado em -30 dB.
         val hp = listOf(dev.aurelio.resonare.audio.EqBand(dev.aurelio.resonare.audio.FilterType.HIGH_PASS, 2000.0, 0.0, 0.7))
         assertEquals(-30f, EqCurve.bandGains(hp, 31).first().second)
+    }
+
+    /** As curvas do modo sessão batem com o que o núcleo mede (core/tests: clarity e alto-falante). */
+    @Test
+    fun sessionCurvesMatchTheCore() {
+        val natural = ClaritySettings(enabled = true, gainDb = 6f, frequencyHz = 4000f)
+        assertEquals(0.0, EffectCurves.clarityDb(natural, 100.0), 0.05)
+        assertEquals(5.82, EffectCurves.clarityDb(natural, 12000.0), 0.1)
+        val presence = natural.copy(mode = ClarityMode.PRESENCE)
+        assertEquals(5.57, EffectCurves.clarityDb(presence, 4000.0), 0.1)
+        assertEquals(-0.58, EffectCurves.clarityDb(presence, 16000.0), 0.15)
+        assertEquals(0.0, EffectCurves.clarityDb(natural.copy(enabled = false), 12000.0), 0.0)
+        val speaker = SpeakerSettings(enabled = true, cutoffHz = 150f)
+        assertEquals(-38.2, EffectCurves.speakerCutDb(speaker, 50.0), 0.3)
+        assertEquals(0.0, EffectCurves.speakerCutDb(speaker, 1000.0), 0.05)
     }
 }

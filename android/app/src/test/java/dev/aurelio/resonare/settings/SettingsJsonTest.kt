@@ -1,6 +1,10 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
+import dev.aurelio.resonare.audio.ClarityMode
+import dev.aurelio.resonare.audio.ClaritySettings
+import dev.aurelio.resonare.audio.OutputSettings
+import dev.aurelio.resonare.audio.SpeakerSettings
 import dev.aurelio.resonare.audio.CompressorSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -27,6 +31,9 @@ class SettingsJsonTest {
             leveler = it.leveler.copy(enabled = true, targetDb = -20f, speedDbPerS = 8f),
             compressor = it.compressor.withPreset(CompressorSettings.PRESETS[2]).copy(enabled = true),
             limiter = it.limiter.copy(driveDb = 4f, ceilingDb = -0.5f, releaseMs = 120f),
+            clarity = ClaritySettings(enabled = true, mode = ClarityMode.PRESENCE, gainDb = 7.5f, frequencyHz = 3200f),
+            speaker = SpeakerSettings(enabled = true, cutoffHz = 220f, virtualBass = 0.8f, protect = false, onlySpeaker = false),
+            output = OutputSettings(volumeDb = -4.5f, balance = -0.25f),
         )
     }
 
@@ -79,6 +86,48 @@ class SettingsJsonTest {
         assertEquals(0f, back.limiter.driveDb)
         assertEquals(1f, back.compressor.bands[0].ratio)
         assertEquals(3, back.compressor.bands.size)
+    }
+
+    @Test
+    fun newEffectsClampedAndOldFilesGetDefaults() {
+        val bad = JSONObject(
+            """{"clarity": {"enabled": true, "mode": "laser", "gainDb": 40, "frequencyHz": 50},
+               "speaker": {"enabled": true, "cutoffHz": 5000, "virtualBass": 3},
+               "output": {"volumeDb": -99, "balance": 7}}""",
+        )
+        val back = SettingsJson.fromJson(bad)
+        assertEquals(ClarityMode.NATURAL, back.clarity.mode)
+        assertEquals(ClaritySettings.MAX_GAIN_DB, back.clarity.gainDb)
+        assertEquals(ClaritySettings.MIN_FREQ_HZ, back.clarity.frequencyHz)
+        assertEquals(SpeakerSettings.MAX_CUTOFF_HZ, back.speaker.cutoffHz)
+        assertEquals(1f, back.speaker.virtualBass)
+        assertEquals(OutputSettings.MIN_VOLUME_DB, back.output.volumeDb)
+        assertEquals(1f, back.output.balance)
+        // Arquivo de uma versão anterior (sem os campos novos): tudo no padrão.
+        val old = SettingsJson.fromJson(JSONObject("""{"preampDb": 1, "bass": {"enabled": true}}"""))
+        assertEquals(ClaritySettings(), old.clarity)
+        assertEquals(SpeakerSettings(), old.speaker)
+        assertEquals(OutputSettings(), old.output)
+    }
+
+    @Test
+    fun speakerOptimizationOnlyOnSpeaker() {
+        val s = EqSettings(speaker = SpeakerSettings(enabled = true))
+        assertEquals(true, s.forOutput(true).speaker.enabled)
+        assertEquals(false, s.forOutput(false).speaker.enabled)
+        assertEquals(true, s.forOutput(null).speaker.enabled)
+        val always = s.copy(speaker = s.speaker.copy(onlySpeaker = false))
+        assertEquals(true, always.forOutput(false).speaker.enabled)
+    }
+
+    @Test
+    fun balanceGains() {
+        val (l, r) = OutputSettings(volumeDb = -2f, balance = 0.5f).channelGainsDb()
+        assertEquals(-2f - 6.0206f, l, 0.01f)
+        assertEquals(-2f, r, 0.001f)
+        val (l2, r2) = OutputSettings(balance = -1f).channelGainsDb()
+        assertEquals(0f, l2, 0.001f)
+        assertEquals(-100f, r2, 0.001f)
     }
 
     @Test

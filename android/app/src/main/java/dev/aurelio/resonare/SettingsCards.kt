@@ -48,7 +48,8 @@ internal fun PresetsCard(
 
     Section("Presets") {
         Text(
-            "Guarde o som atual (EQ, graves, compressor, nivelador, crossfeed e limitador) com um nome e " +
+            "Guarde o som atual (EQ, graves, clarity, compressor, nivelador, crossfeed, alto-falante, volume e " +
+                "limitador) com um nome e " +
                 "volte para ele com um toque. A chave geral não muda ao aplicar.",
             style = MaterialTheme.typography.bodySmall,
         )

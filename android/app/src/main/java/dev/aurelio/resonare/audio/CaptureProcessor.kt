@@ -32,8 +32,8 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
 
     /**
      * Medidores do último bloco, em [out] (tamanho [METERS]): redução do
-     * limitador, ganho do nivelador e redução de cada banda do compressor, em
-     * dB. Não aloca: chamar no thread de áudio logo depois do process.
+     * limitador, ganho do nivelador, redução de cada banda do compressor e
+     * redução da proteção do alto-falante, em dB. Não aloca: chamar no thread de áudio logo depois do process.
      */
     fun readMeters(out: FloatArray) = nativeMeters(handle, out)
 
@@ -58,8 +58,8 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
     companion object {
-        /** Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves, médios, agudos). */
-        const val METERS = 5
+        /** Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves, médios, agudos), [5] alto-falante. */
+        const val METERS = 6
 
         private fun Boolean.d() = if (this) 1.0 else 0.0
 
@@ -85,6 +85,11 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
                 val band = c.bands.getOrElse(i) { CompressorBandSettings(ratio = 1f) }
                 out += listOf(band.thresholdDb.toDouble(), band.ratio.toDouble(), band.gainDb.toDouble())
             }
+            val k = s.clarity
+            out += listOf(k.enabled.d(), k.mode.ordinal.toDouble(), k.gainDb.toDouble(), k.frequencyHz.toDouble())
+            val sp = s.speaker
+            out += listOf(sp.enabled.d(), sp.cutoffHz.toDouble(), sp.virtualBass.toDouble(), sp.protect.d())
+            out += listOf(s.output.volumeDb.toDouble(), s.output.balance.toDouble())
             return out.toDoubleArray()
         }
 
