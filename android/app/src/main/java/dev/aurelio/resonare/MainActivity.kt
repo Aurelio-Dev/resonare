@@ -335,6 +335,15 @@ private fun CompressorCard() {
     }
     Section("Compressor multibanda") {
         LabeledSwitch("Ligado", comp.enabled) { update(comp.copy(enabled = it)) }
+        val sessionUnsupported by ResonareState.sessionCompressorUnsupported.collectAsState()
+        if (sessionUnsupported) {
+            Text(
+                "Este aparelho não aceita o compressor no modo sessão (Spotify, Samsung Music). " +
+                    "Ele funciona no modo captura.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Text(
             "Divide o som em graves, médios e agudos e comprime cada parte sozinha: o que é baixo sobe, " +
                 "o que é alto segura. Deixa o som mais \"cheio\" e constante, bom para ouvir com barulho " +

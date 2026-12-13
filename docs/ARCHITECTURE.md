@@ -111,7 +111,8 @@ de outros apps. Há dois caminhos, e o app deve oferecer os dois:
   compressor multibanda, limitador). O núcleo C++ **não** roda nesse modo.
   Mapeamento: pré-amp + ganho do maximizador vão no ganho de entrada; o EQ no
   pré-EQ; o compressor multibanda no MBC (3 bandas, mesmos cruzamentos e
-  parâmetros); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
+  parâmetros; o Galaxy S25 recusa qualquer banda do MBC, então lá o compressor
+  só existe no modo captura e o app avisa no cartão); o reforço de graves no pós-EQ (2 bandas, sem modo dinâmico); teto e
   soltura no limitador do Android (razão 10:1, ataque 1 ms, sem antecipação:
   um pico muito rápido ainda pode passar um pouco do teto). Crossfeed e
   nivelador não existem nesse modo (o efeito do Android não mistura canais

@@ -2,6 +2,7 @@ package dev.aurelio.resonare.audio
 
 import android.media.audiofx.DynamicsProcessing
 import android.util.Log
+import dev.aurelio.resonare.ResonareState
 import kotlin.math.sqrt
 
 /**
@@ -108,7 +109,9 @@ class SessionEffectController {
             }
             dp.setPreEqAllChannelsTo(eq)
         }
-        step("compressor") { applyCompressor(dp, settings.compressor) }
+        if (!ResonareState.sessionCompressorUnsupported.value) {
+            step("compressor") { applyCompressor(dp, settings.compressor) }
+        }
         step("graves") { applyBass(dp, settings.bass) }
         val lim = settings.limiter
         step("pré-amp") {
@@ -149,12 +152,10 @@ class SessionEffectController {
         try {
             dp.setMbcAllChannelsTo(mbc)
         } catch (e: IllegalArgumentException) {
-            // Diagnóstico: descobre qual banda o aparelho recusa e com quais valores.
-            for (i in 0 until COMPRESSOR_BANDS) {
-                val b = mbc.getBand(i)
-                val ok = runCatching { dp.setMbcBandAllChannelsTo(i, b) }.isSuccess
-                Log.w(TAG, "MBC banda $i ${if (ok) "aceita" else "RECUSADA"}: $b")
-            }
+            // No Galaxy S25 (One UI) o Android recusa qualquer banda do MBC, até
+            // com os valores padrão do próprio Android: o aparelho não oferece o
+            // compressor nesse efeito. Para de tentar e avisa na tela.
+            ResonareState.sessionCompressorUnsupported.value = true
             throw e
         }
     }

@@ -176,9 +176,10 @@ diferentes:
 Três cartões novos, todos começam **desligados** (e o **Zerar tudo** volta
 os três para desligado):
 
-- **Compressor multibanda**: funciona nos dois modos. No modo sessão
-  (Spotify) usa o compressor multibanda do próprio Android, com as mesmas 3
-  bandas; o medidor de redução só aparece no modo captura.
+- **Compressor multibanda**: no modo captura roda no núcleo. No modo sessão
+  (Spotify) usaria o compressor multibanda do próprio Android, mas o Galaxy
+  S25 recusa esse ajuste: o cartão avisa e o resto do efeito (EQ, graves,
+  limitador) continua funcionando.
 - **Nivelador de volume** e **Crossfeed (fone)**: só no modo captura (o efeito
   do Android não tem como fazer igual).
 
@@ -210,8 +211,9 @@ Roteiro no S25 Ultra (uns 15 minutos):
 6. **Tudo junto.** Ligue graves, compressor (Médio), nivelador e crossfeed ao
    mesmo tempo por uns minutos: sem falhas no som e sem esquentar o celular
    mais que o normal.
-7. **Spotify (modo sessão).** Com o Spotify tocando, ligue o Compressor e
-   troque os presets: o som deve mudar como no passo 1. Nivelador e crossfeed
+7. **Spotify (modo sessão).** Com o Spotify tocando, mexa no EQ: o som muda.
+   Ligue o Compressor: no S25 aparece o aviso de que o aparelho não aceita o
+   compressor nesse modo, e o EQ continua funcionando. Nivelador e crossfeed
    não fazem nada no Spotify (esperado).
 8. **Zerar tudo.** Com tudo ligado, toque em **Zerar tudo**: os três cartões
    novos desligam, sem estalo.

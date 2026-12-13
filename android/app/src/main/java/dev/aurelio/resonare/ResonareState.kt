@@ -21,6 +21,9 @@ object ResonareState {
      */
     val reconnectRequests = MutableStateFlow(0)
 
+    /** O aparelho recusou o compressor multibanda (MBC) do modo sessão. */
+    val sessionCompressorUnsupported = MutableStateFlow(false)
+
     /** Partes do efeito que o Android recusou em cada sessão (ex.: "compressor"). */
     val sessionProblems = MutableStateFlow<Map<Int, List<String>>>(emptyMap())
 

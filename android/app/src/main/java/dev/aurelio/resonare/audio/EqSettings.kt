@@ -136,7 +136,8 @@ data class CompressorBandSettings(
  * Compressor multibanda de 3 bandas (graves, médios e agudos), separadas em
  * [lowCrossoverHz] e [highCrossoverHz]. Cada banda é comprimida sozinha: um
  * grave forte não abaixa a voz, por exemplo. Funciona nos dois modos (no modo
- * sessão usa o compressor multibanda do próprio Android).
+ * sessão usa o compressor multibanda do próprio Android, quando o aparelho
+ * aceita: o Galaxy S25 não aceita).
  */
 data class CompressorSettings(
     val enabled: Boolean = false,
