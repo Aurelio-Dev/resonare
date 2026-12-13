@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- Preset de exemplo no formato do ViPER4Android FX 2.7 (ids numéricos), feito para testar
+     a importação do Resonare. EQ em "V", ViPER Bass, Playback Gain, ViPER-DDC e Convolver
+     ligados (os dois últimos devem aparecer como ignorados). -->
+<map>
+  <int name="32775" value="1"/>
+  <boolean name="36868" value="true"/>
+  <int name="65586" value="11"/>
+  <int name="65587" value="50"/>
+  <int name="65588" value="4"/>
+  <boolean name="65565" value="true"/>
+  <int name="65566" value="0"/>
+  <int name="65567" value="5"/>
+  <int name="65568" value="2"/>
+  <boolean name="65546" value="true"/>
+  <string name="65547">Exemplo.vdc</string>
+  <boolean name="65551" value="true"/>
+  <string name="65552">6.0;5.0;3.0;0.5;-1.0;-1.5;0.0;2.0;4.0;5.0;</string>
+  <boolean name="65538" value="true"/>
+  <string name="65540;65541;65542">Exemplo.irs</string>
+  <int name="65543" value="0"/>
+  <boolean name="65574" value="true"/>
+  <string name="65575">0</string>
+  <int name="65576" value="45"/>
+  <int name="65577" value="1"/>
+  <boolean name="65578" value="false"/>
+  <boolean name="65581" value="false"/>
+  <boolean name="65583" value="false"/>
+  <boolean name="65584" value="false"/>
+</map>

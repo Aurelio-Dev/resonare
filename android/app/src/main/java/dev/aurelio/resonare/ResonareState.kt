@@ -1,6 +1,7 @@
 package dev.aurelio.resonare
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
 import dev.aurelio.resonare.settings.UserPreset
@@ -14,6 +15,9 @@ object ResonareState {
 
     // ---- Presets e perfis (salvos pelo SettingsStore) ----
     val presets = MutableStateFlow<List<UserPreset>>(emptyList())
+
+    /** Arquivos lidos para importar, esperando o usuário confirmar (null = nada). */
+    val pendingImport = MutableStateFlow<List<FileImport>?>(null)
 
     /** Cada saída de áudio lembra os próprios ajustes. */
     val profilesEnabled = MutableStateFlow(true)

@@ -26,10 +26,17 @@ import dev.aurelio.resonare.settings.Presets
 import dev.aurelio.resonare.settings.UserPreset
 import kotlinx.coroutines.flow.update
 
-/** Presets do usuário: salvar o som atual com um nome, aplicar, renomear e apagar. */
+/**
+ * Presets do usuário: salvar o som atual com um nome, aplicar, renomear, apagar,
+ * exportar e importar (do Resonare e do ViPER4Android).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PresetsCard() {
+internal fun PresetsCard(
+    onImport: () -> Unit,
+    onExportFile: (List<UserPreset>) -> Unit,
+    onShare: (List<UserPreset>) -> Unit,
+) {
     val eq by ResonareState.eq.collectAsState()
     val presets by ResonareState.presets.collectAsState()
     val active = Presets.active(presets, eq)
@@ -37,6 +44,7 @@ internal fun PresetsCard() {
     var managing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<UserPreset?>(null) }
     var deleting by remember { mutableStateOf<UserPreset?>(null) }
+    var exporting by remember { mutableStateOf(false) }
 
     Section("Presets") {
         Text(
@@ -65,6 +73,15 @@ internal fun PresetsCard() {
                 OutlinedButton(onClick = { managing = !managing }) { Text(if (managing) "Pronto" else "Gerenciar") }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onImport) { Text("Importar") }
+            if (presets.isNotEmpty()) OutlinedButton(onClick = { exporting = true }) { Text("Exportar") }
+        }
+        Text(
+            "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). " +
+                "Você vê o que entrou e o que foi ignorado antes de salvar.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         if (managing) {
             presets.forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -76,6 +93,14 @@ internal fun PresetsCard() {
         }
     }
 
+    if (exporting) {
+        ExportDialog(
+            presets = presets,
+            onDismiss = { exporting = false },
+            onSaveFile = { exporting = false; onExportFile(it) },
+            onShare = { exporting = false; onShare(it) },
+        )
+    }
     if (saving) {
         NameDialog(
             title = "Salvar preset",

@@ -1,0 +1,233 @@
+package dev.aurelio.resonare.settings
+
+import dev.aurelio.resonare.audio.EqSettings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class ViperImportTest {
+
+    private fun ok(r: FileImport): ImportedPreset {
+        assertTrue("esperava Ok, veio $r", r is FileImport.Ok)
+        return (r as FileImport.Ok).presets.single()
+    }
+
+    private fun ImportedPreset.has(kind: ImportNote.Kind, part: String) =
+        notes.any { it.kind == kind && it.text.contains(part) }
+
+    /** Perfil do ViPER4Android 2.5 (SharedPreferences copiado para a pasta de perfis). */
+    private val legacyXml = """
+        <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+        <map>
+            <boolean name="viper4android.headphonefx.enable" value="true" />
+            <boolean name="viper4android.headphonefx.fireq.enable" value="true" />
+            <string name="viper4android.headphonefx.fireq">custom</string>
+            <string name="viper4android.headphonefx.fireq.custom">10.0;6.5;4.0;0.0;0.0;0.0;0.0;0.0;0.0;0.0;</string>
+            <boolean name="viper4android.headphonefx.fidelity.bass.enable" value="true" />
+            <string name="viper4android.headphonefx.fidelity.bass.mode">0</string>
+            <string name="viper4android.headphonefx.fidelity.bass.freq">60</string>
+            <string name="viper4android.headphonefx.fidelity.bass.gain">100</string>
+            <boolean name="viper4android.headphonefx.fidelity.clarity.enable" value="true" />
+            <boolean name="viper4android.headphonefx.cure.enable" value="true" />
+            <string name="viper4android.headphonefx.cure.crossfeed">1</string>
+            <boolean name="viper4android.headphonefx.convolver.enable" value="true" />
+            <string name="viper4android.headphonefx.convolver.kernel">/sdcard/ViPER4Android/Kernel/Studio.irs</string>
+            <boolean name="viper4android.headphonefx.reverb.enable" value="false" />
+            <string name="viper4android.headphonefx.limiter">80</string>
+            <string name="viper4android.headphonefx.outvol">70</string>
+            <string name="viper4android.headphonefx.channelpan">0</string>
+        </map>
+    """.trimIndent()
+
+    @Test
+    fun legacyXml() {
+        val p = ok(PresetFile.read("Grave forte.xml", legacyXml.toByteArray()))
+        assertEquals("Grave forte", p.name)
+        assertEquals("ViPER4Android 2.x (XML)", p.source)
+        val s = p.settings
+        // Curva "Bass Booster": graves sobem, agudos planos.
+        assertTrue(s.gainsDb[0] > 5f)
+        assertTrue(abs(s.gainsDb[3]) < 1.5f && abs(s.gainsDb[4]) < 1.5f)
+        assertTrue(s.bass.enabled)
+        assertEquals(6f, s.bass.gainDb, 0.1f)
+        assertEquals(60f, s.bass.frequencyHz)
+        assertTrue(s.crossfeed.enabled)
+        assertEquals(6f, s.crossfeed.feedDb) // moderado = Chu Moy
+        assertEquals(-1.9f, s.limiter.ceilingDb, 0.05f)
+        assertTrue(s.preampDb < -2.5f) // -3,1 dB do volume de saída (+ ganho geral do EQ)
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Convolver (Studio.irs)"))
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Clarity"))
+        assertFalse(p.notes.any { it.text.contains("Reverb") }) // estava desligado
+        assertFalse(p.notes.any { it.text.contains("Balanço") }) // pan 0
+    }
+
+    @Test
+    fun legacyPresetValueWinsOverCustomCurve() {
+        val xml = legacyXml.replace(
+            "<string name=\"viper4android.headphonefx.fireq\">custom</string>",
+            "<string name=\"viper4android.headphonefx.fireq\">0.0;0.0;0.0;0.0;0.0;0.0;0.0;0.0;4.0;6.5;</string>",
+        )
+        val s = ok(PresetFile.read("x.xml", xml.toByteArray())).settings
+        assertTrue(s.gainsDb[4] > 4f)
+        assertTrue(s.gainsDb[0] < 1.5f)
+    }
+
+    /** Formato do ViPER4Android FX 2.7 (ids numéricos). */
+    private fun numericXml(extra: String) = """
+        <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+        <map>
+          <int name="32775" value="1"/>
+          <boolean name="36868" value="true"/>
+          <int name="65586" value="13"/>
+          <int name="65587" value="50"/>
+          <int name="65588" value="4"/>
+          <boolean name="65565" value="true"/>
+          <int name="65566" value="2"/>
+          <int name="65567" value="3"/>
+          <int name="65568" value="3"/>
+          <boolean name="65546" value="true"/>
+          <string name="65547">JBL J22.vdc</string>
+          <boolean name="65551" value="true"/>
+          <string name="65552">4.5;4.5;3.5;1.2;1.0;0.5;1.4;1.75;3.5;2.5;</string>
+          <boolean name="65538" value="false"/>
+          <boolean name="65574" value="true"/>
+          <string name="65575">2</string>
+          <int name="65576" value="63"/>
+          <int name="65577" value="5"/>
+          <boolean name="65578" value="false"/>
+          <boolean name="65581" value="false"/>
+          $extra
+        </map>
+    """.trimIndent()
+
+    @Test
+    fun numericXml27() {
+        val p = ok(PresetFile.read("Acústico.xml", numericXml("").toByteArray()))
+        assertEquals("ViPER4Android FX 2.7 (XML)", p.source)
+        val s = p.settings
+        // Curva "Acoustic" (graves e agudos altos).
+        assertTrue(s.gainsDb[0] > 3f && s.gainsDb[4] > 1.5f)
+        assertTrue(s.bass.enabled)
+        assertEquals(78f, s.bass.frequencyHz) // 63 + 15
+        assertEquals(12f, s.bass.gainDb, 0.1f) // índice 5 = 300
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Subwoofer"))
+        // Volume de saída índice 13 = 120% (+1,6 dB) vira empurrão do limitador.
+        assertEquals(1.6f, s.limiter.driveDb, 0.05f)
+        // Limiar índice 4 = 90% (-0,9 dB).
+        assertEquals(-0.9f, s.limiter.ceilingDb, 0.05f)
+        // Playback Gain forte (índice 2 = 300) e máximo 4x (+12 dB) viram o nivelador.
+        assertTrue(s.leveler.enabled)
+        assertEquals(12f, s.leveler.maxGainDb, 0.1f)
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "ViPER-DDC (JBL J22.vdc)"))
+        assertFalse(p.has(ImportNote.Kind.IGNORED, "Convolver"))
+    }
+
+    @Test
+    fun numericXmlOldIdsAndRawScales() {
+        // Builds antigas: EQ em 65595/65596 e volume cru (200 = +6 dB) em 65608.
+        val xml = numericXml("").replace("name=\"65551\"", "name=\"65595\"").replace("name=\"65552\"", "name=\"65596\"")
+            .replace("<int name=\"65586\" value=\"13\"/>", "<int name=\"65608\" value=\"200\"/>")
+        val s = ok(PresetFile.read("old.xml", xml.toByteArray())).settings
+        assertTrue(s.gainsDb.any { it != 0f })
+        assertEquals(6f, s.limiter.driveDb, 0.1f)
+    }
+
+    @Test
+    fun numericXmlPanAndMasterOff() {
+        val xml = numericXml("").replace("<int name=\"65587\" value=\"50\"/>", "<int name=\"65587\" value=\"30\"/>")
+            .replace("<boolean name=\"36868\" value=\"true\"/>", "<boolean name=\"36868\" value=\"false\"/>")
+        val p = ok(PresetFile.read("p.xml", xml.toByteArray()))
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Balanço"))
+        assertTrue(p.has(ImportNote.Kind.INFO, "desligado"))
+    }
+
+    @Test
+    fun groupedJson() {
+        val json = """
+            {
+              "schemaVersion": 2,
+              "masterEnable": true,
+              "masterLimiter": { "threshold": 100, "outputVolume": 100, "channelPan": 0 },
+              "lufs": { "enable": true, "target": 140, "maxGain": 60, "speed": 1 },
+              "equalizer": { "enable": true, "bandCount": 15,
+                "bands": [6,5,4,3,2,1,0,0,0,0,0,1,2,3,4], "presetId": null },
+              "convolver": { "enable": true, "kernelFile": "Studer.irs", "crossChannel": 0 },
+              "fieldSurround": { "enable": true, "widening": 4, "midImage": 6, "depth": 0 },
+              "bass": { "enable": false, "mode": 0, "frequency": 78, "gain": 250 },
+              "cure": { "enable": true, "crossfeedPreset": 0 }
+            }
+        """.trimIndent()
+        val p = ok(PresetFile.read("Adi-headset.json", json.toByteArray()))
+        assertEquals("Adi-headset", p.name)
+        val s = p.settings
+        assertTrue(s.gainsDb[0] > 3f && s.gainsDb[4] > 2f) // forma de V
+        assertTrue(s.leveler.enabled)
+        assertEquals(-14f, s.leveler.targetDb, 0.01f)
+        assertEquals(6f, s.leveler.maxGainDb, 0.01f)
+        assertTrue(s.crossfeed.enabled)
+        assertEquals(9.5f, s.crossfeed.feedDb) // leve = Jan Meier
+        assertFalse(s.bass.enabled)
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Convolver (Studer.irs)"))
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Field Surround"))
+    }
+
+    @Test
+    fun flatJsonSpeaker() {
+        val json = """{"spkMasterEnabled":true,"spkEqEnabled":true,"spkEqBands":"0;0;0;0;0;0;0;0;4;6.5;",
+            "spkBassEnabled":true,"spkBassGain":100,"spkBassFrequency":200,"speakerOptEnabled":true}"""
+        val p = ok(PresetFile.read("cel.json", json.toByteArray()))
+        assertTrue(p.has(ImportNote.Kind.INFO, "alto-falante"))
+        assertTrue(p.settings.gainsDb[4] > 4f)
+        assertEquals(200f, p.settings.bass.frequencyHz)
+        assertTrue(p.has(ImportNote.Kind.IGNORED, "Otimização de alto-falante"))
+    }
+
+    @Test
+    fun prfProfile() {
+        val prf = """
+            # ViPER4Android profile
+            viper4android.headphonefx.fireq.enable=boolean=true
+            viper4android.headphonefx.fireq.custom=string=0.0;0.0;0.0;0.0;0.0;0.0;0.0;0.0;4.0;6.5;
+            viper4android.headphonefx.fidelity.bass.enable=boolean=false
+        """.trimIndent()
+        val p = ok(PresetFile.read("agudos.prf", prf.toByteArray()))
+        assertEquals("agudos", p.name)
+        assertTrue(p.settings.gainsDb[4] > 4f)
+    }
+
+    @Test
+    fun profileFolderFileGetsFriendlyName() {
+        val p = ok(PresetFile.read("com.vipercn.viper4android_v2.headset.xml", legacyXml.toByteArray()))
+        assertEquals("Viper (fone)", p.name)
+    }
+
+    @Test
+    fun flatEqTurnedOffStaysFlat() {
+        val xml = legacyXml.replace(
+            "<boolean name=\"viper4android.headphonefx.fireq.enable\" value=\"true\" />",
+            "<boolean name=\"viper4android.headphonefx.fireq.enable\" value=\"false\" />",
+        )
+        val p = ok(PresetFile.read("x.xml", xml.toByteArray()))
+        assertEquals(EqSettings().gainsDb, p.settings.gainsDb)
+        assertTrue(p.has(ImportNote.Kind.INFO, "EQ estava desligado"))
+    }
+
+    @Test
+    fun unknownFilesFailWithMessage() {
+        assertTrue(PresetFile.read("a.xml", "<root><x/></root>".toByteArray()) is FileImport.Failed)
+        assertTrue(PresetFile.read("a.json", "{\"foo\":1}".toByteArray()) is FileImport.Failed)
+        assertTrue(PresetFile.read("a.json", "{quebrado".toByteArray()) is FileImport.Failed)
+        assertTrue(PresetFile.read("a.txt", "oi".toByteArray()) is FileImport.Failed)
+        val irs = PresetFile.read("Studio.irs", ByteArray(10)) as FileImport.Failed
+        assertTrue(irs.message.contains("convolver"))
+    }
+
+    @Test
+    fun xmlWithDoctypeIsRejected() {
+        val evil = """<?xml version="1.0"?><!DOCTYPE map [<!ENTITY x SYSTEM "file:///etc/passwd">]>
+            <map><string name="viper4android.headphonefx.fireq.custom">&x;</string></map>"""
+        assertTrue(PresetFile.read("evil.xml", evil.toByteArray()) is FileImport.Failed)
+    }
+}

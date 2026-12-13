@@ -256,6 +256,50 @@ Instale por cima da versão anterior (não desinstale). Na primeira abertura da
 9. **Chave geral.** Desligue a chave geral no topo, troque de saída e aplique
    um preset: a chave continua desligada (preset e perfil não mexem nela).
 
+## 6. Exportar e importar presets, incluindo do ViPER4Android (app 0.7.0)
+
+Instale por cima (não desinstale): os presets da 0.6.0 continuam lá.
+
+Arquivos de exemplo do Viper (feitos para este teste): abra no celular, no
+Chrome, e use **⋮ > Baixar** (vão para a pasta Downloads):
+
+- 2.7: https://github.com/Aurelio-Dev/resonare/raw/main/docs/exemplos/viper-2.7-exemplo.xml
+- 2.5: https://github.com/Aurelio-Dev/resonare/raw/main/docs/exemplos/viper-2.5-exemplo.xml
+
+(Enquanto o PR não entra na main, troque `main` por `claude/project-thread-wn3b75` no link.)
+Se você tiver presets seus do Viper (pasta `ViPER4Android/Preset` ou um
+backup), teste com eles também: é o teste que mais vale.
+
+1. **Exportar para arquivo.** No cartão **Presets**, toque em **Exportar**.
+   Deixe todos marcados e toque em **Salvar arquivo**. Escolha a pasta
+   Downloads. Aparece "Presets exportados". O arquivo se chama
+   `Resonare presets (N).resonare.json` (ou o nome do preset, se for um só).
+2. **Compartilhar.** **Exportar**, desmarque todos menos um, **Compartilhar**.
+   Mande para você mesmo no WhatsApp ou salve no Drive. O arquivo tem o nome
+   do preset.
+3. **Importar do Resonare.** Apague um dos presets (Gerenciar > Apagar). Toque
+   em **Importar** e escolha o arquivo do passo 1. Abre um relatório com cada
+   preset; os que já existem aparecem com o aviso "entra como Nome (2)" (nada é
+   substituído). Toque em **Importar N**: o apagado volta, e os repetidos
+   ganham "(2)".
+4. **Importar do Viper 2.7.** **Importar** > `viper-2.7-exemplo.xml`. O
+   relatório tem que mostrar: ≈ EQ de 10 bandas convertido para 5; ✓ ViPER
+   Bass +6 dB abaixo de 60 Hz; ≈ Playback Gain virou o nivelador; ✓ teto do
+   limitador em -0,9 dB; ✗ Ignorado: Convolver (Exemplo.irs) e ViPER-DDC
+   (Exemplo.vdc). Toque em **Importar e usar**: o som muda na hora (graves e
+   agudos realçados, formato de V) e o preset fica destacado na lista.
+5. **Importar do Viper 2.5.** Mesmo caminho com `viper-2.5-exemplo.xml`:
+   agudos realçados, crossfeed Chu Moy ligado, ✗ Clarity e Reverberação
+   ignorados. **Só importar** salva sem trocar o som.
+6. **Abrir com.** No app **Meus Arquivos** da Samsung, toque num dos arquivos
+   (ou segure > **Abrir com**/**Compartilhar** > Resonare). O Resonare abre
+   direto no relatório de importação. Teste também abrindo o arquivo que você
+   mandou no WhatsApp.
+7. **Arquivo errado.** Tente importar uma foto ou um .irs: aparece uma
+   mensagem dizendo o motivo, sem travar e sem salvar nada.
+8. **Vários de uma vez.** Em **Importar**, segure para marcar vários arquivos
+   (os dois exemplos + o .resonare.json): um relatório só, com todos.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -268,6 +312,8 @@ Instale por cima da versão anterior (não desinstale). Na primeira abertura da
   crossfeed ficou agradável no fone (e com qual preset)? Algum estalo?
 - Ajustes salvos, presets e perfis: algo voltou ao padrão sozinho? A troca
   de perfil ao conectar o Bluetooth demorou ou errou de saída? Estalou?
+- Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
+  muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
   falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
   atrasado em relação à imagem)?

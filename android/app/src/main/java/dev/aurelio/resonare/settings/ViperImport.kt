@@ -1,0 +1,573 @@
+package dev.aurelio.resonare.settings
+
+import dev.aurelio.resonare.audio.BassSettings
+import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.LevelerSettings
+import dev.aurelio.resonare.audio.LimiterSettings
+import org.json.JSONArray
+import org.json.JSONObject
+import org.w3c.dom.Element
+import java.io.ByteArrayInputStream
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.roundToInt
+
+/**
+ * Importa presets do ViPER4Android e traduz para o Resonare o que tem
+ * equivalente. Formatos aceitos:
+ *
+ * - XML do ViPER4Android 2.3 a 2.5 (chaves "viper4android.headphonefx.*",
+ *   é o arquivo de SharedPreferences que o app copia para a pasta de perfis);
+ * - XML do ViPER4Android FX 2.7.x (chaves numéricas, ex. "65552"), inclusive
+ *   os de builds mais antigas com ids e escalas velhas;
+ * - JSON das versões novas (RE): agrupado ("schemaVersion") e plano;
+ * - .prf (perfil versão 1 do 2.x: linhas "chave=tipo=valor").
+ *
+ * Os ids, escalas e tabelas vêm do código do ViPER4Android
+ * (github.com/vipersaudio/viper4android_fx) e da tabela de conversão do
+ * repositório público de presets (github.com/syntaxticsugr/ViPER4Android-Presets).
+ *
+ * Tudo que estava ligado no Viper e não tem equivalente aqui vira uma nota
+ * "ignorado"; o que tem equivalente aproximado vira nota "aproximado".
+ */
+object ViperImport {
+
+    /** O que interessa de um preset do Viper, já em unidades reais. Null = não estava no arquivo. */
+    data class Values(
+        val source: String,
+        val masterOn: Boolean? = null,
+        val speaker: Boolean = false,
+        val eqOn: Boolean = false,
+        val eqBands: List<Double>? = null,
+        val bassOn: Boolean = false,
+        val bassMode: Int = 0,
+        val bassHz: Double? = null,
+        /** Escala do Viper: 50 = 3,5 dB ... 600 = 17 dB. */
+        val bassGainRaw: Double? = null,
+        val clarityOn: Boolean = false,
+        val cureOn: Boolean = false,
+        val curePreset: Int = 0,
+        val agcOn: Boolean = false,
+        /** 50, 100 ou 300 (leve, moderado, forte). */
+        val agcStrength: Double? = null,
+        /** 100 = 1x ... 1000 = 10x, 3000 = infinito. */
+        val agcMaxGain: Double? = null,
+        val lufsOn: Boolean = false,
+        val lufsTarget: Double? = null,
+        val lufsMaxGain: Double? = null,
+        /** Porcentagem: 100 = 0 dB, 30 = -10,5 dB. */
+        val limiterPercent: Double? = null,
+        /** Porcentagem: 100 = 0 dB, 200 = +6 dB. */
+        val outputPercent: Double? = null,
+        /** -100 (só esquerda) a 100 (só direita). */
+        val pan: Double? = null,
+        /** Efeitos ligados que não existem no Resonare (nome para mostrar). */
+        val ignoredOn: List<String> = emptyList(),
+    )
+
+    // ---------------------------------------------------------------- leitura
+
+    /** XML (2.x ou 2.7). Null se não parecer preset do Viper. */
+    fun parseXml(bytes: ByteArray): Values? {
+        val entries = readSharedPrefsXml(bytes) ?: return null
+        return when {
+            entries.keys.any { it.startsWith(LEGACY_PREFIX) } -> fromLegacy(entries, "ViPER4Android 2.x (XML)")
+            entries.containsKey("36868") || entries.keys.count { it.firstOrNull()?.isDigit() == true } >= 5 ->
+                fromNumeric(entries)
+            else -> null
+        }
+    }
+
+    /** Perfil .prf do Viper 2.x: "chave=boolean=true" / "chave=string=valor". */
+    fun parsePrf(text: String): Values? {
+        val entries = mutableMapOf<String, String>()
+        text.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEach
+            val parts = line.split("=")
+            if (parts.size != 3) return@forEach
+            entries[parts[0].trim()] = parts[2].trim()
+        }
+        if (entries.keys.none { it.startsWith(LEGACY_PREFIX) }) return null
+        return fromLegacy(entries, "ViPER4Android 2.x (.prf)")
+    }
+
+    /** JSON das versões novas (agrupado ou plano). Null se não for do Viper. */
+    fun parseJson(o: JSONObject): Values? = when {
+        o.has("schemaVersion") || o.has("masterEnable") -> fromGroupedJson(o)
+        o.has("masterEnabled") || o.has("spkMasterEnabled") || o.has("eqBands") || o.has("spkEqBands") ->
+            fromFlatJson(o)
+        else -> null
+    }
+
+    private const val LEGACY_PREFIX = "viper4android."
+
+    /** Lê um XML de SharedPreferences (<map><boolean name=".." value=".."/>...</map>). */
+    private fun readSharedPrefsXml(bytes: ByteArray): Map<String, String>? = runCatching {
+        val factory = DocumentBuilderFactory.newInstance()
+        // Arquivo vem de fora: nada de DTD ou entidades externas.
+        runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        runCatching { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+        factory.isExpandEntityReferences = false
+        factory.isNamespaceAware = false
+        val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+        val root = doc.documentElement ?: return@runCatching null
+        val out = mutableMapOf<String, String>()
+        val children = root.childNodes
+        for (i in 0 until children.length) {
+            val el = children.item(i) as? Element ?: continue
+            val name = el.getAttribute("name")
+            if (name.isNullOrEmpty()) continue
+            out[name] = if (el.tagName == "string") el.textContent.orEmpty() else el.getAttribute("value").orEmpty()
+        }
+        out
+    }.getOrNull()
+
+    /** ViPER4Android 2.3 a 2.5. */
+    private fun fromLegacy(e: Map<String, String>, source: String): Values {
+        val hp = "viper4android.headphonefx."
+        val spk = "viper4android.speakerfx."
+        fun bool(k: String) = e[k]?.trim()?.equals("true", ignoreCase = true) == true
+        fun num(k: String) = e[k]?.trim()?.toDoubleOrNull()
+
+        val isSpeaker = e.containsKey(spk + "enable") && !e.containsKey(hp + "enable")
+        // O valor de "fireq" é a curva do preset escolhido, ou "custom" (aí vale a curva salva).
+        val chosen = e[hp + "fireq"]?.takeIf { !it.trim().equals("custom", ignoreCase = true) }
+        val bands = bandList(chosen) ?: bandList(e[hp + "fireq.custom"])
+
+        val ignored = buildList {
+            if (bool(hp + "convolver.enable")) add(convolverName(e[hp + "convolver.kernel"]))
+            if (bool(hp + "viperddc.enable")) add(ddcName(e[hp + "viperddc.device"]))
+            if (bool(hp + "vse.enable")) add("Spectrum Extension")
+            if (bool(hp + "colorfulmusic.enable")) add("Field Surround")
+            if (bool(hp + "diffsurr.enable")) add("Differential Surround")
+            if (bool(hp + "vhs.enable")) add("Headphone Surround+")
+            if (bool(hp + "reverb.enable")) add("Reverberação")
+            if (bool(hp + "dynamicsystem.enable")) add("Dynamic System")
+            if (bool(hp + "tube.enable")) add("Simulador de válvula (Tube)")
+            if (bool(spk + "spkopt.enable")) add("Otimização de alto-falante do Viper")
+        }
+
+        return Values(
+            source = source,
+            masterOn = if (isSpeaker) bool(spk + "enable") else e[hp + "enable"]?.let { bool(hp + "enable") },
+            speaker = isSpeaker,
+            eqOn = bool(hp + "fireq.enable"),
+            eqBands = bands,
+            bassOn = bool(hp + "fidelity.bass.enable"),
+            bassMode = num(hp + "fidelity.bass.mode")?.toInt() ?: 0,
+            bassHz = num(hp + "fidelity.bass.freq"),
+            bassGainRaw = num(hp + "fidelity.bass.gain"),
+            clarityOn = bool(hp + "fidelity.clarity.enable"),
+            cureOn = bool(hp + "cure.enable"),
+            curePreset = num(hp + "cure.crossfeed")?.toInt() ?: 0,
+            agcOn = bool(hp + "playbackgain.enable"),
+            agcStrength = num(hp + "playbackgain.ratio"),
+            agcMaxGain = num(hp + "playbackgain.maxscaler"),
+            limiterPercent = num(spk + "limiter")?.takeIf { isSpeaker } ?: num(hp + "limiter"),
+            outputPercent = num(hp + "outvol"),
+            pan = num(hp + "channelpan"),
+            ignoredOn = ignored,
+        )
+    }
+
+    private val VOLUME_STEPS = listOf(1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200)
+    private val THRESHOLD_STEPS = listOf(30, 50, 70, 80, 90, 100)
+    private val AGC_STRENGTH_STEPS = listOf(50, 100, 300)
+    private val AGC_MAX_GAIN_STEPS = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 3000)
+
+    /** Ids que mudaram entre builds do 2.7 (velho -> novo). */
+    private val RENAMES = mapOf(
+        "65608" to "65586", "65609" to "65588",
+        "65604" to "65565", "65605" to "65566", "65606" to "65567", "65607" to "65568",
+        "65627" to "65610",
+        "65595" to "65551", "65596" to "65552",
+        "65589" to "65538", "65591;65592;65593" to "65540;65541;65542",
+        "65597" to "65559",
+    )
+
+    /** ViPER4Android FX 2.7.x (ids numéricos). */
+    private fun fromNumeric(raw: Map<String, String>): Values {
+        val e = mutableMapOf<String, String>()
+        raw.forEach { (k, v) -> if (k !in RENAMES) e[k] = v }
+        raw.forEach { (k, v) -> RENAMES[k]?.let { if (it !in e) e[it] = v } }
+
+        fun bool(k: String) = e[k]?.trim()?.equals("true", ignoreCase = true) == true
+        fun num(k: String) = e[k]?.trim()?.toDoubleOrNull()
+
+        // Builds velhas guardavam o valor cru; as novas, um índice de tabela.
+        // Valor acima do maior índice possível = valor cru (mesma regra do conversor público).
+        fun stepped(k: String, table: List<Int>): Double? {
+            val v = num(k) ?: return null
+            val i = v.roundToInt()
+            return if (i in table.indices) table[i].toDouble() else v
+        }
+
+        val ignored = buildList {
+            if (bool("65538")) add(convolverName(e["65540;65541;65542"]))
+            if (bool("65546")) add(ddcName(e["65547"]))
+            if (bool("65548")) add("Spectrum Extension")
+            if (bool("65553")) add("Field Surround")
+            if (bool("65557")) add("Differential Surround")
+            if (bool("65544")) add("Headphone Surround+")
+            if (bool("65559")) add("Reverberação")
+            if (bool("65569")) add("Dynamic System")
+            if (bool("65583")) add("Simulador de válvula (Tube)")
+            if (bool("65584")) add("AnalogX")
+            if (bool("65603")) add("Otimização de alto-falante do Viper")
+            if (bool("65610")) add("Compressor FET")
+        }
+
+        val bassGain = num("65577")?.let { if (it > 11) it else 50 * it + 50 }
+        // 2.7 guarda a frequência dos graves como (Hz - 15); builds velhas, em Hz.
+        val bassHz = num("65576")?.let { if (it > 135) it else it + 15 }
+        val pan = num("65587")?.let { if (it in 0.0..100.0) 2 * it - 100 else null }
+
+        return Values(
+            source = "ViPER4Android FX 2.7 (XML)",
+            masterOn = e["36868"]?.let { bool("36868") },
+            speaker = e["32775"]?.trim() == "2",
+            eqOn = bool("65551"),
+            eqBands = bandList(e["65552"]),
+            bassOn = bool("65574"),
+            bassMode = num("65575")?.toInt() ?: 0,
+            bassHz = bassHz,
+            bassGainRaw = bassGain,
+            clarityOn = bool("65578"),
+            cureOn = bool("65581"),
+            curePreset = num("65582")?.toInt() ?: 0,
+            agcOn = bool("65565"),
+            agcStrength = stepped("65566", AGC_STRENGTH_STEPS),
+            agcMaxGain = stepped("65568", AGC_MAX_GAIN_STEPS),
+            limiterPercent = stepped("65588", THRESHOLD_STEPS),
+            outputPercent = stepped("65586", VOLUME_STEPS),
+            pan = pan,
+            ignoredOn = ignored,
+        )
+    }
+
+    private val GROUPED_IGNORED = linkedMapOf(
+        "fetCompressor" to "Compressor FET",
+        "multibandCompressor" to "Compressor multibanda do Viper",
+        "spectrumExtension" to "Spectrum Extension",
+        "dynamicEq" to "EQ dinâmico",
+        "fieldSurround" to "Field Surround",
+        "diffSurround" to "Differential Surround",
+        "stereoImager" to "Imagem estéreo",
+        "headphoneSurround" to "Headphone Surround+",
+        "reverb" to "Reverberação",
+        "dynamicSystem" to "Dynamic System",
+        "psychoacousticBass" to "Grave psicoacústico",
+        "bassMono" to "Bass Mono",
+        "tubeSimulator" to "Simulador de válvula (Tube)",
+        "analogX" to "AnalogX",
+        "speakerCorrection" to "Otimização de alto-falante do Viper",
+    )
+
+    /** JSON agrupado das versões novas ("schemaVersion": 2). */
+    private fun fromGroupedJson(o: JSONObject): Values {
+        fun g(name: String): JSONObject? = o.optJSONObject(name)
+        fun on(name: String) = g(name)?.optBoolean("enable", false) == true
+        fun num(group: String, key: String): Double? = g(group)?.numOrNull(key)
+
+        val ignored = buildList {
+            if (on("convolver")) add(convolverName(g("convolver")?.optString("kernelFile")))
+            if (on("ddc")) add(ddcName(g("ddc")?.optString("device")))
+            GROUPED_IGNORED.forEach { (k, label) -> if (on(k)) add(label) }
+        }
+        return Values(
+            source = "ViPER4Android (JSON)",
+            masterOn = if (o.has("masterEnable")) o.optBoolean("masterEnable", true) else null,
+            eqOn = on("equalizer"),
+            eqBands = g("equalizer")?.let { bandList(it.opt("bands")) },
+            bassOn = on("bass"),
+            bassMode = num("bass", "mode")?.toInt() ?: 0,
+            bassHz = num("bass", "frequency"),
+            bassGainRaw = num("bass", "gain"),
+            clarityOn = on("clarity"),
+            cureOn = on("cure"),
+            curePreset = num("cure", "crossfeedPreset")?.toInt() ?: 0,
+            agcOn = on("playbackGainControl"),
+            agcStrength = num("playbackGainControl", "strength"),
+            agcMaxGain = num("playbackGainControl", "maxGain"),
+            lufsOn = on("lufs"),
+            lufsTarget = num("lufs", "target"),
+            lufsMaxGain = num("lufs", "maxGain"),
+            limiterPercent = num("masterLimiter", "threshold"),
+            outputPercent = num("masterLimiter", "outputVolume"),
+            pan = num("masterLimiter", "channelPan"),
+            ignoredOn = ignored,
+        )
+    }
+
+    private val FLAT_IGNORED = linkedMapOf(
+        "fetEnabled" to "Compressor FET",
+        "mbcEnabled" to "Compressor multibanda do Viper",
+        "vseEnabled" to "Spectrum Extension",
+        "dynamicEqEnabled" to "EQ dinâmico",
+        "fieldSurroundEnabled" to "Field Surround",
+        "diffSurroundEnabled" to "Differential Surround",
+        "stereoImgEnabled" to "Imagem estéreo",
+        "vheEnabled" to "Headphone Surround+",
+        "reverbEnabled" to "Reverberação",
+        "dynamicSystemEnabled" to "Dynamic System",
+        "psychoBassEnabled" to "Grave psicoacústico",
+        "bassMonoEnabled" to "Bass Mono",
+        "tubeSimulatorEnabled" to "Simulador de válvula (Tube)",
+        "analogxEnabled" to "AnalogX",
+        "speakerOptEnabled" to "Otimização de alto-falante do Viper",
+    )
+
+    /** JSON plano (v1): mesmas chaves para fone; com prefixo "spk" para o alto-falante. */
+    private fun fromFlatJson(o: JSONObject): Values {
+        val speaker = o.keys().asSequence().any { it.startsWith("spk") && it != "speakerOptEnabled" }
+        fun key(base: String) = if (speaker && base != "speakerOptEnabled") "spk" + base[0].uppercaseChar() + base.substring(1) else base
+        fun on(base: String) = o.optBoolean(key(base), false)
+        fun num(base: String) = o.numOrNull(key(base))
+
+        val ignored = buildList {
+            if (on("convolverEnabled")) add(convolverName(o.optString(key("convolverKernel"))))
+            if (on("ddcEnabled")) add(ddcName(o.optString(key("ddcDevice"))))
+            FLAT_IGNORED.forEach { (k, label) -> if (on(k)) add(label) }
+        }
+        return Values(
+            source = "ViPER4Android (JSON)",
+            masterOn = if (o.has(key("masterEnabled"))) on("masterEnabled") else null,
+            speaker = speaker,
+            eqOn = on("eqEnabled"),
+            eqBands = bandList(o.opt(key("eqBands"))),
+            bassOn = on("bassEnabled"),
+            bassMode = num("bassMode")?.toInt() ?: 0,
+            bassHz = num("bassFrequency"),
+            bassGainRaw = num("bassGain"),
+            clarityOn = on("clarityEnabled"),
+            cureOn = on("cureEnabled"),
+            curePreset = num("cureStrength")?.toInt() ?: 0,
+            agcOn = on("agcEnabled"),
+            agcStrength = num("agcStrength"),
+            agcMaxGain = num("agcMaxGain"),
+            lufsOn = on("lufsEnabled"),
+            lufsTarget = num("lufsTarget"),
+            lufsMaxGain = num("lufsMaxGain"),
+            limiterPercent = num("limiter"),
+            outputPercent = num("outputVolume"),
+            pan = num("channelPan"),
+            ignoredOn = ignored,
+        )
+    }
+
+    private fun JSONObject.numOrNull(key: String): Double? {
+        if (!has(key)) return null
+        val v = optDouble(key, Double.NaN)
+        return if (v.isNaN() || v.isInfinite()) null else v
+    }
+
+    /** "1.0;2.0;...;" ou um array JSON. Null se vazio ou ilegível. */
+    private fun bandList(v: Any?): List<Double>? {
+        val list = when (v) {
+            null -> return null
+            is JSONArray -> (0 until v.length()).map { v.optDouble(it, Double.NaN) }
+            else -> v.toString().split(";").map { it.trim() }.filter { it.isNotEmpty() }.map { it.toDoubleOrNull() ?: Double.NaN }
+        }
+        if (list.isEmpty() || list.any { it.isNaN() || it.isInfinite() }) return null
+        return list
+    }
+
+    private fun convolverName(kernel: String?): String {
+        val file = kernel?.substringAfterLast('/')?.trim().orEmpty()
+        return if (file.isEmpty()) "Convolver" else "Convolver ($file)"
+    }
+
+    private fun ddcName(device: String?): String {
+        val file = device?.substringAfterLast('/')?.trim().orEmpty()
+        return if (file.isEmpty()) "ViPER-DDC" else "ViPER-DDC ($file)"
+    }
+
+    // ------------------------------------------------------------- tradução
+
+    /** Frequências centrais do EQ do Viper para cada quantidade de bandas. */
+    fun viperBandFrequencies(count: Int): List<Double> = when (count) {
+        10 -> listOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+        15 -> listOf(25.0, 40.0, 63.0, 100.0, 160.0, 250.0, 400.0, 630.0, 1000.0, 1600.0, 2500.0, 4000.0, 6300.0, 10000.0, 16000.0)
+        25 -> listOf(
+            20.0, 31.0, 40.0, 50.0, 80.0, 100.0, 125.0, 160.0, 250.0, 315.0, 400.0, 500.0, 800.0,
+            1000.0, 1250.0, 1600.0, 2500.0, 3150.0, 4000.0, 5000.0, 8000.0, 10000.0, 12500.0, 16000.0, 20000.0,
+        )
+        31 -> listOf(
+            20.0, 25.0, 31.0, 40.0, 50.0, 63.0, 80.0, 100.0, 125.0, 160.0, 200.0, 250.0, 315.0, 400.0, 500.0, 630.0,
+            800.0, 1000.0, 1250.0, 1600.0, 2000.0, 2500.0, 3150.0, 4000.0, 5000.0, 6300.0, 8000.0, 10000.0,
+            12500.0, 16000.0, 20000.0,
+        )
+        // Quantidade fora do padrão: espalha de 31 Hz a 16 kHz.
+        else -> List(count) { i -> if (count == 1) 1000.0 else 31.0 * Math.pow(16000.0 / 31.0, i / (count - 1.0)) }
+    }
+
+    private fun pctToDb(p: Double) = 20 * log10(p.coerceAtLeast(0.1) / 100)
+
+    /** Ganho dos graves do Viper em dB (50 = 3,5 dB, 100 = 6 dB, 300 = 12 dB, 600 = 17 dB). */
+    fun bassGainDb(raw: Double) = 20 * log10(1 + raw.coerceAtLeast(0.0) / 100)
+
+    /** Traduz para os ajustes do Resonare, com as notas do que mudou. */
+    fun toResonare(v: Values): Pair<EqSettings, List<ImportNote>> {
+        val notes = mutableListOf<ImportNote>()
+        val d = EqSettings()
+
+        if (v.masterOn == false) {
+            notes += ImportNote(ImportNote.Kind.INFO, "No Viper este preset estava com o efeito desligado. Importei os ajustes mesmo assim.")
+        }
+        if (v.speaker) {
+            notes += ImportNote(ImportNote.Kind.INFO, "Preset do modo alto-falante do Viper.")
+        }
+
+        // EQ
+        var gains = d.gainsDb
+        var eqOffset = 0f
+        val bands = v.eqBands
+        if (v.eqOn && bands != null && bands.any { it != 0.0 }) {
+            val fit = EqFit.fit(viperBandFrequencies(bands.size), bands)
+            gains = fit.gainsDb
+            // Ganho geral pequeno não muda nada que se ouça: fica de fora para a tela ficar limpa.
+            eqOffset = if (abs(fit.offsetDb) < 0.5f) 0f else fit.offsetDb
+            val txt = "EQ de ${bands.size} bandas convertido para as 5 bandas do Resonare"
+            notes += if (fit.maxErrorDb <= 1f) {
+                ImportNote(ImportNote.Kind.OK, "$txt (diferença máxima ${fmt(fit.maxErrorDb)} dB).")
+            } else {
+                ImportNote(ImportNote.Kind.APPROX, "$txt. A curva fica parecida, mas com até ${fmt(fit.maxErrorDb)} dB de diferença em algum ponto.")
+            }
+        } else if (bands != null && bands.any { it != 0.0 }) {
+            notes += ImportNote(ImportNote.Kind.INFO, "O EQ estava desligado no Viper: ficou plano aqui.")
+        }
+
+        // Graves (ViPER Bass)
+        var bass = d.bass
+        if (v.bassOn) {
+            val db = bassGainDb(v.bassGainRaw ?: 50.0).toFloat().coerceIn(0f, BassSettings.MAX_GAIN_DB)
+            val hzRaw = (v.bassHz ?: 60.0).toFloat()
+            val hz = hzRaw.coerceIn(BassSettings.MIN_FREQ_HZ, BassSettings.MAX_FREQ_HZ)
+            bass = BassSettings(enabled = true, gainDb = round1(db), frequencyHz = hz.roundToInt().toFloat(), dynamic = true)
+            var txt = "ViPER Bass virou o reforço de graves: +${fmt(bass.gainDb)} dB abaixo de ${bass.frequencyHz.roundToInt()} Hz"
+            if (hz != hzRaw) txt += " (no Viper era ${hzRaw.roundToInt()} Hz; o Resonare vai de ${BassSettings.MIN_FREQ_HZ.roundToInt()} a ${BassSettings.MAX_FREQ_HZ.roundToInt()} Hz)"
+            notes += if (v.bassMode == 0 && hz == hzRaw) ImportNote(ImportNote.Kind.OK, "$txt.")
+            else ImportNote(ImportNote.Kind.APPROX, txt + if (v.bassMode != 0) ". O modo \"${bassModeName(v.bassMode)}\" do Viper não existe aqui; ficou o reforço normal." else ".")
+        }
+
+        // Crossfeed (Cure)
+        var crossfeed = d.crossfeed
+        if (v.cureOn) {
+            // Leve = pouca mistura (Jan Meier); forte = mais mistura (padrão).
+            val preset = when (v.curePreset) {
+                0 -> CrossfeedSettings.PRESETS[2]
+                1 -> CrossfeedSettings.PRESETS[1]
+                else -> CrossfeedSettings.PRESETS[0]
+            }
+            crossfeed = CrossfeedSettings(enabled = true, cutoffHz = preset.cutoffHz, feedDb = preset.feedDb)
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Cure (proteção auditiva) virou o crossfeed \"${preset.label}\". No Resonare o crossfeed só funciona no modo captura.",
+            )
+        }
+
+        // Nivelador (LUFS das versões novas ou Playback Gain Control)
+        var leveler = d.leveler
+        if (v.lufsOn) {
+            val t = v.lufsTarget?.let { if (abs(it) > 30) -abs(it) / 10 else -abs(it) } ?: d.leveler.targetDb.toDouble()
+            val g = v.lufsMaxGain?.let { if (it > LevelerSettings.MAX_GAIN_DB) it / 10 else it } ?: d.leveler.maxGainDb.toDouble()
+            leveler = LevelerSettings(
+                enabled = true,
+                targetDb = round1(t.toFloat().coerceIn(LevelerSettings.MIN_TARGET_DB, LevelerSettings.MAX_TARGET_DB)),
+                maxGainDb = round1(g.toFloat().coerceIn(0f, LevelerSettings.MAX_GAIN_DB)),
+                speedDbPerS = LevelerSettings.NORMAL,
+            )
+            notes += ImportNote(ImportNote.Kind.APPROX, "LUFS do Viper virou o nivelador de volume (alvo ${fmt(leveler.targetDb)} dB). Só no modo captura.")
+        } else if (v.agcOn) {
+            val speed = when {
+                (v.agcStrength ?: 100.0) <= 50 -> LevelerSettings.SLOW
+                (v.agcStrength ?: 100.0) <= 100 -> LevelerSettings.NORMAL
+                else -> LevelerSettings.FAST
+            }
+            val maxGain = pctToDb(v.agcMaxGain ?: 400.0).toFloat().coerceIn(0f, LevelerSettings.MAX_GAIN_DB)
+            leveler = LevelerSettings(enabled = true, targetDb = d.leveler.targetDb, maxGainDb = round1(maxGain), speedDbPerS = speed)
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Playback Gain Control virou o nivelador de volume (ganho máximo ${fmt(leveler.maxGainDb)} dB). Funciona diferente do Viper e só no modo captura.",
+            )
+        }
+
+        // Limitador e volume de saída
+        var limiter = d.limiter
+        var preamp = eqOffset
+        // 100% (0 dB) fica no teto padrão do Resonare (-1 dB), que evita picos entre amostras.
+        v.limiterPercent?.takeIf { it < 100 }?.let { p ->
+            val ceiling = round1(pctToDb(p).toFloat().coerceIn(LimiterSettings.MIN_CEILING_DB, 0f))
+            limiter = limiter.copy(enabled = true, ceilingDb = ceiling)
+            notes += ImportNote(ImportNote.Kind.OK, "Limitador do Viper: teto em ${fmt(ceiling)} dB.")
+        }
+        v.outputPercent?.let { p ->
+            val db = pctToDb(p).toFloat()
+            if (db > 0.05f) {
+                val drive = round1(db.coerceAtMost(LimiterSettings.MAX_DRIVE_DB))
+                limiter = limiter.copy(enabled = true, driveDb = drive)
+                notes += ImportNote(ImportNote.Kind.APPROX, "Volume de saída +${fmt(db)} dB virou o empurrão do limitador (+${fmt(drive)} dB).")
+            } else if (db < -0.05f) {
+                preamp += db
+                notes += ImportNote(ImportNote.Kind.OK, "Volume de saída ${fmt(db)} dB foi para a pré-amplificação.")
+            }
+        }
+        val preampClamped = round1(preamp.coerceIn(SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB))
+        if (eqOffset != 0f) {
+            notes += ImportNote(
+                if (preampClamped == round1(preamp)) ImportNote.Kind.OK else ImportNote.Kind.APPROX,
+                "O EQ do Viper tinha ganho geral de ${signed(eqOffset)} dB: foi para a pré-amplificação (${signed(preampClamped)} dB).",
+            )
+        }
+
+        // O que não tem equivalente
+        v.pan?.takeIf { abs(it) >= 1 }?.let {
+            notes += ImportNote(ImportNote.Kind.IGNORED, "Balanço esquerda/direita (${it.roundToInt()}): ainda não existe no Resonare.")
+        }
+        if (v.clarityOn) notes += ImportNote(ImportNote.Kind.IGNORED, "ViPER Clarity: ainda não existe no Resonare (está nos planos).")
+        v.ignoredOn.forEach { name ->
+            val why = when {
+                name.startsWith("Convolver") -> "o convolver (arquivos .irs) chega na v2 do Resonare."
+                name.startsWith("ViPER-DDC") -> "o Resonare não lê arquivos .vdc; use o EQ (o AutoEQ está nos planos)."
+                name.contains("Surround") || name == "Imagem estéreo" -> "surround e imagem estéreo chegam na v2."
+                name.startsWith("Compressor") -> "o compressor do Resonare funciona diferente; ligue o compressor multibanda se quiser."
+                else -> "sem equivalente no Resonare por enquanto."
+            }
+            notes += ImportNote(ImportNote.Kind.IGNORED, "$name: $why")
+        }
+
+        val settings = EqSettings(
+            enabled = true,
+            preampDb = preampClamped,
+            gainsDb = gains,
+            bass = bass,
+            crossfeed = crossfeed,
+            leveler = leveler,
+            compressor = d.compressor,
+            limiter = limiter,
+        )
+        return settings to notes
+    }
+
+    private fun bassModeName(mode: Int) = when (mode) {
+        1 -> "Pure Bass+"
+        2 -> "Subwoofer"
+        else -> "Natural Bass"
+    }
+
+    private fun round1(v: Float) = (v * 10).roundToInt() / 10f
+    private fun fmt(v: Float): String {
+        val r = round1(v)
+        return if (r == r.roundToInt().toFloat()) r.roundToInt().toString() else r.toString().replace('.', ',')
+    }
+    private fun signed(v: Float) = (if (v > 0) "+" else "") + fmt(v)
+}
+
+/** Uma linha do relatório de importação. */
+data class ImportNote(val kind: Kind, val text: String) {
+    enum class Kind { OK, APPROX, IGNORED, INFO }
+}
