@@ -1,0 +1,159 @@
+package dev.aurelio.resonare.audio
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import dev.aurelio.resonare.MainActivity
+import dev.aurelio.resonare.R
+import dev.aurelio.resonare.ResonareState
+import dev.aurelio.resonare.ResonareState.CaptureStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Serviço em primeiro plano do modo captura. Segura o MediaProjection, o laço
+ * de áudio ([CaptureLoop]) e o silenciador do som original ([OriginalAudioMuter]).
+ */
+class CaptureService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var projection: MediaProjection? = null
+    private var loop: CaptureLoop? = null
+    private var muter: OriginalAudioMuter? = null
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            Log.i(TAG, "MediaProjection encerrado pelo sistema")
+            stopSelf()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (loop != null) return START_NOT_STICKY
+
+        // Android 14+: precisa estar em primeiro plano (tipo mediaProjection) antes de pegar o projection.
+        startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+        @Suppress("DEPRECATION")
+        val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            fail("Permissão de captura não concedida")
+            return START_NOT_STICKY
+        }
+
+        try {
+            val mpm = getSystemService(MediaProjectionManager::class.java)
+            val mp = mpm.getMediaProjection(resultCode, data) ?: error("MediaProjection indisponível")
+            mp.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
+            projection = mp
+
+            val l = CaptureLoop(this, mp)
+            l.updateEq(ResonareState.eq.value)
+            l.start()
+            loop = l
+            ResonareState.capture.value = CaptureStatus.Running(
+                sampleRate = l.sampleRate,
+                encoding = if (l.isFloat) "float 32 bits" else "PCM 16 bits",
+                blockMs = CaptureLoop.BLOCK_MS,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Falha ao iniciar a captura", e)
+            fail("Falha ao iniciar a captura: ${e.message ?: e.javaClass.simpleName}")
+            return START_NOT_STICKY
+        }
+
+        val m = OriginalAudioMuter(this)
+        muter = m
+        m.start()
+
+        scope.launch { ResonareState.eq.collect { loop?.updateEq(it) } }
+        scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
+        return START_NOT_STICKY
+    }
+
+    private fun fail(message: String) {
+        ResonareState.capture.value = CaptureStatus.Failed(message)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        muter?.release()
+        muter = null
+        loop?.shutdown()
+        loop = null
+        projection?.unregisterCallback(projectionCallback)
+        projection?.stop()
+        projection = null
+        if (ResonareState.capture.value !is CaptureStatus.Failed) {
+            ResonareState.capture.value = CaptureStatus.Idle
+        }
+        ResonareState.mute.value = ResonareState.MuteStatus("Captura desligada")
+        super.onDestroy()
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Modo captura", NotificationManager.IMPORTANCE_LOW),
+        )
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, CaptureService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Resonare: modo captura ligado")
+            .setContentText("Processando o áudio dos apps")
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Parar", stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "Resonare"
+        private const val CHANNEL_ID = "capture"
+        private const val NOTIFICATION_ID = 1
+        private const val EXTRA_RESULT_CODE = "resultCode"
+        private const val EXTRA_DATA = "data"
+        private const val ACTION_STOP = "dev.aurelio.resonare.STOP_CAPTURE"
+
+        fun start(context: Context, resultCode: Int, data: Intent) {
+            ResonareState.capture.value = CaptureStatus.Starting
+            context.startForegroundService(
+                Intent(context, CaptureService::class.java)
+                    .putExtra(EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(EXTRA_DATA, data),
+            )
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, CaptureService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}

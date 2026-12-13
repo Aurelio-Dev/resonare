@@ -12,11 +12,11 @@ void Engine::setPreampDb(double db) {
     preampGain_ = static_cast<float>(std::pow(10.0, db / 20.0));
 }
 
-void Engine::setBands(const std::vector<BiquadParams>& bands) {
-    bands_.assign(bands.begin(),
-                  bands.begin() + static_cast<std::ptrdiff_t>(std::min(bands.size(), kMaxBands)));
+void Engine::setBands(const BiquadParams* bands, std::size_t count) {
+    bandCount_ = (bands == nullptr) ? 0 : std::min(count, kMaxBands);
+    for (std::size_t b = 0; b < bandCount_; ++b) bands_[b] = bands[b];
     for (std::size_t ch = 0; ch < channels_; ++ch) {
-        for (std::size_t b = 0; b < bands_.size(); ++b) {
+        for (std::size_t b = 0; b < bandCount_; ++b) {
             filters_[ch][b].configure(bands_[b], sampleRate_);
         }
     }
@@ -24,7 +24,7 @@ void Engine::setBands(const std::vector<BiquadParams>& bands) {
 
 void Engine::process(float* interleaved, std::size_t frames) {
     if (!enabled_ || interleaved == nullptr) return;
-    const std::size_t nBands = bands_.size();
+    const std::size_t nBands = bandCount_;
     for (std::size_t i = 0; i < frames; ++i) {
         float* frame = interleaved + i * channels_;
         for (std::size_t ch = 0; ch < channels_; ++ch) {

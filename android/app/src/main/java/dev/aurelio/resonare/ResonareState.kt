@@ -1,0 +1,50 @@
+package dev.aurelio.resonare
+
+import dev.aurelio.resonare.audio.EqSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/** Estado compartilhado entre a tela, o serviço de captura e o modo sessão. */
+object ResonareState {
+
+    val eq = MutableStateFlow(EqSettings())
+
+    // ---- Modo sessão ----
+    val sessionModeEnabled = MutableStateFlow(true)
+
+    /** Sessões que os players anunciaram (id da sessão -> pacote). */
+    val announcedSessions = MutableStateFlow<Map<Int, String>>(emptyMap())
+
+    /** Sessões em que o EQ do modo sessão foi anexado com sucesso. */
+    val attachedSessions = MutableStateFlow<Set<Int>>(emptySet())
+
+    fun onSessionOpened(sessionId: Int, packageName: String?) {
+        if (sessionId <= 0) return
+        announcedSessions.update { it + (sessionId to (packageName ?: "desconhecido")) }
+    }
+
+    fun onSessionClosed(sessionId: Int) {
+        announcedSessions.update { it - sessionId }
+    }
+
+    // ---- Modo captura ----
+    sealed interface CaptureStatus {
+        data object Idle : CaptureStatus
+        data object Starting : CaptureStatus
+        data class Running(val sampleRate: Int, val encoding: String, val blockMs: Int) : CaptureStatus
+        data class Failed(val message: String) : CaptureStatus
+    }
+
+    val capture = MutableStateFlow<CaptureStatus>(CaptureStatus.Idle)
+
+    /** Pico do áudio capturado no último bloco. Escrito pelo thread de áudio, lido pela tela. */
+    @Volatile
+    var inputPeak: Float = 0f
+
+    /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
+    val muteOriginal = MutableStateFlow(true)
+
+    data class MuteStatus(val message: String, val mutedPackages: List<String> = emptyList())
+
+    val mute = MutableStateFlow(MuteStatus("Captura desligada"))
+}
