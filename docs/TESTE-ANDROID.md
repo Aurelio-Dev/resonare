@@ -10,6 +10,27 @@ O protótipo tem dois modos, os dois sem root:
 Precisa de Android 10 ou mais novo. Silenciar o som original no modo captura
 precisa de Android 12+.
 
+## 0. Preparar o Galaxy S25 Ultra (One UI)
+
+O aparelho de teste é um Samsung Galaxy S25 Ultra (Android 15/16 com One UI).
+Antes de testar:
+
+- **Desligue os efeitos da Samsung**, para o resultado ser só do Resonare:
+  Configurações > Sons e vibração > Qualidade de som e efeitos > desligue
+  **Dolby Atmos**, o **Equalizador** (deixe em Normal) e o **Adapt Sound**.
+  Eles também usam efeitos de áudio e podem disputar a sessão com o Resonare.
+- **Bateria sem restrição** para o Resonare: Configurações > Aplicativos >
+  Resonare > Bateria > **Sem restrições**. A One UI fecha apps em segundo plano
+  com força, e o modo sessão só funciona enquanto o app está vivo.
+- **Teste primeiro nos alto-falantes**, depois em fone com fio/USB-C e por
+  último no Bluetooth (Galaxy Buds etc.). O Bluetooth soma bastante latência
+  por conta própria, então ele confunde a medição do atraso do modo captura.
+- **Opções do desenvolvedor na Samsung:** Configurações > Sobre o telefone >
+  Informações do software > toque 7 vezes em **Número de compilação**.
+- **Android 15+:** durante a captura o sistema esconde as notificações (proteção
+  de compartilhamento de tela). Se incomodar, em Opções do desenvolvedor ative
+  **Desativar proteção de compartilhamento de tela** (o nome pode variar).
+
 ## 1. Instalar o APK
 
 1. Abra o pull request no GitHub, aba **Checks**, job **Android (APK debug)**.
@@ -28,9 +49,8 @@ Sem ela, o modo captura funciona, mas você ouve o som original **e** o
 processado ao mesmo tempo (fica um som "duplicado"/com eco). Com ela, o app
 descobre quais apps estão tocando e silencia o som original deles.
 
-1. No celular: Configurações > Sobre o telefone > toque 7 vezes em "Número da
-   versão" para ativar as Opções do desenvolvedor. Depois ative a
-   **Depuração USB**.
+1. No celular, ative as Opções do desenvolvedor (veja o passo 0) e, dentro
+   delas, a **Depuração USB**.
 2. No PC, com o [Android platform-tools](https://developer.android.com/tools/releases/platform-tools)
    instalado e o celular conectado:
 
