@@ -6,6 +6,7 @@ import android.media.audiofx.AudioEffect
 import androidx.core.content.ContextCompat
 import dev.aurelio.resonare.audio.AudioSessionReceiver
 import dev.aurelio.resonare.audio.SessionEffectController
+import dev.aurelio.resonare.setup.ShizukuHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ class ResonareApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ShizukuHelper.init(this)
 
         // Anúncios de sessão chegam por broadcast implícito: precisa de registro em tempo de execução.
         val filter = IntentFilter().apply {

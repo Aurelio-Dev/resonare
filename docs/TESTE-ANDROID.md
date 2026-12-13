@@ -52,6 +52,13 @@ Antes de testar:
 
 ## 2. Dar a permissão DUMP (uma vez, opcional mas recomendado)
 
+> Desde a versão 0.4 do app, a tela **Configuração inicial** (abre sozinha na
+> primeira vez e depois pelo botão **Permissões** da tela principal) pede
+> notificações, áudio e bateria sem restrições, mostra o que já está ok e tem
+> os comandos abaixo prontos com botão de copiar. Também dá para liberar as
+> duas permissões **sem computador**, pelo app Shizuku (Depuração sem fio): o
+> Resonare roda exatamente os dois comandos abaixo por ele.
+
 Sem ela, o modo captura funciona, mas você ouve o som original **e** o
 processado ao mesmo tempo (fica um som "duplicado"/com eco). Com ela, o app
 descobre quais apps estão tocando e silencia o som original deles.
