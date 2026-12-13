@@ -1,38 +1,230 @@
 package dev.aurelio.resonare.audio
 
 /**
- * Ajustes do app: EQ gráfico de 5 bandas, pré-amplificação, reforço de graves,
- * crossfeed, nivelador de volume, compressor multibanda e limitador final. A
- * mesma configuração alimenta o modo sessão (DynamicsProcessing) e o modo
- * captura (núcleo C++). Crossfeed e nivelador só existem no modo captura.
+ * Ajustes do app: equalizador (gráfico ou paramétrico), pré-amplificação,
+ * reforço de graves, crossfeed, nivelador de volume, compressor multibanda e
+ * limitador final. A mesma configuração alimenta o modo sessão
+ * (DynamicsProcessing) e o modo captura (núcleo C++). Crossfeed e nivelador
+ * só existem no modo captura.
+ *
+ * O EQ gráfico e o paramétrico ficam guardados os dois; [eqMode] diz qual
+ * está valendo. Trocar de modo não perde o que foi ajustado no outro.
  */
 data class EqSettings(
     val enabled: Boolean = true,
     val preampDb: Float = 0f,
-    val gainsDb: List<Float> = List(BANDS.size) { 0f },
+    val eqMode: EqMode = EqMode.GRAPHIC,
+    val graphic: GraphicEq = GraphicEq(),
+    val parametric: ParametricEq = ParametricEq(),
     val bass: BassSettings = BassSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
     val leveler: LevelerSettings = LevelerSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
 ) {
-    fun bands(): List<EqBand> = BANDS.mapIndexed { i, def ->
+    /** Filtros do EQ que está valendo, na ordem em que vão para o núcleo. */
+    fun bands(): List<EqBand> = when (eqMode) {
+        EqMode.GRAPHIC -> graphic.bands()
+        EqMode.PARAMETRIC -> parametric.bands()
+    }
+
+    data class BandDef(val label: String, val type: FilterType, val frequencyHz: Double, val q: Double)
+
+    companion object {
+        /** Limite do ganho de cada banda do EQ gráfico. */
+        const val MAX_GAIN_DB = 12f
+    }
+}
+
+enum class EqMode { GRAPHIC, PARAMETRIC }
+
+/**
+ * Uma disposição de bandas do EQ gráfico. [id] é o que vai para o arquivo
+ * salvo (não mudar). As de 10, 15, 25 e 31 bandas usam as mesmas frequências
+ * do EQ do ViPER4Android; a de 5 é a do Resonare até a versão 0.7.
+ */
+data class GraphicLayout(val id: String, val label: String, val bands: List<EqSettings.BandDef>) {
+    val size: Int get() = bands.size
+
+    companion object {
+        private fun peaks(q: Double, vararg hz: Double) = hz.map { EqSettings.BandDef(hzLabel(it), FilterType.PEAKING, it, q) }
+
+        // Q das bandas: mais largo que a distância entre elas (o "1/3 de oitava"
+        // daria Q 4,3). Assim as bandas vizinhas se somam numa curva lisa, sem
+        // ondulação entre os controles, e os presets do Viper (em que a curva
+        // passa exatamente pelos pontos) ficam a menos de 1 dB do original.
+        // Para cortes estreitos existe o EQ paramétrico.
+        private const val Q_10 = 1.0
+        private const val Q_DENSE = 1.41
+
+        val CLASSIC_5 = GraphicLayout(
+            "5", "5 (clássico)",
+            listOf(
+                EqSettings.BandDef("60 Hz", FilterType.LOW_SHELF, 60.0, 0.7071),
+                EqSettings.BandDef("230 Hz", FilterType.PEAKING, 230.0, 1.0),
+                EqSettings.BandDef("910 Hz", FilterType.PEAKING, 910.0, 1.0),
+                EqSettings.BandDef("3,6 kHz", FilterType.PEAKING, 3600.0, 1.0),
+                EqSettings.BandDef("14 kHz", FilterType.HIGH_SHELF, 14000.0, 0.7071),
+            ),
+        )
+        val BANDS_10 = GraphicLayout(
+            "10", "10",
+            peaks(Q_10, 31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0),
+        )
+        val BANDS_15 = GraphicLayout(
+            "15", "15",
+            peaks(
+                Q_DENSE, 25.0, 40.0, 63.0, 100.0, 160.0, 250.0, 400.0, 630.0, 1000.0, 1600.0, 2500.0,
+                4000.0, 6300.0, 10000.0, 16000.0,
+            ),
+        )
+        // Espaçamento irregular (é o do Viper).
+        val BANDS_25 = GraphicLayout(
+            "25", "25",
+            peaks(
+                Q_DENSE, 20.0, 31.0, 40.0, 50.0, 80.0, 100.0, 125.0, 160.0, 250.0, 315.0, 400.0, 500.0, 800.0,
+                1000.0, 1250.0, 1600.0, 2500.0, 3150.0, 4000.0, 5000.0, 8000.0, 10000.0, 12500.0, 16000.0, 20000.0,
+            ),
+        )
+        val BANDS_31 = GraphicLayout(
+            "31", "31",
+            peaks(
+                Q_DENSE, 20.0, 25.0, 31.0, 40.0, 50.0, 63.0, 80.0, 100.0, 125.0, 160.0, 200.0, 250.0, 315.0,
+                400.0, 500.0, 630.0, 800.0, 1000.0, 1250.0, 1600.0, 2000.0, 2500.0, 3150.0, 4000.0, 5000.0, 6300.0,
+                8000.0, 10000.0, 12500.0, 16000.0, 20000.0,
+            ),
+        )
+
+        val ALL = listOf(CLASSIC_5, BANDS_10, BANDS_15, BANDS_25, BANDS_31)
+        val DEFAULT = BANDS_10
+
+        fun byId(id: String?): GraphicLayout? = ALL.firstOrNull { it.id == id }
+
+        /** A disposição com exatamente [count] bandas, se existir. */
+        fun bySize(count: Int): GraphicLayout? = ALL.firstOrNull { it.size == count }
+
+        fun hzLabel(hz: Double): String = when {
+            hz >= 1000 -> {
+                val k = hz / 1000
+                val txt = when {
+                    k == Math.floor(k) -> k.toInt().toString()
+                    k * 10 == Math.floor(k * 10) -> String.format(java.util.Locale.ROOT, "%.1f", k)
+                    else -> String.format(java.util.Locale.ROOT, "%.2f", k)
+                }
+                txt.replace('.', ',') + "k"
+            }
+            else -> hz.toInt().toString()
+        }
+    }
+}
+
+/** EQ gráfico: frequências e Q fixos ([layout]), o usuário mexe só no ganho de cada banda. */
+data class GraphicEq(
+    val layout: GraphicLayout = GraphicLayout.DEFAULT,
+    val gainsDb: List<Float> = List(layout.size) { 0f },
+) {
+    fun bands(): List<EqBand> = layout.bands.mapIndexed { i, def ->
         EqBand(def.type, def.frequencyHz, gainsDb.getOrElse(i) { 0f }.toDouble(), def.q)
     }
 
     fun withGain(index: Int, db: Float) = copy(gainsDb = gainsDb.toMutableList().also { it[index] = db })
 
-    data class BandDef(val label: String, val type: FilterType, val frequencyHz: Double, val q: Double)
+    fun flat() = copy(gainsDb = List(layout.size) { 0f })
+
+    val isFlat: Boolean get() = gainsDb.all { it == 0f }
+}
+
+/** Uma banda do EQ paramétrico. [enabled] = false deixa a banda guardada, mas sem efeito. */
+data class ParametricBand(
+    val enabled: Boolean = true,
+    val type: FilterType = FilterType.PEAKING,
+    val frequencyHz: Float = 1000f,
+    val gainDb: Float = 0f,
+    val q: Float = 1f,
+) {
+    fun toEqBand() = EqBand(type, frequencyHz.toDouble(), gainDb.toDouble(), q.toDouble())
+
+    /** Passa-baixa e passa-alta não têm ganho: o Q é a ressonância no corte. */
+    val hasGain: Boolean get() = type.hasGain
+}
+
+val FilterType.hasGain: Boolean
+    get() = this == FilterType.PEAKING || this == FilterType.LOW_SHELF || this == FilterType.HIGH_SHELF
+
+val FilterType.label: String
+    get() = when (this) {
+        FilterType.PEAKING -> "Sino"
+        FilterType.LOW_SHELF -> "Prateleira grave"
+        FilterType.HIGH_SHELF -> "Prateleira aguda"
+        FilterType.LOW_PASS -> "Passa-baixa"
+        FilterType.HIGH_PASS -> "Passa-alta"
+    }
+
+/**
+ * EQ paramétrico: cada banda tem tipo de filtro, frequência, ganho e Q livres.
+ * Até [MAX_BANDS] bandas.
+ */
+data class ParametricEq(val bands: List<ParametricBand> = DEFAULT_BANDS) {
+
+    fun bands(): List<EqBand> = bands.filter { it.enabled }.map { it.toEqBand() }
+
+    fun withBand(index: Int, band: ParametricBand) = copy(bands = bands.toMutableList().also { it[index] = band })
+
+    fun removeAt(index: Int) = copy(bands = bands.toMutableList().also { it.removeAt(index) })
+
+    /** Banda nova numa frequência livre (no meio do maior buraco entre as que existem). */
+    fun added(): ParametricEq {
+        if (bands.size >= MAX_BANDS) return this
+        val fs = (listOf(MIN_FREQ_HZ) + bands.map { it.frequencyHz }.sorted() + listOf(MAX_FREQ_HZ))
+        var best = 1000f
+        var gap = -1.0
+        for (i in 0 until fs.size - 1) {
+            val g = Math.log(fs[i + 1].toDouble() / fs[i])
+            if (g > gap) {
+                gap = g
+                best = Math.sqrt(fs[i].toDouble() * fs[i + 1]).toFloat()
+            }
+        }
+        return copy(bands = bands + ParametricBand(frequencyHz = roundHz(best)))
+    }
+
+    fun flat() = copy(bands = bands.map { if (it.hasGain) it.copy(gainDb = 0f) else it })
 
     companion object {
-        val BANDS = listOf(
-            BandDef("60 Hz", FilterType.LOW_SHELF, 60.0, 0.7071),
-            BandDef("230 Hz", FilterType.PEAKING, 230.0, 1.0),
-            BandDef("910 Hz", FilterType.PEAKING, 910.0, 1.0),
-            BandDef("3,6 kHz", FilterType.PEAKING, 3600.0, 1.0),
-            BandDef("14 kHz", FilterType.HIGH_SHELF, 14000.0, 0.7071),
+        const val MAX_BANDS = 16
+        const val MIN_FREQ_HZ = 20f
+        const val MAX_FREQ_HZ = 20000f
+        const val MAX_GAIN_DB = 15f
+        const val MIN_Q = 0.1f
+        const val MAX_Q = 12f
+
+        /** Ponto de partida: 5 bandas planas cobrindo graves, médios e agudos. */
+        val DEFAULT_BANDS = listOf(
+            ParametricBand(type = FilterType.LOW_SHELF, frequencyHz = 80f, q = 0.7071f),
+            ParametricBand(frequencyHz = 250f, q = 1f),
+            ParametricBand(frequencyHz = 1000f, q = 1f),
+            ParametricBand(frequencyHz = 4000f, q = 1f),
+            ParametricBand(type = FilterType.HIGH_SHELF, frequencyHz = 10000f, q = 0.7071f),
         )
-        const val MAX_GAIN_DB = 12f
+
+        /**
+         * As bandas do EQ gráfico como bandas paramétricas (mesmo som). Bandas em
+         * 0 dB ficam de fora (não mudam nada). null se sobrarem mais de [MAX_BANDS].
+         */
+        fun fromGraphic(g: GraphicEq): ParametricEq? {
+            val list = g.bands().filter { it.gainDb != 0.0 }.map {
+                ParametricBand(true, it.type, it.frequencyHz.toFloat(), it.gainDb.toFloat(), it.q.toFloat())
+            }
+            return if (list.size > MAX_BANDS) null else ParametricEq(list)
+        }
+
+        /** Arredonda para um valor "redondo" de acordo com a faixa. */
+        fun roundHz(f: Float): Float = when {
+            f < 100 -> Math.round(f).toFloat()
+            f < 1000 -> Math.round(f / 5) * 5f
+            f < 10000 -> Math.round(f / 10) * 10f
+            else -> Math.round(f / 100) * 100f
+        }
     }
 }
 

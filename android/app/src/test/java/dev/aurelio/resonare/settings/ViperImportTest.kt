@@ -1,6 +1,8 @@
 package dev.aurelio.resonare.settings
 
+import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GraphicLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +15,9 @@ class ViperImportTest {
         assertTrue("esperava Ok, veio $r", r is FileImport.Ok)
         return (r as FileImport.Ok).presets.single()
     }
+
+    /** Ganho do EQ (sem pré-amplificação) em [hz]. */
+    private fun EqSettings.at(hz: Double) = EqCurve.totalDb(bands(), hz).toFloat()
 
     private fun ImportedPreset.has(kind: ImportNote.Kind, part: String) =
         notes.any { it.kind == kind && it.text.contains(part) }
@@ -48,8 +53,11 @@ class ViperImportTest {
         assertEquals("ViPER4Android 2.x (XML)", p.source)
         val s = p.settings
         // Curva "Bass Booster": graves sobem, agudos planos.
-        assertTrue(s.gainsDb[0] > 5f)
-        assertTrue(abs(s.gainsDb[3]) < 1.5f && abs(s.gainsDb[4]) < 1.5f)
+        assertTrue(s.at(60.0) > 5f)
+        assertTrue(abs(s.at(3600.0)) < 1.5f && abs(s.at(14000.0)) < 1.5f)
+        // 10 bandas do Viper -> EQ gráfico de 10 bandas, curva quase igual.
+        assertEquals(GraphicLayout.BANDS_10, s.graphic.layout)
+        assertTrue(p.has(ImportNote.Kind.OK, "10 bandas"))
         assertTrue(s.bass.enabled)
         assertEquals(6f, s.bass.gainDb, 0.1f)
         assertEquals(60f, s.bass.frequencyHz)
@@ -70,8 +78,8 @@ class ViperImportTest {
             "<string name=\"viper4android.headphonefx.fireq\">0.0;0.0;0.0;0.0;0.0;0.0;0.0;0.0;4.0;6.5;</string>",
         )
         val s = ok(PresetFile.read("x.xml", xml.toByteArray())).settings
-        assertTrue(s.gainsDb[4] > 4f)
-        assertTrue(s.gainsDb[0] < 1.5f)
+        assertTrue(s.at(14000.0) > 4f)
+        assertTrue(s.at(60.0) < 1.5f)
     }
 
     /** Formato do ViPER4Android FX 2.7 (ids numéricos). */
@@ -108,7 +116,7 @@ class ViperImportTest {
         assertEquals("ViPER4Android FX 2.7 (XML)", p.source)
         val s = p.settings
         // Curva "Acoustic" (graves e agudos altos).
-        assertTrue(s.gainsDb[0] > 3f && s.gainsDb[4] > 1.5f)
+        assertTrue(s.at(60.0) > 3f && s.at(14000.0) > 1.5f)
         assertTrue(s.bass.enabled)
         assertEquals(78f, s.bass.frequencyHz) // 63 + 15
         assertEquals(12f, s.bass.gainDb, 0.1f) // índice 5 = 300
@@ -130,7 +138,7 @@ class ViperImportTest {
         val xml = numericXml("").replace("name=\"65551\"", "name=\"65595\"").replace("name=\"65552\"", "name=\"65596\"")
             .replace("<int name=\"65586\" value=\"13\"/>", "<int name=\"65608\" value=\"200\"/>")
         val s = ok(PresetFile.read("old.xml", xml.toByteArray())).settings
-        assertTrue(s.gainsDb.any { it != 0f })
+        assertFalse(s.graphic.isFlat)
         assertEquals(6f, s.limiter.driveDb, 0.1f)
     }
 
@@ -162,7 +170,8 @@ class ViperImportTest {
         val p = ok(PresetFile.read("Adi-headset.json", json.toByteArray()))
         assertEquals("Adi-headset", p.name)
         val s = p.settings
-        assertTrue(s.gainsDb[0] > 3f && s.gainsDb[4] > 2f) // forma de V
+        assertTrue(s.at(60.0) > 3f && s.at(14000.0) > 2f) // forma de V
+        assertEquals(GraphicLayout.BANDS_15, s.graphic.layout)
         assertTrue(s.leveler.enabled)
         assertEquals(-14f, s.leveler.targetDb, 0.01f)
         assertEquals(6f, s.leveler.maxGainDb, 0.01f)
@@ -179,7 +188,7 @@ class ViperImportTest {
             "spkBassEnabled":true,"spkBassGain":100,"spkBassFrequency":200,"speakerOptEnabled":true}"""
         val p = ok(PresetFile.read("cel.json", json.toByteArray()))
         assertTrue(p.has(ImportNote.Kind.INFO, "alto-falante"))
-        assertTrue(p.settings.gainsDb[4] > 4f)
+        assertTrue(p.settings.at(14000.0) > 4f)
         assertEquals(200f, p.settings.bass.frequencyHz)
         assertTrue(p.has(ImportNote.Kind.IGNORED, "Otimização de alto-falante"))
     }
@@ -194,7 +203,7 @@ class ViperImportTest {
         """.trimIndent()
         val p = ok(PresetFile.read("agudos.prf", prf.toByteArray()))
         assertEquals("agudos", p.name)
-        assertTrue(p.settings.gainsDb[4] > 4f)
+        assertTrue(p.settings.at(14000.0) > 4f)
     }
 
     @Test
@@ -210,7 +219,7 @@ class ViperImportTest {
             "<boolean name=\"viper4android.headphonefx.fireq.enable\" value=\"false\" />",
         )
         val p = ok(PresetFile.read("x.xml", xml.toByteArray()))
-        assertEquals(EqSettings().gainsDb, p.settings.gainsDb)
+        assertTrue(p.settings.graphic.isFlat)
         assertTrue(p.has(ImportNote.Kind.INFO, "EQ estava desligado"))
     }
 
@@ -229,5 +238,21 @@ class ViperImportTest {
         val evil = """<?xml version="1.0"?><!DOCTYPE map [<!ENTITY x SYSTEM "file:///etc/passwd">]>
             <map><string name="viper4android.headphonefx.fireq.custom">&x;</string></map>"""
         assertTrue(PresetFile.read("evil.xml", evil.toByteArray()) is FileImport.Failed)
+    }
+
+    @Test
+    fun viper31BandsKeepsTheCurve() {
+        // Curva íngreme de 31 bandas: com 5 bandas dava 2 a 3 dB de erro.
+        val gains = listOf(
+            8, 8, 7, 6, 4, 2, 0, -2, -3, -3, -2, 0, 0, 0, 0, 0, 1, 2, 3, 3, 2, 0, -2, -4, -2, 0, 2, 4, 5, 6, 6,
+        ).joinToString(";") { "$it.0" }
+        val prf = """
+            viper4android.headphonefx.fireq.enable=boolean=true
+            viper4android.headphonefx.fireq.custom=string=$gains;
+        """.trimIndent()
+        val p = ok(PresetFile.read("31.prf", prf.toByteArray()))
+        assertEquals(GraphicLayout.BANDS_31, p.settings.graphic.layout)
+        val note = p.notes.first { it.text.contains("31 bandas") }
+        assertEquals("nota: ${note.text}", ImportNote.Kind.OK, note.kind)
     }
 }

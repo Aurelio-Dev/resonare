@@ -300,6 +300,43 @@ backup), teste com eles também: é o teste que mais vale.
 8. **Vários de uma vez.** Em **Importar**, segure para marcar vários arquivos
    (os dois exemplos + o .resonare.json): um relatório só, com todos.
 
+## 7. EQ com mais bandas e EQ paramétrico (app 0.8.0)
+
+1. **Migração (instale por cima da 0.7.0, sem desinstalar).** Abra o app: o EQ
+   tem que aparecer no modo **Gráfico**, com **5 (clássico)** escolhido e os
+   mesmos valores de antes. Abra um preset salvo e um perfil de saída (fone e
+   alto-falante): mesmos valores, mesmo som.
+2. **Trocar o número de bandas.** Com uma curva qualquer no 5 (clássico), toque
+   em **31**: os controles mudam, mas a curva desenhada e o som ficam
+   praticamente iguais (pode aparecer "diferença máxima X dB"). Teste 10, 15 e
+   25 também. Mexa nos controles verticais arrastando para cima/baixo; toque
+   duas vezes num controle para ele voltar a 0 dB. Com 25 ou 31, a fileira
+   rola para o lado.
+3. **Paramétrico.** Toque em **Paramétrico**: aparecem 5 bandas planas. Escolha
+   uma banda (pelos botões ou tocando no ponto da curva), troque o tipo (Sino,
+   Prateleira grave/aguda, Passa-baixa, Passa-alta), a frequência, o ganho e o
+   Q. Ex.: Passa-alta em 200 Hz tira o grave todo; Sino em 3 kHz, -10 dB e Q 8
+   faz um corte estreito. Adicione bandas até 16 e remova algumas. Desligue uma
+   banda: o ponto fica cinza e o som volta como se ela não existisse.
+4. **Voltar e copiar.** Volte para **Gráfico**: o que estava lá continua igual
+   (os dois EQs ficam guardados). **Copiar para o paramétrico** leva as bandas
+   mexidas do gráfico para o paramétrico com o mesmo som.
+5. **Modo sessão (Spotify).** Com o Spotify tocando, mexa nos dois modos: o som
+   tem que acompanhar. O cartão do EQ mostra "a curva vai em N faixas": o
+   esperado é **31**. Se aparecer 16 ou 10, o S25 recusou as 31 faixas (me
+   mande o log).
+6. **Modo captura.** O mesmo teste do item 3 com o modo captura (YouTube, por
+   exemplo). Trocar de 5 para 31 bandas ou de Gráfico para Paramétrico com
+   música tocando não pode estalar.
+7. **Importar do Viper.** Importe os exemplos de `docs/exemplos/`: o relatório
+   deve dizer "EQ de 10 bandas foi para o EQ gráfico de 10 bandas" (antes era
+   convertido para 5). Se tiver um preset de 31 bandas seu, importe também.
+8. **Salvar e reabrir.** Salve um preset no modo paramétrico, feche o app
+   (deslize nos recentes), abra de novo e aplique: tem que voltar igual.
+
+Obs.: um preset exportado pela 0.8.0 aberto num app 0.7.0 vem com o EQ plano
+(o formato do EQ mudou); o resto dos ajustes vem certo.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

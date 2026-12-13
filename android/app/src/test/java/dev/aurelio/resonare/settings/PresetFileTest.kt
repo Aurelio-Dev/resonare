@@ -2,6 +2,8 @@ package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.FilterType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,7 +17,7 @@ class PresetFileTest {
 
     private val vShape = EqSettings(
         preampDb = -2f,
-        gainsDb = listOf(6f, 2f, -2f, 2f, 6f),
+        graphic = GraphicEq(GraphicLayout.CLASSIC_5, listOf(6f, 2f, -2f, 2f, 6f)),
         bass = BassSettings(enabled = true, gainDb = 8f, frequencyHz = 70f, dynamic = false),
     )
 
@@ -77,12 +79,12 @@ class PresetFileTest {
         val gains = listOf(5.0, -3.0, 2.0, -4.0, 6.0)
         val fs = (0 until 40).map { 25.0 * Math.pow(20000.0 / 25.0, it / 39.0) }
         val curve = fs.map { f ->
-            EqSettings.BANDS.indices.sumOf { i ->
-                val b = EqSettings.BANDS[i]
+            GraphicLayout.CLASSIC_5.bands.indices.sumOf { i ->
+                val b = GraphicLayout.CLASSIC_5.bands[i]
                 EqFit.biquadDb(b.type, b.frequencyHz, gains[i], b.q, f)
             }
         }
-        val fit = EqFit.fit(fs, curve)
+        val fit = EqFit.fit(fs, curve, GraphicLayout.CLASSIC_5)
         fit.gainsDb.forEachIndexed { i, g -> assertEquals(gains[i], g.toDouble(), 0.3) }
         assertEquals(0.0, fit.offsetDb.toDouble(), 0.3)
         assertTrue(fit.maxErrorDb < 0.5f)
@@ -92,9 +94,10 @@ class PresetFileTest {
     fun eqFitKeepsShapeInTheBands() {
         // Curva toda +3 dB: as bandas sobem juntas; o ganho geral só completa.
         val fit = EqFit.fit(ViperImport.viperBandFrequencies(10), List(10) { 3.0 })
-        fit.gainsDb.forEach { assertTrue(it in 2f..4f) }
+        // (as bandas vizinhas se somam, então cada uma sobe um pouco menos que 3)
+        fit.gainsDb.forEach { assertTrue("$it", it in 1f..4f) }
         assertTrue(abs(fit.offsetDb) < 1f)
-        assertTrue(fit.maxErrorDb < 2f)
+        assertTrue(fit.maxErrorDb < 1f)
     }
 
     @Test

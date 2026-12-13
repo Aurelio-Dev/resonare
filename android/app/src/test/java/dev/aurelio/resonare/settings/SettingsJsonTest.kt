@@ -2,7 +2,13 @@ package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CompressorSettings
+import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.FilterType
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.ParametricBand
+import dev.aurelio.resonare.audio.ParametricEq
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +18,7 @@ class SettingsJsonTest {
 
     private val custom = EqSettings(
         preampDb = -3.5f,
-        gainsDb = listOf(4f, -2f, 0.5f, 3f, -6f),
+        graphic = GraphicEq(GraphicLayout.CLASSIC_5, listOf(4f, -2f, 0.5f, 3f, -6f)),
         bass = BassSettings(enabled = true, gainDb = 9f, frequencyHz = 160f, dynamic = false),
     ).let {
         it.copy(
@@ -44,7 +50,8 @@ class SettingsJsonTest {
         assertEquals(2f, back.preampDb)
         assertEquals(true, back.bass.enabled)
         assertEquals(d.bass.gainDb, back.bass.gainDb)
-        assertEquals(d.gainsDb, back.gainsDb)
+        assertEquals(d.graphic, back.graphic)
+        assertEquals(d.parametric, back.parametric)
         assertEquals(d.compressor, back.compressor)
         assertEquals(d.limiter, back.limiter)
     }
@@ -64,9 +71,9 @@ class SettingsJsonTest {
         )
         val back = SettingsJson.fromJson(bad)
         assertEquals(SettingsJson.PREAMP_MAX_DB, back.preampDb)
-        assertEquals(EqSettings.MAX_GAIN_DB, back.gainsDb[0])
-        assertEquals(-EqSettings.MAX_GAIN_DB, back.gainsDb[1])
-        assertEquals(0f, back.gainsDb[2])
+        assertEquals(EqSettings.MAX_GAIN_DB, back.graphic.gainsDb[0])
+        assertEquals(-EqSettings.MAX_GAIN_DB, back.graphic.gainsDb[1])
+        assertEquals(0f, back.graphic.gainsDb[2])
         assertEquals(0f, back.limiter.ceilingDb)
         assertEquals(0f, back.limiter.driveDb)
         assertEquals(1f, back.compressor.bands[0].ratio)
@@ -108,5 +115,83 @@ class SettingsJsonTest {
         assertEquals(setOf("speaker"), back.outputs.keys)
         assertEquals(OutputKind.OTHER, back.outputs["speaker"]!!.device.kind)
         assertEquals(true, back.master)
+    }
+
+    /** Ajustes salvos pelo app 0.7.0 (formato 1): EQ de 5 bandas como lista. */
+    private val v1 = JSONObject(
+        """{"version": 1, "preampDb": -1.5,
+           "eq": [{"frequencyHz": 60, "gainDb": 5}, {"frequencyHz": 230, "gainDb": 2},
+                  {"frequencyHz": 910, "gainDb": -1}, {"frequencyHz": 3600, "gainDb": 1.5},
+                  {"frequencyHz": 14000, "gainDb": 4}],
+           "bass": {"enabled": true, "gainDb": 7}}""",
+    )
+
+    @Test
+    fun format1MigratesToClassicLayoutWithSameFilters() {
+        val back = SettingsJson.fromJson(v1)
+        assertEquals(EqMode.GRAPHIC, back.eqMode)
+        assertEquals(GraphicLayout.CLASSIC_5, back.graphic.layout)
+        assertEquals(listOf(5f, 2f, -1f, 1.5f, 4f), back.graphic.gainsDb)
+        assertEquals(-1.5f, back.preampDb)
+        assertEquals(7f, back.bass.gainDb)
+        // Os filtros que vão para o núcleo são os mesmos da 0.7.0 (shelf em 60 Hz e 14 kHz).
+        val bands = back.bands()
+        assertEquals(FilterType.LOW_SHELF, bands[0].type)
+        assertEquals(60.0, bands[0].frequencyHz, 0.0)
+        assertEquals(5.0, bands[0].gainDb, 0.0)
+        assertEquals(FilterType.HIGH_SHELF, bands[4].type)
+        // E salvar de novo (formato 2) não perde nada.
+        assertEquals(back, SettingsJson.fromJson(JSONObject(SettingsJson.toJson(back).toString())))
+    }
+
+    @Test
+    fun format1InsideSavedStateMigratesPresetsAndProfiles() {
+        val saved = JSONObject(
+            """{"format": "resonare-settings", "version": 1, "master": true, "current": $v1,
+               "presets": [{"id": "p1", "name": "V", "settings": $v1}],
+               "outputs": [{"key": "speaker", "name": "Alto-falante", "kind": "SPEAKER", "settings": $v1}]}""",
+        )
+        val st = SavedState.fromJson(saved)
+        listOf(st.current, st.presets.single().settings, st.outputs.getValue("speaker").settings).forEach {
+            assertEquals(GraphicLayout.CLASSIC_5, it.graphic.layout)
+            assertEquals(5f, it.graphic.gainsDb[0])
+        }
+    }
+
+    @Test
+    fun parametricRoundTrip() {
+        val s = EqSettings(
+            eqMode = EqMode.PARAMETRIC,
+            graphic = GraphicEq(GraphicLayout.BANDS_31, List(31) { (it % 7 - 3).toFloat() }),
+            parametric = ParametricEq(
+                listOf(
+                    ParametricBand(type = FilterType.HIGH_PASS, frequencyHz = 30f, q = 0.7f),
+                    ParametricBand(frequencyHz = 3150f, gainDb = -4.5f, q = 6f),
+                    ParametricBand(enabled = false, type = FilterType.HIGH_SHELF, frequencyHz = 9000f, gainDb = 3f, q = 0.7f),
+                ),
+            ),
+        )
+        val back = SettingsJson.fromJson(JSONObject(SettingsJson.toJson(s).toString()))
+        assertEquals(s, back)
+        // A banda desligada fica guardada, mas não vai para o núcleo.
+        assertEquals(2, back.bands().size)
+    }
+
+    @Test
+    fun parametricOutOfRangeAndUnknownStuff() {
+        val o = JSONObject(
+            """{"eq": {"mode": "parametric", "graphic": {"layout": "64", "bands": [{"gainDb": 3}]},
+               "parametric": [{"type": "peaking", "frequencyHz": 5, "gainDb": 90, "q": 99},
+                              {"type": "notch", "frequencyHz": 1000}]}}""",
+        )
+        val back = SettingsJson.fromJson(o)
+        assertEquals(EqMode.PARAMETRIC, back.eqMode)
+        // Disposição que não existe: cai na padrão, sem quebrar.
+        assertEquals(GraphicLayout.DEFAULT, back.graphic.layout)
+        assertEquals(3f, back.graphic.gainsDb[0])
+        val b = back.parametric.bands.single() // tipo desconhecido fica de fora
+        assertEquals(ParametricEq.MIN_FREQ_HZ, b.frequencyHz)
+        assertEquals(ParametricEq.MAX_GAIN_DB, b.gainDb)
+        assertEquals(ParametricEq.MAX_Q, b.q)
     }
 }

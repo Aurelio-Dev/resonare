@@ -1,6 +1,8 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,8 +13,8 @@ class OutputProfilesTest {
 
     private val speaker = OutputDevice("speaker", "Alto-falante do celular", OutputKind.SPEAKER)
     private val buds = OutputDevice("bt:AA", "QCY AilyBuds Pro", OutputKind.BLUETOOTH)
-    private val loud = EqSettings(preampDb = -2f, gainsDb = listOf(0f, 3f, 5f, 3f, 0f))
-    private val bassy = EqSettings(gainsDb = listOf(8f, 3f, 0f, 0f, 1f))
+    private val loud = EqSettings(preampDb = -2f, graphic = GraphicEq(GraphicLayout.CLASSIC_5, listOf(0f, 3f, 5f, 3f, 0f)))
+    private val bassy = EqSettings(graphic = GraphicEq(GraphicLayout.CLASSIC_5, listOf(8f, 3f, 0f, 0f, 1f)))
 
     @Test
     fun newOutputStartsWithCurrentSound() {

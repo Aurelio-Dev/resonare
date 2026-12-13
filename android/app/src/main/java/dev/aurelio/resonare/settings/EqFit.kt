@@ -1,32 +1,29 @@
 package dev.aurelio.resonare.settings
 
+import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.log10
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
- * Converte uma curva de EQ com outras bandas (ex.: as 10, 15, 25 ou 31 do
- * ViPER4Android) para as 5 bandas do Resonare.
+ * Leva uma curva de EQ qualquer para uma disposição do EQ gráfico do Resonare
+ * (ex.: as 10, 15, 25 ou 31 bandas do ViPER4Android, ou trocar de 5 para 31
+ * bandas sem mudar o som).
  *
- * Não dá para copiar banda por banda: as frequências são outras e as nossas
- * pontas são shelves. Então a curva de origem é amostrada em vários pontos
- * (escala logarítmica, 25 Hz a 20 kHz) e os 5 ganhos mais um ganho geral
- * (vai para a pré-amplificação) são ajustados por mínimos quadrados até a
- * resposta dos filtros do Resonare ficar o mais perto possível dela. Os
- * filtros usados aqui são os mesmos do núcleo (fórmulas do RBJ, ver
- * core/src/biquad.cpp).
+ * Não dá para copiar banda por banda: no Viper o EQ passa exatamente pelos
+ * pontos, e aqui cada banda é um filtro que se soma ao vizinho. Então a curva
+ * de origem é amostrada em vários pontos (escala log, 20 Hz a 20 kHz) e os
+ * ganhos das bandas, mais um ganho geral (vai para a pré-amplificação), são
+ * ajustados por mínimos quadrados até a resposta dos filtros do Resonare
+ * ficar o mais perto possível dela. Os filtros são os mesmos do núcleo.
  */
 object EqFit {
 
     data class Result(
-        /** Ganho de cada banda do Resonare, já dentro de ±[EqSettings.MAX_GAIN_DB]. */
+        /** Ganho de cada banda, já dentro de ±[EqSettings.MAX_GAIN_DB]. */
         val gainsDb: List<Float>,
         /** Ganho geral da curva (vira pré-amplificação). */
         val offsetDb: Float,
@@ -34,49 +31,77 @@ object EqFit {
         val maxErrorDb: Float,
     )
 
-    private const val SAMPLE_RATE = 48000.0
-    private const val MIN_HZ = 25.0
-    private const val MAX_HZ = 20000.0
-    private const val POINTS = 64
-    private const val ITERATIONS = 8
+    private const val POINTS = 128
+    private const val ITERATIONS = 10
     private const val OFFSET_PENALTY = 32.0
+    private const val EDGE_MARGIN = 1.15
+    private const val OUTSIDE_WEIGHT = 0.05
 
-    private val grid: DoubleArray = DoubleArray(POINTS) { i ->
-        exp(ln(MIN_HZ) + (ln(MAX_HZ) - ln(MIN_HZ)) * i / (POINTS - 1))
-    }
+    private val grid: DoubleArray = EqCurve.logGrid(POINTS)
 
     /**
-     * Curva de origem: [frequenciesHz] e [gainsDb] do mesmo tamanho, frequências
-     * em ordem crescente. Entre bandas, interpolação linear em escala log; fora
-     * delas, o valor da ponta.
+     * Curva de origem por pontos: [frequenciesHz] e [gainsDb] do mesmo tamanho,
+     * frequências em ordem crescente. Entre pontos, interpolação linear em
+     * escala log; fora deles, o valor da ponta.
      */
-    fun fit(frequenciesHz: List<Double>, gainsDb: List<Double>): Result {
+    fun fit(
+        frequenciesHz: List<Double>,
+        gainsDb: List<Double>,
+        layout: GraphicLayout = GraphicLayout.DEFAULT,
+    ): Result {
         require(frequenciesHz.size == gainsDb.size && frequenciesHz.isNotEmpty())
-        val target = DoubleArray(POINTS) { interpolate(frequenciesHz, gainsDb, grid[it]) }
+        return fitTarget(DoubleArray(POINTS) { interpolate(frequenciesHz, gainsDb, grid[it]) }, layout)
+    }
 
-        val bands = EqSettings.BANDS
-        val n = bands.size + 1 // 5 ganhos + ganho geral
+    /** Converte um EQ gráfico para outra disposição, mantendo o som o mais igual possível. */
+    fun convert(from: GraphicEq, to: GraphicLayout): Result {
+        if (from.layout == to) return Result(from.gainsDb, 0f, 0f)
+        val bands = from.bands()
+        return fitTarget(DoubleArray(POINTS) { EqCurve.totalDb(bands, grid[it]) }, to)
+    }
+
+    private fun fitTarget(target: DoubleArray, layout: GraphicLayout): Result {
+        val bands = layout.bands
+        val n = bands.size + 1 // ganhos das bandas + ganho geral
         val p = DoubleArray(n)
         val maxGain = EqSettings.MAX_GAIN_DB.toDouble()
+        if (target.all { abs(it) < 1e-6 }) return Result(List(bands.size) { 0f }, 0f, 0f)
+
+        // Cada banda numa linha: resposta de cada filtro na grade, guardada por
+        // ganho para não recalcular o que não mudou.
+        val cols = Array(bands.size) { DoubleArray(POINTS) }
+        fun bandResponse(k: Int, gain: Double, out: DoubleArray) {
+            val d = bands[k]
+            for (i in 0 until POINTS) out[i] = EqCurve.biquadDb(d.type, d.frequencyHz, gain, d.q, grid[i])
+        }
 
         // Gauss-Newton com um pouco de amortecimento: a resposta em dB de um
         // filtro é quase linear no ganho, então converge em poucas voltas.
+        // Abaixo da primeira banda e acima da última a curva não tem como ser
+        // seguida (e no Viper ela nem é definida ali): pesa pouco e não conta no erro.
+        val lo = bands.first().frequencyHz / EDGE_MARGIN
+        val hi = bands.last().frequencyHz * EDGE_MARGIN
+        val weight = DoubleArray(POINTS) { if (grid[it] in lo..hi) 1.0 else OUTSIDE_WEIGHT }
+
+        val tmp = DoubleArray(POINTS)
         repeat(ITERATIONS) {
-            val model = response(p)
+            for (k in bands.indices) bandResponse(k, p[k], cols[k])
+            val model = DoubleArray(POINTS) { i -> p[bands.size] + bands.indices.sumOf { cols[it][i] } }
             val r = DoubleArray(POINTS) { target[it] - model[it] }
             val jac = Array(POINTS) { DoubleArray(n) }
             val h = 0.25
-            for (k in 0 until n) {
-                val q = p.copyOf().also { it[k] += h }
-                val m2 = response(q)
-                for (i in 0 until POINTS) jac[i][k] = (m2[i] - model[i]) / h
+            for (k in bands.indices) {
+                bandResponse(k, p[k] + h, tmp)
+                for (i in 0 until POINTS) jac[i][k] = (tmp[i] - cols[k][i]) / h
             }
+            for (i in 0 until POINTS) jac[i][bands.size] = 1.0
             val a = Array(n) { DoubleArray(n) }
             val b = DoubleArray(n)
             for (i in 0 until POINTS) {
+                val w = weight[i]
                 for (x in 0 until n) {
-                    b[x] += jac[i][x] * r[i]
-                    for (y in 0 until n) a[x][y] += jac[i][x] * jac[i][y]
+                    b[x] += w * jac[i][x] * r[i]
+                    for (y in 0 until n) a[x][y] += w * jac[i][x] * jac[i][y]
                 }
             }
             for (x in 0 until n) a[x][x] += 1e-3 * (1 + a[x][x])
@@ -89,72 +114,27 @@ object EqFit {
             b[o] -= OFFSET_PENALTY * p[o]
             val step = solve(a, b) ?: return@repeat
             for (k in 0 until n) p[k] += step[k]
-            for (k in 0 until bands.size) p[k] = p[k].coerceIn(-maxGain, maxGain)
+            for (k in bands.indices) p[k] = p[k].coerceIn(-maxGain, maxGain)
         }
 
-        val model = response(p)
+        val gains = (bands.indices).map { round1(p[it]) }
+        val offset = round1(p[bands.size])
+        // Erro com os valores já arredondados, que são os que vão valer.
         var maxErr = 0.0
-        for (i in 0 until POINTS) maxErr = maxOf(maxErr, abs(model[i] - target[i]))
-        return Result(
-            gainsDb = (0 until bands.size).map { round1(p[it]).toFloat() },
-            offsetDb = round1(p[bands.size]).toFloat(),
-            maxErrorDb = round1(maxErr).toFloat(),
-        )
-    }
-
-    /** Resposta (dB) das 5 bandas do Resonare com ganhos p[0..4] e ganho geral p[5], na grade. */
-    private fun response(p: DoubleArray): DoubleArray {
-        val bands = EqSettings.BANDS
-        return DoubleArray(POINTS) { i ->
-            var db = p[bands.size]
+        for (i in 0 until POINTS) {
+            var m = offset
             for (k in bands.indices) {
-                val def = bands[k]
-                db += biquadDb(def.type, def.frequencyHz, p[k], def.q, grid[i])
+                val d = bands[k]
+                m += EqCurve.biquadDb(d.type, d.frequencyHz, gains[k], d.q, grid[i])
             }
-            db
+            if (weight[i] == 1.0) maxErr = maxOf(maxErr, abs(m - target[i]))
         }
+        return Result(gains.map { it.toFloat() }, offset.toFloat(), round1(maxErr).toFloat())
     }
 
     /** Ganho (dB) de um biquad do RBJ na frequência [f]. Mesmas fórmulas de core/src/biquad.cpp. */
-    fun biquadDb(type: FilterType, f0: Double, gainDb: Double, q: Double, f: Double): Double {
-        if (gainDb == 0.0 && (type == FilterType.PEAKING || type == FilterType.LOW_SHELF || type == FilterType.HIGH_SHELF)) {
-            return 0.0
-        }
-        val w0 = 2 * Math.PI * f0.coerceIn(1.0, SAMPLE_RATE * 0.4995) / SAMPLE_RATE
-        val cw = cos(w0)
-        val alpha = sin(w0) / (2 * q.coerceAtLeast(0.01))
-        val a = 10.0.pow(gainDb / 40)
-        val c: DoubleArray = when (type) {
-            FilterType.PEAKING -> doubleArrayOf(1 + alpha * a, -2 * cw, 1 - alpha * a, 1 + alpha / a, -2 * cw, 1 - alpha / a)
-            FilterType.LOW_SHELF -> {
-                val s = 2 * sqrt(a) * alpha
-                doubleArrayOf(
-                    a * ((a + 1) - (a - 1) * cw + s), 2 * a * ((a - 1) - (a + 1) * cw), a * ((a + 1) - (a - 1) * cw - s),
-                    (a + 1) + (a - 1) * cw + s, -2 * ((a - 1) + (a + 1) * cw), (a + 1) + (a - 1) * cw - s,
-                )
-            }
-            FilterType.HIGH_SHELF -> {
-                val s = 2 * sqrt(a) * alpha
-                doubleArrayOf(
-                    a * ((a + 1) + (a - 1) * cw + s), -2 * a * ((a - 1) + (a + 1) * cw), a * ((a + 1) + (a - 1) * cw - s),
-                    (a + 1) - (a - 1) * cw + s, 2 * ((a - 1) - (a + 1) * cw), (a + 1) - (a - 1) * cw - s,
-                )
-            }
-            FilterType.LOW_PASS -> doubleArrayOf((1 - cw) / 2, 1 - cw, (1 - cw) / 2, 1 + alpha, -2 * cw, 1 - alpha)
-            FilterType.HIGH_PASS -> doubleArrayOf((1 + cw) / 2, -(1 + cw), (1 + cw) / 2, 1 + alpha, -2 * cw, 1 - alpha)
-        }
-        val w = 2 * Math.PI * f / SAMPLE_RATE
-        val num = mag2(c[0], c[1], c[2], w)
-        val den = mag2(c[3], c[4], c[5], w)
-        return 10 * log10(num / den)
-    }
-
-    /** |b0 + b1 e^-jw + b2 e^-2jw|² */
-    private fun mag2(b0: Double, b1: Double, b2: Double, w: Double): Double {
-        val re = b0 + b1 * cos(w) + b2 * cos(2 * w)
-        val im = -(b1 * sin(w) + b2 * sin(2 * w))
-        return re * re + im * im
-    }
+    fun biquadDb(type: FilterType, f0: Double, gainDb: Double, q: Double, f: Double): Double =
+        EqCurve.biquadDb(type, f0, gainDb, q, f)
 
     private fun interpolate(fs: List<Double>, gs: List<Double>, f: Double): Double {
         if (f <= fs.first()) return gs.first()

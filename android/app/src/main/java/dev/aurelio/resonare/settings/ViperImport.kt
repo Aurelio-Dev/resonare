@@ -2,7 +2,10 @@ package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CrossfeedSettings
+import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.GraphicEq
+import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import org.json.JSONArray
@@ -422,16 +425,25 @@ object ViperImport {
             notes += ImportNote(ImportNote.Kind.INFO, "Preset do modo alto-falante do Viper.")
         }
 
-        // EQ
-        var gains = d.gainsDb
+        // EQ: vai para o EQ gráfico com o mesmo número de bandas do Viper (10,
+        // 15, 25 ou 31: as mesmas frequências), ajustando os ganhos para a curva
+        // ficar igual (no Viper a curva passa pelos pontos; aqui as bandas se somam).
+        var graphic = d.graphic
         var eqOffset = 0f
         val bands = v.eqBands
         if (v.eqOn && bands != null && bands.any { it != 0.0 }) {
-            val fit = EqFit.fit(viperBandFrequencies(bands.size), bands)
-            gains = fit.gainsDb
+            val layout = GraphicLayout.bySize(bands.size)?.takeIf { it != GraphicLayout.CLASSIC_5 }
+                ?: GraphicLayout.BANDS_31.takeIf { bands.size > 15 }
+                ?: GraphicLayout.DEFAULT
+            val fit = EqFit.fit(viperBandFrequencies(bands.size), bands, layout)
+            graphic = GraphicEq(layout, fit.gainsDb)
             // Ganho geral pequeno não muda nada que se ouça: fica de fora para a tela ficar limpa.
             eqOffset = if (abs(fit.offsetDb) < 0.5f) 0f else fit.offsetDb
-            val txt = "EQ de ${bands.size} bandas convertido para as 5 bandas do Resonare"
+            val txt = if (layout.size == bands.size) {
+                "EQ de ${bands.size} bandas foi para o EQ gráfico de ${layout.size} bandas (mesmas frequências)"
+            } else {
+                "EQ de ${bands.size} bandas convertido para o EQ gráfico de ${layout.size} bandas"
+            }
             notes += if (fit.maxErrorDb <= 1f) {
                 ImportNote(ImportNote.Kind.OK, "$txt (diferença máxima ${fmt(fit.maxErrorDb)} dB).")
             } else {
@@ -543,7 +555,8 @@ object ViperImport {
         val settings = EqSettings(
             enabled = true,
             preampDb = preampClamped,
-            gainsDb = gains,
+            eqMode = EqMode.GRAPHIC,
+            graphic = graphic,
             bass = bass,
             crossfeed = crossfeed,
             leveler = leveler,
