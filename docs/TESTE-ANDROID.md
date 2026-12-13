@@ -127,10 +127,50 @@ O resultado esperado é: resposta que parece imediata, mas sem nenhum ruído ao
 mexer. Se ouvir estalo, diga em qual controle e se foi no fone, no alto-falante
 ou no Bluetooth.
 
+### 4.2 Reforço de graves e limitador (núcleo 0.3.0)
+
+Os dois cartões novos, **Reforço de graves** e **Limitador**, valem nos dois
+modos. No modo captura é o núcleo C++; no modo sessão (Spotify) é o efeito do
+Android, que é mais simples (sem graves dinâmicos e com limitador sem
+antecipação). O limitador já vem **ligado** com teto de -1 dB.
+
+Roteiro no S25 Ultra (uns 10 minutos). Faça cada passo nos **alto-falantes** e
+depois no **fone** (com fio/USB-C ou Bluetooth), porque os ajustes certos são
+diferentes:
+
+1. **Graves no fone.** Modo captura com uma música com grave (YouTube Music,
+   por exemplo). Ligue o Reforço de graves, toque em **Fone** (60 Hz), ganho
+   em +6 dB. O subgrave deve crescer sem embolar a voz. Arraste o **Até** de
+   30 a 250 Hz: quanto mais alto, mais o "soco" e o médio-grave sobem.
+2. **Graves no alto-falante.** Tire o fone, toque em **Alto-falante**
+   (160 Hz), ganho em +9 dB, **Dinâmico** ligado. O som deve ficar mais
+   encorpado sem o alto-falante "chiar"/vibrar feio nos graves fortes. Desligue
+   o **Dinâmico** com o ganho alto e compare: sem ele a distorção deve aparecer
+   antes.
+3. **Maximizador.** Volume do celular em ~50%. No Limitador, suba o **Ganho**
+   até +6 dB: o som fica mais alto e a barra **Redução agora** se mexe nos
+   picos. Não pode haver estalo nem distorção "rasgada"; com ganho muito alto
+   (+12 dB) é normal ficar "achatado" (sem dinâmica), mas sem estourar.
+4. **Teto.** Com o ganho em +6 dB, desça o **Teto** de 0 até -12 dB: o volume
+   cai junto, sem estalo.
+5. **Soltura.** Com ganho alto, compare 10 ms (mais alto, pode "bombear") com
+   300 ms (mais natural).
+6. **Proteção.** Desligue o limitador, coloque Pré-amp e as bandas em +6 dB e
+   graves em +12 dB: deve distorcer (clipping). Religue o limitador: a
+   distorção forte some (fica só o volume limitado).
+7. **Suavidade.** Arraste rápido os sliders novos e ligue/desligue os dois
+   cartões várias vezes: nada de "tic" ou pop.
+8. **Spotify (modo sessão).** Repita os passos 1, 3 e 4 no Spotify. Os graves e
+   o ganho devem funcionar; ali o Android pode estalar um pouco ao mexer, isso
+   é do efeito do sistema.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
 - Modo sessão: o Spotify apareceu? O EQ mudou o som?
+- Graves e limitador: qual frequência/ganho ficou bom no fone e no
+  alto-falante? O dinâmico ajudou no alto-falante? O maximizador estourou ou
+  estalou em algum momento?
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
   falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
   atrasado em relação à imagem)?

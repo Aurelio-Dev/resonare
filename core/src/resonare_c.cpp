@@ -51,6 +51,30 @@ void resonare_set_smoothing_ms(resonare_engine* e, double ms) {
     if (e) e->engine.setSmoothingMs(ms);
 }
 
+void resonare_set_bass(resonare_engine* e, int enabled, double gain_db, double frequency_hz, int dynamic) {
+    if (!e) return;
+    resonare::BassParams p;
+    p.enabled = enabled != 0;
+    p.gainDb = gain_db;
+    p.frequencyHz = frequency_hz;
+    p.dynamic = dynamic != 0;
+    e->engine.setBass(p);
+}
+
+void resonare_set_limiter(resonare_engine* e, int enabled, double drive_db, double ceiling_db, double release_ms) {
+    if (!e) return;
+    resonare::LimiterParams p;
+    p.enabled = enabled != 0;
+    p.driveDb = drive_db;
+    p.ceilingDb = ceiling_db;
+    p.releaseMs = release_ms;
+    e->engine.setLimiter(p);
+}
+
+float resonare_limiter_reduction_db(const resonare_engine* e) { return e ? e->engine.limiterGainReductionDb() : 0.0f; }
+
+size_t resonare_latency_frames(const resonare_engine* e) { return e ? e->engine.latencyFrames() : 0; }
+
 void resonare_process(resonare_engine* e, float* interleaved, size_t frames) {
     if (e) e->engine.process(interleaved, frames);
 }
@@ -59,6 +83,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.2.0"; }
+const char* resonare_version(void) { return "0.3.0"; }
 
 }  // extern "C"

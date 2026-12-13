@@ -41,6 +41,10 @@ object ResonareState {
     @Volatile
     var inputPeak: Float = 0f
 
+    /** Redução de ganho do limitador (dB, <= 0) no último bloco. Escrito pelo thread de áudio. */
+    @Volatile
+    var limiterReductionDb: Float = 0f
+
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)
 
