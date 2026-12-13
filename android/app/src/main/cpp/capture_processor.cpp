@@ -12,9 +12,11 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <vector>
 
 #include "resonare/engine.hpp"
 #include "resonare/sofa.hpp"
+#include "resonare/spectrum.hpp"
 
 namespace {
 
@@ -27,12 +29,22 @@ using resonare::FilterType;
 // parecer imediata, longo o bastante para não estalar.
 constexpr double kSmoothingMs = 20.0;
 
+// Faixas do analisador de espectro: 1/24 de oitava de 20 Hz a 20 kHz.
+// Mudar junto com SpectrumFeed.POINTS no Kotlin.
+constexpr std::size_t kSpectrumPoints = 240;
+
 struct CaptureProcessor {
     CaptureProcessor(double sampleRate, std::size_t channels, std::size_t maxFrames)
         : engine(sampleRate, channels),
           channels(channels),
           maxFrames(maxFrames),
-          scratch(new (std::nothrow) float[maxFrames * channels]) {}
+          scratch(new (std::nothrow) float[maxFrames * channels]),
+          analyzer(sampleRate, kSpectrumPoints),
+          preTap(analyzer.tapCapacity()),
+          postTap(analyzer.tapCapacity()),
+          preBallistics(kSpectrumPoints),
+          postBallistics(kSpectrumPoints),
+          raw(kSpectrumPoints) {}
 
     Engine engine;
     const std::size_t channels;
@@ -40,14 +52,24 @@ struct CaptureProcessor {
     // Buffer float para o caminho PCM 16 bits, alocado uma vez na criação.
     std::unique_ptr<float[]> scratch;
 
+    // Analisador de espectro. Os taps são gravados no thread de áudio (só
+    // quando ativos, ou seja, com a tela do espectro aberta); o resto só no
+    // thread do analisador (nativeSpectrumRead).
+    resonare::SpectrumAnalyzer analyzer;
+    resonare::SpectrumTap preTap, postTap;
+    resonare::SpectrumBallistics preBallistics, postBallistics;
+    std::vector<float> raw;
+
     // Processa float intercalado no lugar e devolve o pico da entrada (0..1+).
     float processFloat(float* data, std::size_t frames) {
         float peak = 0.0f;
         const std::size_t n = frames * channels;
         for (std::size_t i = 0; i < n; ++i) peak = std::max(peak, std::fabs(data[i]));
+        preTap.push(data, frames, channels);
         engine.process(data, frames);
         // Última proteção (limitador desligado): o núcleo pode passar de 1,0.
         for (std::size_t i = 0; i < n; ++i) data[i] = std::clamp(data[i], -1.0f, 1.0f);
+        postTap.push(data, frames, channels);
         return peak;
     }
 
@@ -343,6 +365,56 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobje
     m[kDyn + 3] = p->engine.gameBoomDb();
     m[kDyn + 4] = p->engine.gameQuietDb();
     env->SetFloatArrayRegion(out, 0, kMeters, m);
+}
+
+// Liga/desliga a gravação do analisador de espectro (qualquer thread).
+JNIEXPORT void JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSpectrumActive(JNIEnv*, jobject, jlong handle, jboolean on) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p) return;
+    p->preTap.setActive(on == JNI_TRUE);
+    p->postTap.setActive(on == JNI_TRUE);
+}
+
+// Thread do analisador (nunca o de áudio; um só thread por vez). Calcula o
+// espectro de antes e de depois do processamento. out (4 * pontos + 8):
+// [nível antes][nível depois][pico antes][pico depois] em dB por faixa, e
+// [RMS esq., RMS dir., pico esq., pico dir.] de antes e de depois (dBFS).
+// dt: segundos desde a última leitura. reset: zera a suavização (tela que
+// acabou de abrir). Devolve 1 (antes ok) + 2 (depois ok); 0 = sem dados novos.
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSpectrumRead(JNIEnv* env, jobject, jlong handle, jfloatArray out,
+                                                                     jfloat dt, jfloat releaseDbPerS, jboolean reset) {
+    constexpr jsize P = static_cast<jsize>(kSpectrumPoints);
+    constexpr jsize kSize = 4 * P + 8;
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p || !out || env->GetArrayLength(out) < kSize) return 0;
+    if (reset == JNI_TRUE) {
+        p->preBallistics.reset();
+        p->postBallistics.reset();
+    }
+    jfloat* o = env->GetFloatArrayElements(out, nullptr);
+    if (!o) return 0;
+    int ok = 0;
+    resonare::SpectrumLevels lv;
+    if (p->analyzer.analyze(p->preTap, p->raw.data(), &lv)) {
+        p->preBallistics.apply(p->raw.data(), dt, releaseDbPerS, o, o + 2 * P);
+        o[4 * P] = lv.rmsLeftDb;
+        o[4 * P + 1] = lv.rmsRightDb;
+        o[4 * P + 2] = lv.peakLeftDb;
+        o[4 * P + 3] = lv.peakRightDb;
+        ok |= 1;
+    }
+    if (p->analyzer.analyze(p->postTap, p->raw.data(), &lv)) {
+        p->postBallistics.apply(p->raw.data(), dt, releaseDbPerS, o + P, o + 3 * P);
+        o[4 * P + 4] = lv.rmsLeftDb;
+        o[4 * P + 5] = lv.rmsRightDb;
+        o[4 * P + 6] = lv.peakLeftDb;
+        o[4 * P + 7] = lv.peakRightDb;
+        ok |= 2;
+    }
+    env->ReleaseFloatArrayElements(out, o, ok ? 0 : JNI_ABORT);
+    return ok;
 }
 
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.

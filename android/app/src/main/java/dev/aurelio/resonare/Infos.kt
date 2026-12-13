@@ -25,7 +25,9 @@ internal object Infos {
             "Paramétrico: até 16 bandas livres, com tipo de filtro, frequência, ganho e Q. Toque num ponto da curva " +
             "para escolher a banda.\n\n" +
             "O gráfico mostra a curva do seu EQ e, tracejada, a correção do fone (AutoEQ), que entra antes dele. " +
-            "Pré-amp abaixa tudo para dar espaço aos reforços sem estourar.",
+            "Com o modo captura ligado, o analisador desenha atrás da curva o som de verdade (antes e depois do Resonare). " +
+            "Pré-amp abaixa tudo para dar espaço aos reforços sem estourar.\n\n" +
+            "Comparar A/B guarda duas versões do EQ para você alternar com um toque.",
         where = listOf(
             Where(Support.YES, "Modo captura", "Curva exata"),
             sessionPartial("O Android só aceita faixas: a curva vai em até 31 faixas, uma aproximação bem próxima"),
@@ -38,7 +40,60 @@ internal object Infos {
         icon = RIcons.Eq,
         body = "Sino (peaking): Q alto = sino estreito (para cortar uma ressonância); Q baixo = largo e suave.\n\n" +
             "Prateleiras: Q 0,71 é a prateleira normal; acima disso a transição fica mais marcada.\n\n" +
-            "Passa-baixa e passa-alta: Q 0,71 corta sem pico; acima disso aparece um pico no corte.",
+            "Passa-baixa e passa-alta: Q 0,71 corta sem pico; acima disso aparece um pico no corte.\n\n" +
+            "Inclinação (só passa-baixa e passa-alta): quanto o som cai depois do corte. 12 dB/oitava é suave; " +
+            "24 dB/oitava corta duas vezes mais rápido (são dois filtros em série, conta como 2 das bandas internas). " +
+            "Use 24 para tirar um ronco grave ou um chiado agudo sem mexer no que está perto.",
+    )
+
+    val ANALYZER = InfoContent(
+        title = "Analisador de espectro",
+        icon = RIcons.Spectrum,
+        body = "Mostra em tempo real como o som está distribuído nas frequências, dos graves (esquerda, 20 Hz) aos " +
+            "agudos (direita, 20 kHz). Quanto mais alto, mais forte aquela região está.\n\n" +
+            "Antes (linha clara) é o som que chega dos apps; depois (área ciano) é o que sai do Resonare, com EQ e " +
+            "todos os efeitos. A diferença entre os dois é o que o Resonare está fazendo.\n\n" +
+            "Cada faixa tem 1/24 de oitava, como num analisador de estúdio (RTA): ruído rosa e a maioria das músicas " +
+            "ficam mais ou menos retos, então um morro ou um buraco no desenho é um excesso ou uma falta de verdade.",
+        points = listOf(
+            "Na aba EQ" to "O espectro aparece atrás da curva do EQ. A curva usa a escala da esquerda (ganho do EQ); o espectro tem a escala dele, em nível do som.",
+            "Tela cheia" to "Toque no ícone de expandir. Espectro (toque ou arraste para ler a frequência, o nível antes/depois e a diferença), Cascata 3D (os últimos segundos em perspectiva) e Espectrograma (o tempo descendo, cor = nível).",
+            "Pausar" to "Congela o desenho para olhar com calma.",
+            "Velocidade da queda" to "Rápida mostra cada batida; lenta mostra a média, melhor para ajustar o EQ.",
+            "Picos" to "Uma linha fina que segura o ponto mais alto por um tempo e depois desce.",
+        ),
+        where = listOf(
+            Where(Support.YES, "Modo captura", "Mede o som capturado (antes) e o que sai do Resonare (depois)"),
+            sessionNo("Não mostra nada: no modo sessão o Android não entrega o áudio ao app"),
+        ),
+        tip = "Só roda com a tela do analisador visível (aba EQ ou tela cheia): fechado, não gasta bateria e não pesa no áudio. " +
+            "Para ajustar o EQ, deixe a velocidade lenta, toque uma música que você conhece e procure o que está sobrando " +
+            "(morros) antes de reforçar o que falta.",
+    )
+
+    val ANALYZER_LEVELS = InfoContent(
+        title = "Nível e correlação",
+        icon = RIcons.Spectrum,
+        body = "E e D: nível de cada lado do som que sai do Resonare, em dBFS (0 = o máximo antes de distorcer). A " +
+            "barra é a média (RMS), o traço é o pico. A barra fica laranja quando o pico passa de -1 dBFS.\n\n" +
+            "C: correlação estéreo. +1 = os dois lados iguais (mono); perto de 0 = som bem aberto; negativo = um lado " +
+            "com a fase invertida, que some quando alguém ouve em mono (ex.: caixinha Bluetooth).",
+        where = listOf(Where(Support.YES, "Modo captura", "Medido na saída do Resonare"), sessionNo("Não existe no modo sessão")),
+    )
+
+    val AB = InfoContent(
+        title = "Comparar A/B",
+        icon = RIcons.Eq,
+        body = "Guarda duas versões do equalizador (modo, bandas e pré-amp) para você trocar com um toque e ouvir qual " +
+            "fica melhor. Os outros efeitos e a correção do fone não mudam.\n\n" +
+            "Como usar: ajuste o EQ no A, toque em B (começa igual ao A), mude o que quiser e alterne entre A e B. " +
+            "\"Copiar\" joga o lado que está tocando por cima do outro.\n\n" +
+            "O lado que está tocando é o EQ de verdade (é ele que fica salvo). O outro só vale enquanto o app está aberto.",
+        where = listOf(
+            Where(Support.YES, "Modo captura", "Troca na hora, sem estalo"),
+            Where(Support.YES, "Modo sessão (Spotify)", "Troca na hora"),
+        ),
+        tip = "Com o analisador aberto, alterne A e B e veja a diferença no desenho além de ouvir.",
     )
 
     val PRESETS = InfoContent(

@@ -84,6 +84,7 @@ class CaptureService : Service() {
             l.updateEq(ResonareState.effective(ResonareState.eq.value, ResonareState.currentOutput.value))
             l.start()
             loop = l
+            ResonareState.captureLoop = l
             ResonareState.capture.value = CaptureStatus.Running(
                 sampleRate = l.sampleRate,
                 encoding = if (l.isFloat) "float 32 bits" else "PCM 16 bits",
@@ -230,6 +231,7 @@ class CaptureService : Service() {
         scope.cancel()
         muter?.release()
         muter = null
+        ResonareState.captureLoop = null
         loop?.shutdown()
         loop = null
         projection?.unregisterCallback(projectionCallback)

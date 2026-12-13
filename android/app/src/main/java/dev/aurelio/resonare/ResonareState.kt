@@ -1,6 +1,9 @@
 package dev.aurelio.resonare
 
+import dev.aurelio.resonare.audio.CaptureLoop
+import dev.aurelio.resonare.audio.EqAb
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.AnalyzerPrefs
 import dev.aurelio.resonare.settings.ContentDetection
 import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
@@ -200,6 +203,17 @@ object ResonareState {
 
     /** O que a captura montou no surround. */
     val surroundStatus = MutableStateFlow<SurroundStatus>(SurroundStatus.None)
+
+    // ---- Analisador de espectro e A/B ----
+    /** Preferências do analisador (salvas). */
+    val analyzer = MutableStateFlow(AnalyzerPrefs())
+
+    /** Comparação A/B do EQ (não é salva). */
+    val eqAb = MutableStateFlow(EqAb())
+
+    /** Captura rodando agora (o analisador lê o espectro dela). null = parada. */
+    @Volatile
+    var captureLoop: CaptureLoop? = null
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)

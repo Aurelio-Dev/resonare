@@ -180,18 +180,51 @@ data class GraphicEq(
     val isFlat: Boolean get() = gainsDb.all { it == 0f }
 }
 
-/** Uma banda do EQ paramétrico. [enabled] = false deixa a banda guardada, mas sem efeito. */
+/**
+ * Uma banda do EQ paramétrico. [enabled] = false deixa a banda guardada, mas sem efeito.
+ * [slopeDbPerOct] só vale no passa-baixa e no passa-alta: 12 (um filtro) ou
+ * 24 dB/oitava (dois em série, Butterworth de 4ª ordem).
+ */
 data class ParametricBand(
     val enabled: Boolean = true,
     val type: FilterType = FilterType.PEAKING,
     val frequencyHz: Float = 1000f,
     val gainDb: Float = 0f,
     val q: Float = 1f,
+    val slopeDbPerOct: Int = 12,
 ) {
+    /** O filtro principal (o único, menos no corte de 24 dB/oitava: veja [toEqBands]). */
     fun toEqBand() = EqBand(type, frequencyHz.toDouble(), gainDb.toDouble(), q.toDouble())
+
+    /**
+     * Os filtros que vão para o núcleo. Corte de 24 dB/oitava = dois filtros
+     * com os Q do Butterworth de 4ª ordem (0,54 e 1,31); o Q da banda mexe
+     * no segundo, então Q 0,71 corta sem pico, como no de 12 dB/oitava.
+     */
+    fun toEqBands(): List<EqBand> {
+        if (!steep) return listOf(toEqBand())
+        val f = frequencyHz.toDouble()
+        return listOf(
+            EqBand(type, f, 0.0, BW4_Q1),
+            EqBand(type, f, 0.0, BW4_Q2 * q / BW2_Q),
+        )
+    }
 
     /** Passa-baixa e passa-alta não têm ganho: o Q é a ressonância no corte. */
     val hasGain: Boolean get() = type.hasGain
+
+    /** Tem inclinação ajustável (passa-baixa e passa-alta). */
+    val hasSlope: Boolean get() = !type.hasGain
+
+    /** Corte de 24 dB/oitava (dois filtros). */
+    val steep: Boolean get() = hasSlope && slopeDbPerOct >= 24
+
+    companion object {
+        val SLOPES = listOf(12, 24)
+        private const val BW2_Q = 0.70710678
+        private const val BW4_Q1 = 0.54119610
+        private const val BW4_Q2 = 1.30656296
+    }
 }
 
 val FilterType.hasGain: Boolean
@@ -212,7 +245,7 @@ val FilterType.label: String
  */
 data class ParametricEq(val bands: List<ParametricBand> = DEFAULT_BANDS) {
 
-    fun bands(): List<EqBand> = bands.filter { it.enabled }.map { it.toEqBand() }
+    fun bands(): List<EqBand> = bands.filter { it.enabled }.flatMap { it.toEqBands() }
 
     fun withBand(index: Int, band: ParametricBand) = copy(bands = bands.toMutableList().also { it[index] = band })
 
@@ -294,7 +327,7 @@ data class HeadphoneCorrection(
     val preampDb: Float = 0f,
     val filters: List<ParametricBand> = emptyList(),
 ) {
-    fun bands(): List<EqBand> = filters.filter { it.enabled }.map { it.toEqBand() }
+    fun bands(): List<EqBand> = filters.filter { it.enabled }.flatMap { it.toEqBands() }
 
     companion object {
         const val MAX_FILTERS = 16

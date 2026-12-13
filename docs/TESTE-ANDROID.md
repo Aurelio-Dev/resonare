@@ -883,6 +883,90 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 16. Analisador de espectro, A/B e corte de 24 dB/oitava (app 0.17.0)
+
+Primeiro pacote inspirado no Spatial EQ: um **analisador de espectro** (o som
+de verdade, antes e depois do Resonare), a **comparação A/B** do EQ e a
+**inclinação de 24 dB/oitava** no passa-baixa/passa-alta do paramétrico.
+
+Preparação: instale o APK por cima, conecte o fone e ligue o **modo
+captura**. Toque uma música que você conhece bem (Samsung Music ou YouTube).
+
+### Analisador na aba EQ
+
+1. Na aba **EQ**, o cartão da curva tem uma linha nova **Analisador** com
+   chave e um botão de expandir. Toque no ⓘ: explica antes/depois, a escala
+   de 1/24 de oitava, ✓ modo captura e ✕ modo sessão.
+2. Com a música tocando, atrás da curva do EQ aparecem a área **ciano**
+   (depois: o que sai do Resonare) e uma linha **clara** (antes: o que chega
+   do app). A legenda mostra "Antes" e "Depois". O desenho mexe suave, ~30
+   vezes por segundo, sem travar a tela nem falhar o som.
+3. Suba bastante uma banda dos graves (ex.: 62 Hz em +10 dB): a área ciano
+   sobe nessa região e a linha clara não. Faça o mesmo nos agudos.
+4. Desligue a chave geral (Início): as duas ficam praticamente iguais.
+5. Pare a captura: o espectro some e aparece a nota pedindo o modo captura.
+6. Desligue a chave **Analisador**: só a curva do EQ, como antes.
+
+### Tela cheia
+
+7. Toque no botão de expandir. Abre a tela **Analisador** (voltar pelo
+   botão do topo ou pelo gesto de voltar).
+8. **Espectro:** maior, com grade de dB e a curva do EQ (roxa) por cima.
+   Toque ou arraste no gráfico: aparece uma linha com a frequência e o nível
+   antes, depois, a diferença e o ganho do EQ naquele ponto. Toque de novo
+   para esconder.
+9. **Mostrar:** Antes, Depois ou Os dois. **Velocidade da queda:** Rápida
+   (mexe a cada batida), Média, Lenta (média, melhor para ajustar o EQ).
+   **Linha de picos** liga/desliga a linha fina que segura os picos.
+10. **Cascata 3D:** os últimos ~2,5 s em perspectiva, o mais novo na frente.
+11. **Espectrograma:** o tempo descendo, frequência na horizontal e a cor é o
+    nível (escuro = baixo, roxo, ciano, branco = forte).
+12. **Pausar** congela o desenho; **Continuar** volta.
+13. **Nível na saída:** barras E e D (média e traço de pico, em dBFS; fica
+    laranja se passar de -1 dBFS) e **C** (correlação: perto de +1 em
+    música normal; ligue a Imagem estéreo larga e veja cair).
+14. Feche o app e abra de novo: as escolhas do analisador (mostrar,
+    velocidade, picos, visualização) continuam.
+
+### Bateria e desempenho
+
+15. Deixe a tela cheia aberta uns 5 minutos com música: o som não pode
+    falhar nem o celular esquentar mais que o normal.
+16. Vá para outra aba (ou bloqueie a tela) por alguns minutos: o analisador
+    para sozinho (não gasta nada fora da tela).
+
+### Comparar A/B (aba EQ)
+
+17. Abaixo da curva há o cartão **Comparar A/B**. Toque no ⓘ.
+18. Com o EQ como você gosta (lado **A**), toque em **B**: o som não muda
+    (B começa igual) e a frase diz "A e B iguais".
+19. No B, mude bastante o EQ (outra curva, outro pré-amp). Alterne A e B:
+    troca na hora, sem estalo, e a curva e os controles acompanham. Com o
+    analisador ligado dá para ver a diferença.
+20. Ligue um efeito (ex.: Graves) estando no B e volte para o A: o efeito
+    continua ligado (o A/B só troca o EQ).
+21. **Copiar A → B** (ou B → A) deixa os dois iguais.
+
+### 24 dB/oitava (EQ paramétrico)
+
+22. No paramétrico, escolha uma banda e mude o tipo para **Passa-alta**:
+    aparece **Inclinação** com 12 e 24 dB/oitava. No Sino e nas prateleiras
+    não aparece. Toque no ⓘ do tipo de filtro: explica a inclinação.
+23. Passa-alta em 100 Hz: com **24 dB/oitava** a curva cai bem mais rápido
+    abaixo de 100 Hz que com 12, e o grave some mais (sem mexer nos médios).
+    O chip da banda mostra "·24". Mesmo teste com **Passa-baixa** em 5 kHz.
+24. Suba o Q do corte de 24: aparece um pico no corte, como no de 12.
+25. Salve um preset com o corte de 24, mude, aplique de novo: volta com 24.
+    Exporte e importe o arquivo .resonare.json: continua 24.
+26. **Spotify (modo sessão):** o corte de 24 também vale (na aproximação em
+    faixas). O analisador fica sem desenho, como dito no ⓘ.
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -905,6 +989,9 @@ adb logcat -d -s Resonare AndroidRuntime
   ao importar (qual)? IR longa falhou o som ou esquentou?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
+- Analisador: o desenho ajudou a ajustar? A escala ficou boa (nem tudo
+  colado no fundo, nem estourando no topo)? Qual visualização você mais usou?
+  Pesou, travou ou esquentou?
 - Modo captura: a barra de sinal mexeu? O EQ mudou o som? Ouviu som duplicado,
   falhas, estalos ou atraso perceptível (por exemplo, em vídeo do YouTube o som
   atrasado em relação à imagem)?

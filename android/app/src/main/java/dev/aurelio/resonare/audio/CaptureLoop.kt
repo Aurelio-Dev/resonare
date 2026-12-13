@@ -124,7 +124,19 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
     }
 
     private val impulseLock = Any()
+    private val spectrumLock = Any()
     private var closed = false
+
+    /** Analisador de espectro: liga a gravação no thread de áudio (só com a tela aberta). */
+    fun setSpectrumActive(on: Boolean) = synchronized(spectrumLock) {
+        if (!closed) processor.setSpectrumActive(on)
+    }
+
+    /** Lê o espectro (thread de fundo; ver CaptureProcessor.readSpectrum). 0 = nada (ou captura fechada). */
+    fun readSpectrum(out: FloatArray, dtSeconds: Float, releaseDbPerS: Float, reset: Boolean): Int =
+        synchronized(spectrumLock) {
+            if (closed) 0 else processor.readSpectrum(out, dtSeconds, releaseDbPerS, reset)
+        }
 
     /**
      * Troca a IR do convolver (null tira). Prepara no thread que chama: usar
@@ -245,8 +257,10 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         record.release()
         track.release()
         synchronized(impulseLock) {
-            closed = true
-            processor.close()
+            synchronized(spectrumLock) {
+                closed = true
+                processor.close()
+            }
         }
         ResonareState.inputPeak = 0f
         ResonareState.limiterReductionDb = 0f

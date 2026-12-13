@@ -86,4 +86,7 @@ internal object RIcons {
     val Copy = icon("copy", "M9 9h11v11H9z", "M5 15H4V4h11v1")
     val Upload = icon("upload", "M12 16V4M7 9l5-5 5 5", "M4 20h16")
     val Download = icon("download", "M12 4v12M7 11l5 5 5-5", "M4 20h16")
+    val Spectrum = icon("spectrum", "M4 20V13M8 20V8M12 20v-5M16 20V5M20 20v-9", "M3 9 8 5l4 6 4-7 5 5")
+    val Expand = icon("expand", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
+    val Back = icon("back", "m15 18-6-6 6-6")
 }

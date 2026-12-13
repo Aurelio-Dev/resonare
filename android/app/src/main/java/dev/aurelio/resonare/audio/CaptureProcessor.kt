@@ -64,6 +64,18 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
      */
     fun readMeters(out: FloatArray) = nativeMeters(handle, out)
 
+    /** Liga/desliga a gravação do analisador de espectro (custo zero desligado). Qualquer thread. */
+    fun setSpectrumActive(on: Boolean) = nativeSpectrumActive(handle, on)
+
+    /**
+     * Espectro de antes e de depois do processamento, em [out] (tamanho
+     * [SPECTRUM_OUT]; ver SpectrumFeed). Faz a FFT: chamar num thread de
+     * fundo, nunca no de áudio, e um thread por vez. Devolve 1 (antes) + 2
+     * (depois) para o que foi atualizado; 0 = sem dados novos.
+     */
+    fun readSpectrum(out: FloatArray, dtSeconds: Float, releaseDbPerS: Float, reset: Boolean): Int =
+        nativeSpectrumRead(handle, out, dtSeconds, releaseDbPerS, reset)
+
     fun processFloat(buffer: ByteBuffer, frames: Int): Float = nativeProcessFloat(handle, buffer, frames)
 
     fun processPcm16(buffer: ByteBuffer, frames: Int): Float = nativeProcessPcm16(handle, buffer, frames)
@@ -88,6 +100,8 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     ): Int
     private external fun nativeSetSurroundHrtf(handle: Long, sofa: ByteArray?): Int
     private external fun nativeMeters(handle: Long, out: FloatArray)
+    private external fun nativeSpectrumActive(handle: Long, on: Boolean)
+    private external fun nativeSpectrumRead(handle: Long, out: FloatArray, dt: Float, releaseDbPerS: Float, reset: Boolean): Int
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
@@ -100,6 +114,12 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
          * [17..19] modo jogo: passos, graves, sons baixos (dB).
          */
         const val METERS = 20
+
+        /** Faixas do analisador de espectro (kSpectrumPoints no C++): 1/24 de oitava de 20 Hz a 20 kHz. */
+        const val SPECTRUM_POINTS = 240
+
+        /** Tamanho do vetor de [readSpectrum]: 4 curvas de [SPECTRUM_POINTS] + 8 níveis. */
+        const val SPECTRUM_OUT = 4 * SPECTRUM_POINTS + 8
 
         /** Bandas do EQ dinâmico no núcleo (DynamicEq::kMaxBands). */
         const val DYNAMIC_BANDS = 8

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(resonare_core VERSION 0.10.0 LANGUAGES CXX)
+project(resonare_core VERSION 0.11.0 LANGUAGES CXX)
 
 # Núcleo DSP compartilhado entre Android (via JNI) e Windows (via APO).
 # Sem dependências externas de propósito: precisa compilar no NDK e no MSVC.
@@ -15,6 +15,7 @@ add_library(resonare_core STATIC
   src/psycho_bass.cpp
   src/stereo_image.cpp
   src/speaker.cpp
+  src/spectrum.cpp
   src/surround.cpp
   src/biquad.cpp
   src/compressor.cpp
