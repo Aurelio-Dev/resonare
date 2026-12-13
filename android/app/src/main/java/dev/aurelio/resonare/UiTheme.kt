@@ -1,8 +1,10 @@
 package dev.aurelio.resonare
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -55,5 +57,9 @@ private val scheme = darkColorScheme(
 
 @Composable
 internal fun ResonareTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+    // Sem um Surface em volta (como na configuração inicial), o Text sem cor
+    // usava o preto padrão do LocalContentColor: títulos ilegíveis no fundo escuro.
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContentColor provides Rc.text, content = content)
+    }
 }
