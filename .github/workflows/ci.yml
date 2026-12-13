@@ -56,6 +56,12 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      # O banco do AutoEQ tem que estar no APK com o mesmo nome e legível
+      # (o build do Android mexe em assets .gz).
+      - name: Conferir o banco do AutoEQ no APK
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep assets/autoeq/
+          unzip -p app/build/outputs/apk/debug/app-debug.apk assets/autoeq/autoeq.dat | gunzip | head -1 | grep '^# AutoEq '
       - uses: actions/upload-artifact@v4
         with:
           name: resonare-debug-apk

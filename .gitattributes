@@ -5,3 +5,5 @@
 *.vcxproj text eol=crlf
 *.jar binary
 *.png binary
+*.gz binary
+*.dat binary

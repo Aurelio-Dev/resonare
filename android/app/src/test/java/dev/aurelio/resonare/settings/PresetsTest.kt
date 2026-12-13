@@ -1,6 +1,9 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.FilterType
+import dev.aurelio.resonare.audio.HeadphoneCorrection
+import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import org.junit.Assert.assertEquals
@@ -72,5 +75,38 @@ class PresetsTest {
         assertEquals("Meu preset 2", Presets.suggestName(list))
         list = Presets.save(list, "meu preset 2", flat, ids)
         assertEquals("Meu preset 3", Presets.suggestName(list))
+    }
+
+    private val correction = HeadphoneCorrection(
+        name = "QCY T13", source = "AutoEQ", preampDb = -5f,
+        filters = listOf(ParametricBand(type = FilterType.PEAKING, frequencyHz = 100f, gainDb = 2f, q = 1f)),
+    )
+
+    @Test
+    fun presetsKeepTheHeadphoneCorrectionThatIsPlaying() {
+        // Salvar não leva a correção; aplicar mantém a do fone atual; o preset continua marcado.
+        val list = Presets.save(emptyList(), "V", vShape.copy(correction = correction), ids)
+        assertNull(list[0].settings.correction)
+        val applied = Presets.apply(list[0], flat.copy(correction = correction))
+        assertEquals(correction, applied.correction)
+        assertEquals("V", Presets.active(list, applied)?.name)
+        assertEquals(-5f, applied.totalPreampDb())
+        assertEquals(0f, applied.copy(correction = correction.copy(enabled = false)).totalPreampDb())
+        // Correção vem antes do EQ do usuário nos filtros que vão para o núcleo.
+        assertEquals(1 + applied.userBands().size, applied.bands().size)
+        assertEquals(100.0, applied.bands().first().frequencyHz, 0.0)
+    }
+
+    @Test
+    fun outputProfilesRememberCorrection() {
+        val bt = OutputDevice("bt:1", "QCY", OutputKind.BLUETOOTH)
+        val speaker = OutputDevice("speaker", "Alto-falante", OutputKind.SPEAKER)
+        var map = OutputProfiles.switch(emptyMap(), null, speaker, flat).profiles
+        // No fone, escolhe a correção; volta para o alto-falante: sem correção.
+        map = OutputProfiles.switch(map, speaker, bt, flat).profiles
+        val back = OutputProfiles.switch(map, bt, speaker, flat.copy(correction = correction))
+        assertEquals(flat, back.apply) // alto-falante volta sem a correção
+        val again = OutputProfiles.switch(back.profiles, speaker, bt, flat)
+        assertEquals(correction, again.apply?.correction)
     }
 }

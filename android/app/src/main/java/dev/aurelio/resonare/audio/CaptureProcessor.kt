@@ -27,7 +27,7 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             flat[i * 4 + 2] = b.gainDb
             flat[i * 4 + 3] = b.q
         }
-        nativeSetParams(handle, settings.enabled, settings.preampDb.toDouble(), flat, effects(settings))
+        nativeSetParams(handle, settings.enabled, settings.totalPreampDb().toDouble(), flat, effects(settings))
     }
 
     /**

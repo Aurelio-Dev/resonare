@@ -85,7 +85,7 @@ internal fun EqCard() {
             updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
         }
         EqCurveView(
-            bands = eq.bands(),
+            bands = eq.userBands(),
             markers = if (parametric) eq.parametric.bands else emptyList(),
             selected = if (parametric) selected else -1,
             onSelect = { selected = it },
@@ -347,7 +347,7 @@ private const val CURVE_POINTS = 160
  * tocar perto de um ponto escolhe a banda.
  */
 @Composable
-private fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun EqCurveView(bands: List<EqBand>, markers: List<ParametricBand>, selected: Int, onSelect: (Int) -> Unit) {
     val curve = remember(bands) {
         val fs = EqCurve.logGrid(CURVE_POINTS, CURVE_MIN_HZ, CURVE_MAX_HZ)
         FloatArray(CURVE_POINTS) { EqCurve.totalDb(bands, fs[it]).toFloat() }

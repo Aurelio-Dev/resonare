@@ -60,6 +60,7 @@ import dev.aurelio.resonare.audio.LevelerSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
 import dev.aurelio.resonare.audio.SessionRecovery
+import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.ImportedPreset
 import dev.aurelio.resonare.settings.PresetFile
 import dev.aurelio.resonare.settings.PresetTransfer
@@ -70,6 +71,7 @@ import dev.aurelio.resonare.setup.SetupScreen
 import dev.aurelio.resonare.setup.SetupStatus
 import dev.aurelio.resonare.setup.ShizukuHelper
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -95,6 +97,12 @@ class MainActivity : ComponentActivity() {
     private val importLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) startImport(uris)
+        }
+
+    // ---- Correção do fone: ParametricEQ.txt / Equalizer APO ----
+    private val correctionLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) startCorrectionImport(uri)
         }
 
     /** Texto esperando o usuário escolher onde salvar. */
@@ -144,7 +152,16 @@ class MainActivity : ComponentActivity() {
                         existing = existing,
                         onDismiss = { ResonareState.pendingImport.value = null },
                         onConfirm = { list, applyNow -> confirmImport(list, applyNow) },
+                        onUseCorrection = { c ->
+                            ResonareState.eq.update { it.copy(correction = c) }
+                            ResonareState.pendingImport.value = null
+                            Toast.makeText(this, "Correção do fone: ${c.name}", Toast.LENGTH_SHORT).show()
+                        },
                     )
+                }
+                val pendingCorrection by ResonareState.pendingCorrection.collectAsState()
+                pendingCorrection?.let { (name, result) ->
+                    CorrectionImportDialog(name, result) { ResonareState.pendingCorrection.value = null }
                 }
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
                     if (showSetup.value) {
@@ -170,6 +187,7 @@ class MainActivity : ComponentActivity() {
                             onStartCapture = ::startCapture,
                             onStopCapture = { CaptureService.stop(this) },
                             onImport = { importLauncher.launch(arrayOf("*/*")) },
+                            onImportCorrection = { correctionLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
                             onExportFile = ::exportToFile,
                             onShare = ::sharePresets,
                             modifier = Modifier.padding(padding),
@@ -195,6 +213,22 @@ class MainActivity : ComponentActivity() {
         val ctx = applicationContext
         // Precisa ler aqui (a permissão do arquivo vale para esta tela), mas fora do thread principal.
         Thread { ResonareState.pendingImport.value = PresetTransfer.read(ctx, uris) }.start()
+    }
+
+    private fun startCorrectionImport(uri: Uri) {
+        val ctx = applicationContext
+        Thread {
+            val name = PresetTransfer.displayName(ctx, uri)
+            val result = runCatching {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                when {
+                    bytes == null -> EqApoImport.CorrectionResult.Failed("Não consegui abrir o arquivo.")
+                    bytes.size > PresetFile.MAX_BYTES -> EqApoImport.CorrectionResult.Failed("Arquivo grande demais.")
+                    else -> EqApoImport.toCorrection(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"), name)
+                }
+            }.getOrElse { EqApoImport.CorrectionResult.Failed("Não consegui ler o arquivo (${it.javaClass.simpleName}).") }
+            ResonareState.pendingCorrection.value = name to result
+        }.start()
     }
 
     private fun confirmImport(list: List<ImportedPreset>, applyNow: Boolean) {
@@ -318,6 +352,7 @@ fun HomeScreen(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
     onImport: () -> Unit,
+    onImportCorrection: () -> Unit,
     onExportFile: (List<UserPreset>) -> Unit,
     onShare: (List<UserPreset>) -> Unit,
     modifier: Modifier = Modifier,
@@ -342,6 +377,7 @@ fun HomeScreen(
         }
         PresetsCard(onImport, onExportFile, onShare)
         OutputProfilesCard()
+        HeadphoneCorrectionCard(onImportCorrection)
         EqCard()
         BassCard()
         CompressorCard()

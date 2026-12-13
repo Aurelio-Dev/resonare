@@ -21,12 +21,25 @@ data class EqSettings(
     val leveler: LevelerSettings = LevelerSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
     val limiter: LimiterSettings = LimiterSettings(),
+    /** Correção do fone (AutoEQ ou arquivo do Equalizer APO). null = sem correção. */
+    val correction: HeadphoneCorrection? = null,
 ) {
-    /** Filtros do EQ que está valendo, na ordem em que vão para o núcleo. */
-    fun bands(): List<EqBand> = when (eqMode) {
+    /**
+     * Filtros na ordem em que vão para o núcleo: primeiro a correção do fone
+     * (se ligada), depois o EQ que está valendo.
+     */
+    fun bands(): List<EqBand> = correctionBands() + userBands()
+
+    /** Só o EQ do usuário (gráfico ou paramétrico), sem a correção do fone. */
+    fun userBands(): List<EqBand> = when (eqMode) {
         EqMode.GRAPHIC -> graphic.bands()
         EqMode.PARAMETRIC -> parametric.bands()
     }
+
+    fun correctionBands(): List<EqBand> = correction?.takeIf { it.enabled }?.bands().orEmpty()
+
+    /** Pré-amplificação total: a do usuário mais a da correção do fone (se ligada). */
+    fun totalPreampDb(): Float = preampDb + (correction?.takeIf { it.enabled }?.preampDb ?: 0f)
 
     data class BandDef(val label: String, val type: FilterType, val frequencyHz: Double, val q: Double)
 
@@ -225,6 +238,36 @@ data class ParametricEq(val bands: List<ParametricBand> = DEFAULT_BANDS) {
             f < 10000 -> Math.round(f / 10) * 10f
             else -> Math.round(f / 100) * 100f
         }
+    }
+}
+
+/**
+ * Correção de um modelo de fone: filtros paramétricos prontos (AutoEQ, ou um
+ * arquivo do Equalizer APO) que deixam o fone perto de uma curva de
+ * referência (Harman). Vem antes do EQ do usuário, que continua livre para
+ * ajustar o gosto por cima. [preampDb] (quase sempre negativa) evita que os
+ * reforços da correção estourem.
+ *
+ * Fica nos ajustes de cada saída (o perfil do fone Bluetooth lembra a
+ * correção dele), mas não nos presets: aplicar um preset troca o gosto e
+ * mantém a correção do fone que está tocando.
+ */
+data class HeadphoneCorrection(
+    val enabled: Boolean = true,
+    /** Modelo do fone ("QCY HT10 AilyBuds Pro+ (ANC off)") ou nome do arquivo importado. */
+    val name: String,
+    /** De onde veio ("AutoEQ · medição Regan Cipher", "Arquivo do Equalizer APO"). */
+    val source: String,
+    val preampDb: Float = 0f,
+    val filters: List<ParametricBand> = emptyList(),
+) {
+    fun bands(): List<EqBand> = filters.filter { it.enabled }.map { it.toEqBand() }
+
+    companion object {
+        const val MAX_FILTERS = 16
+        const val MIN_PREAMP_DB = -30f
+        const val MAX_PREAMP_DB = 12f
+        const val MAX_NAME_LENGTH = 80
     }
 }
 
