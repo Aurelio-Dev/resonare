@@ -5,11 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
@@ -55,13 +53,9 @@ internal fun ContentProfileChips() {
             Spacer(Modifier.width(8.dp))
             Switch(checked = auto, onCheckedChange = { ResonareState.contentAuto.value = it })
         }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ContentMode.entries.forEach { m ->
-                ChipButton(m.label, m == mode) { ContentModes.select(m, manual = true) }
-            }
+        // Nomes curtos (como no Figma) para os 5 caberem numa linha; com fonte grande, quebra a linha.
+        ChoiceRow(ContentMode.entries.map { it.short }, ContentMode.entries.indexOf(mode)) {
+            ContentModes.select(ContentMode.entries[it], manual = true)
         }
     }
 }
