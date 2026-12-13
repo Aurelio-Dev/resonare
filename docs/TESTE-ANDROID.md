@@ -99,6 +99,27 @@ ou um jogo. (Spotify e Chrome não funcionam nesse modo, é esperado.)
 5. Toque em **Parar captura** (ou "Parar" na notificação): o som original deve
    voltar normal.
 
+### 4.1 Teste de suavidade (troca de parâmetros sem estalos)
+
+Desde a versão 0.2.0 do núcleo, cada ajuste no modo captura entra com uma
+transição de 20 ms. Para conferir, use uma música calma ou um tom puro (por
+exemplo, um vídeo de "tom de 100 Hz" ou "1 kHz" no YouTube), de preferência
+com fone com fio ou nos alto-falantes (o Bluetooth pode mascarar estalos):
+
+1. Arraste o **60 Hz** rápido de -12 até +12 dB várias vezes. O grave deve
+   subir e descer de forma contínua, sem "tic", "zíper" ou chiado.
+2. Faça o mesmo com **3,6 kHz** e **14 kHz**, que é onde estalo aparece mais.
+3. Mexa no **Pré-amp** de uma ponta à outra: o volume muda sem estalo.
+4. Ligue e desligue **Efeito ligado** várias vezes seguidas: deve ser um fade
+   rápido, não um corte seco.
+5. Toque em **Zerar** com várias bandas em ±12 dB: tudo volta junto, sem pop.
+6. Compare com o **modo sessão** no Spotify (o efeito do Android, que não foi
+   alterado): se lá estalar e aqui não, é o esperado.
+
+O resultado esperado é: resposta que parece imediata, mas sem nenhum ruído ao
+mexer. Se ouvir estalo, diga em qual controle e se foi no fone, no alto-falante
+ou no Bluetooth.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

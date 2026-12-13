@@ -19,6 +19,21 @@ jobs:
       - run: cmake --build build/core --config Release
       - run: ctest --test-dir build/core -C Release --output-on-failure
 
+  sanitizers:
+    name: Núcleo DSP (${{ matrix.sanitizer }})
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["address,undefined", thread]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S core -B build/core -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitizer }} -fno-omit-frame-pointer -g"
+      - run: cmake --build build/core
+      - run: ctest --test-dir build/core --output-on-failure
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
   windows:
     name: Windows (DLL do APO)
     runs-on: windows-latest

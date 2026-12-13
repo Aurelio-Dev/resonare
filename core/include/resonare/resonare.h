@@ -4,6 +4,12 @@
 /*
  * API em C do núcleo, usada pelas camadas de plataforma
  * (JNI no Android, APO no Windows). ABI estável e sem exceções.
+ *
+ * Threads: as funções resonare_set_* podem ser chamadas de um thread de
+ * controle enquanto resonare_process roda no thread de áudio. Elas não alocam
+ * memória e o thread de áudio nunca espera por elas. As mudanças são aplicadas
+ * com transição suave (sem estalos), no tempo de resonare_set_smoothing_ms.
+ * resonare_process e resonare_reset só no thread de áudio.
  */
 
 #include <stddef.h>
@@ -36,6 +42,8 @@ void resonare_destroy(resonare_engine* engine);
 void resonare_set_enabled(resonare_engine* engine, int enabled);
 void resonare_set_preamp_db(resonare_engine* engine, double db);
 void resonare_set_bands(resonare_engine* engine, const resonare_band* bands, size_t count);
+/* Tempo da transição ao mudar parâmetros (padrão 20 ms). 0 = instantâneo. */
+void resonare_set_smoothing_ms(resonare_engine* engine, double ms);
 void resonare_process(resonare_engine* engine, float* interleaved, size_t frames);
 void resonare_reset(resonare_engine* engine);
 

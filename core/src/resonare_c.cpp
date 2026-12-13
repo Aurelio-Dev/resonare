@@ -47,6 +47,10 @@ void resonare_set_bands(resonare_engine* e, const resonare_band* bands, size_t c
     e->engine.setBands(params.data(), count);
 }
 
+void resonare_set_smoothing_ms(resonare_engine* e, double ms) {
+    if (e) e->engine.setSmoothingMs(ms);
+}
+
 void resonare_process(resonare_engine* e, float* interleaved, size_t frames) {
     if (e) e->engine.process(interleaved, frames);
 }
@@ -55,6 +59,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.1.0"; }
+const char* resonare_version(void) { return "0.2.0"; }
 
 }  // extern "C"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(resonare_core VERSION 0.1.0 LANGUAGES CXX)
+project(resonare_core VERSION 0.2.0 LANGUAGES CXX)
 
 # Núcleo DSP compartilhado entre Android (via JNI) e Windows (via APO).
 # Sem dependências externas de propósito: precisa compilar no NDK e no MSVC.
@@ -28,6 +28,7 @@ endif()
 if(RESONARE_BUILD_TESTS)
   enable_testing()
   add_executable(resonare_core_tests tests/test_engine.cpp)
-  target_link_libraries(resonare_core_tests PRIVATE resonare::core)
+  find_package(Threads REQUIRED)
+  target_link_libraries(resonare_core_tests PRIVATE resonare::core Threads::Threads)
   add_test(NAME resonare_core_tests COMMAND resonare_core_tests)
 endif()

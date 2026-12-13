@@ -5,42 +5,281 @@
 
 namespace resonare {
 
-Engine::Engine(double sampleRate, std::size_t channels)
-    : sampleRate_(sampleRate), channels_(std::min(channels, kMaxChannels)) {}
+namespace {
 
-void Engine::setPreampDb(double db) {
-    preampGain_ = static_cast<float>(std::pow(10.0, db / 20.0));
+double dbToGain(double db) { return std::pow(10.0, db / 20.0); }
+
+// Interpolação dos parâmetros de uma banda: ganho em dB (linear), frequência e Q
+// em escala logarítmica, que é como o ouvido percebe. Cada passo intermediário
+// é um biquad válido e estável, ao contrário de interpolar os coeficientes.
+BiquadParams lerpParams(const BiquadParams& a, const BiquadParams& b, double t) {
+    BiquadParams p = b;
+    p.gainDb = a.gainDb + (b.gainDb - a.gainDb) * t;
+    const double fa = std::max(a.frequencyHz, 1.0), fb = std::max(b.frequencyHz, 1.0);
+    p.frequencyHz = fa * std::pow(fb / fa, t);
+    const double qa = std::max(a.q, 0.01), qb = std::max(b.q, 0.01);
+    p.q = qa * std::pow(qb / qa, t);
+    return p;
 }
 
-void Engine::setBands(const BiquadParams* bands, std::size_t count) {
-    bandCount_ = (bands == nullptr) ? 0 : std::min(count, kMaxBands);
-    for (std::size_t b = 0; b < bandCount_; ++b) bands_[b] = bands[b];
-    for (std::size_t ch = 0; ch < channels_; ++ch) {
-        for (std::size_t b = 0; b < bandCount_; ++b) {
-            filters_[ch][b].configure(bands_[b], sampleRate_);
-        }
+bool sameParams(const BiquadParams& a, const BiquadParams& b) {
+    return a.type == b.type && a.frequencyHz == b.frequencyHz && a.gainDb == b.gainDb && a.q == b.q;
+}
+
+}  // namespace
+
+void Engine::Bank::resetState() {
+    for (auto& channel : state) {
+        for (auto& s : channel) s.reset();
     }
 }
 
+Engine::Engine(double sampleRate, std::size_t channels)
+    : sampleRate_(sampleRate), channels_(std::min(channels, kMaxChannels)) {
+    preamp_.snap(1.0);
+    wet_.snap(1.0);
+    crossfade_.snap(1.0);
+}
+
+// ---------------------------------------------------------------------------
+// Thread de controle
+
+void Engine::publishLocked() {
+    exchange_.writeBuffer() = control_;
+    exchange_.publish();
+}
+
+void Engine::setParams(const EngineParams& params) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_ = params;
+    control_.bandCount = std::min(control_.bandCount, kMaxBands);
+    publishLocked();
+}
+
+EngineParams Engine::params() const {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    return control_;
+}
+
+void Engine::setPreampDb(double db) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.preampDb = db;
+    publishLocked();
+}
+
+void Engine::setBands(const BiquadParams* bands, std::size_t count) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.bandCount = (bands == nullptr) ? 0 : std::min(count, kMaxBands);
+    for (std::size_t b = 0; b < control_.bandCount; ++b) control_.bands[b] = bands[b];
+    publishLocked();
+}
+
+void Engine::setEnabled(bool enabled) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.enabled = enabled;
+    publishLocked();
+}
+
+void Engine::setSmoothingMs(double ms) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.smoothingMs = ms;
+    publishLocked();
+}
+
+// ---------------------------------------------------------------------------
+// Thread de áudio
+
+std::size_t Engine::smoothingSamples() const {
+    if (!(target_.smoothingMs > 0.0)) return 0;
+    const double ms = std::min(target_.smoothingMs, 1000.0);
+    return static_cast<std::size_t>(ms * sampleRate_ / 1000.0);
+}
+
+bool Engine::isStructuralChange(const Bank& bank) const {
+    if (bank.count != target_.bandCount) return true;
+    for (std::size_t b = 0; b < bank.count; ++b) {
+        if (bank.to[b].type != target_.bands[b].type) return true;
+    }
+    return false;
+}
+
+void Engine::setBankInstant(Bank& bank, const EngineParams& p) {
+    bank.count = p.bandCount;
+    for (std::size_t b = 0; b < bank.count; ++b) {
+        bank.from[b] = bank.to[b] = bank.current[b] = p.bands[b];
+        bank.moving[b] = false;
+        bank.coeffs[b] = BiquadCoeffs::design(p.bands[b], sampleRate_);
+        bank.stepBand[b] = false;
+    }
+    bank.rampPos = bank.rampLen = 0;
+    bank.stepping = false;
+}
+
+// Calcula os coeficientes do fim deste bloco de controle e o passo por amostra
+// para chegar lá. O bloco seguinte parte exatamente de onde este terminou.
+void Engine::advanceBankRamp(Bank& bank, std::size_t samples) {
+    bank.stepping = false;
+    if (!bank.ramping() || samples == 0) return;
+    bank.rampPos = std::min(bank.rampPos + samples, bank.rampLen);
+    const double t = static_cast<double>(bank.rampPos) / static_cast<double>(bank.rampLen);
+    const bool done = bank.rampPos >= bank.rampLen;
+    const double inv = 1.0 / static_cast<double>(samples);
+    for (std::size_t b = 0; b < bank.count; ++b) {
+        if (!bank.moving[b]) continue;
+        bank.current[b] = done ? bank.to[b] : lerpParams(bank.from[b], bank.to[b], t);
+        const BiquadCoeffs& end = bank.coeffEnd[b] = BiquadCoeffs::design(bank.current[b], sampleRate_);
+        const BiquadCoeffs& c = bank.coeffs[b];
+        bank.coeffStep[b] = {(end.b0 - c.b0) * inv, (end.b1 - c.b1) * inv, (end.b2 - c.b2) * inv,
+                             (end.a1 - c.a1) * inv, (end.a2 - c.a2) * inv};
+        bank.stepBand[b] = true;
+        bank.stepping = true;
+        if (done) bank.moving[b] = false;
+    }
+}
+
+void Engine::stepCoeffs(Bank& bank) {
+    for (std::size_t b = 0; b < bank.count; ++b) {
+        if (!bank.stepBand[b]) continue;
+        BiquadCoeffs& c = bank.coeffs[b];
+        const BiquadCoeffs& d = bank.coeffStep[b];
+        c.b0 += d.b0;
+        c.b1 += d.b1;
+        c.b2 += d.b2;
+        c.a1 += d.a1;
+        c.a2 += d.a2;
+    }
+}
+
+void Engine::applyTarget() {
+    target_.bandCount = std::min(target_.bandCount, kMaxBands);
+    const std::size_t n = primed_ ? smoothingSamples() : 0;
+    Bank& bank = banks_[active_];
+
+    // Religando depois de ficar totalmente desligado: o estado dos filtros está
+    // velho. Começa do zero; a rampa de liga/desliga esconde o transiente.
+    if (target_.enabled && wet_.current == 0.0 && !wet_.moving() && !crossfading_) bank.resetState();
+
+    preamp_.moveTo(dbToGain(target_.preampDb), n);
+    wet_.moveTo(target_.enabled ? 1.0 : 0.0, n);
+
+    if (n == 0) {
+        // Troca instantânea: antes do primeiro bloco ou com suavização desligada.
+        crossfading_ = false;
+        pendingStructural_ = false;
+        crossfade_.snap(1.0);
+        setBankInstant(bank, target_);
+        return;
+    }
+
+    if (isStructuralChange(bank)) {
+        if (crossfading_) {
+            // Termina o crossfade atual e aplica a nova estrutura em seguida.
+            pendingStructural_ = true;
+            return;
+        }
+        // A cadeia nova começa com o estado da antiga (bom ponto de partida
+        // quando as bandas mudam pouco) e entra em crossfade.
+        const std::size_t next = 1 - active_;
+        Bank& incoming = banks_[next];
+        incoming.state = bank.state;
+        setBankInstant(incoming, target_);
+        active_ = next;
+        crossfading_ = true;
+        crossfade_.snap(0.0);
+        crossfade_.moveTo(1.0, n);
+        return;
+    }
+
+    // Mesma estrutura: cada banda anda dos valores atuais até os novos.
+    bool anyMoving = false;
+    for (std::size_t b = 0; b < bank.count; ++b) {
+        const BiquadParams& want = target_.bands[b];
+        bank.moving[b] = !sameParams(bank.current[b], want);
+        bank.from[b] = bank.current[b];
+        bank.to[b] = want;
+        anyMoving = anyMoving || bank.moving[b];
+    }
+    bank.rampPos = 0;
+    bank.rampLen = anyMoving ? n : 0;
+}
+
 void Engine::process(float* interleaved, std::size_t frames) {
-    if (!enabled_ || interleaved == nullptr) return;
-    const std::size_t nBands = bandCount_;
-    for (std::size_t i = 0; i < frames; ++i) {
-        float* frame = interleaved + i * channels_;
-        for (std::size_t ch = 0; ch < channels_; ++ch) {
-            float s = frame[ch] * preampGain_;
-            for (std::size_t b = 0; b < nBands; ++b) {
-                s = filters_[ch][b].process(s);
+    if (exchange_.consume()) {
+        target_ = exchange_.readBuffer();
+        applyTarget();
+    }
+    primed_ = true;
+    if (interleaved == nullptr || frames == 0) return;
+
+    // Totalmente desligado e parado: passa o som original sem mexer.
+    if (!crossfading_ && !wet_.moving() && wet_.current == 0.0) {
+        Bank& bank = banks_[active_];
+        if (bank.ramping()) setBankInstant(bank, target_);
+        if (preamp_.moving()) preamp_.snap(preamp_.target);
+        return;
+    }
+
+    const std::size_t nch = channels_;
+    std::size_t done = 0;
+    while (done < frames) {
+        const std::size_t chunk = std::min(kControlBlock, frames - done);
+        Bank& cur = banks_[active_];
+        Bank& old = banks_[1 - active_];
+        advanceBankRamp(cur, chunk);
+        const std::size_t curBands = cur.count;
+        const std::size_t oldBands = old.count;
+
+        for (std::size_t i = 0; i < chunk; ++i) {
+            float* frame = interleaved + (done + i) * nch;
+            const double g = preamp_.next();
+            const double w = wet_.next();
+            const double xf = crossfading_ ? crossfade_.next() : 1.0;
+            if (cur.stepping) stepCoeffs(cur);
+            for (std::size_t ch = 0; ch < nch; ++ch) {
+                const double x = frame[ch];
+                const double in = x * g;
+                double y = in;
+                auto& st = cur.state[ch];
+                for (std::size_t b = 0; b < curBands; ++b) y = st[b].tick(cur.coeffs[b], y);
+                if (crossfading_) {
+                    double yo = in;
+                    auto& so = old.state[ch];
+                    for (std::size_t b = 0; b < oldBands; ++b) yo = so[b].tick(old.coeffs[b], yo);
+                    y = yo + (y - yo) * xf;
+                }
+                frame[ch] = static_cast<float>(x + (y - x) * w);
             }
-            frame[ch] = s;
+        }
+        done += chunk;
+        if (cur.stepping) {
+            // Corrige o arredondamento acumulado: termina no valor exato.
+            for (std::size_t b = 0; b < curBands; ++b) {
+                if (cur.stepBand[b]) cur.coeffs[b] = cur.coeffEnd[b];
+                cur.stepBand[b] = false;
+            }
+            cur.stepping = false;
+        }
+
+        if (crossfading_ && !crossfade_.moving()) {
+            crossfading_ = false;
+            if (pendingStructural_) {
+                pendingStructural_ = false;
+                applyTarget();
+            }
         }
     }
 }
 
 void Engine::reset() {
-    for (auto& channel : filters_) {
-        for (auto& f : channel) f.reset();
-    }
+    if (exchange_.consume()) target_ = exchange_.readBuffer();
+    target_.bandCount = std::min(target_.bandCount, kMaxBands);
+    for (auto& bank : banks_) bank.resetState();
+    crossfading_ = false;
+    pendingStructural_ = false;
+    crossfade_.snap(1.0);
+    preamp_.snap(dbToGain(target_.preampDb));
+    wet_.snap(target_.enabled ? 1.0 : 0.0);
+    setBankInstant(banks_[active_], target_);
 }
 
 }  // namespace resonare
