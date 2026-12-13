@@ -2,11 +2,15 @@ package dev.aurelio.resonare
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,21 +38,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import dev.aurelio.resonare.ResonareState.CaptureStatus
 import dev.aurelio.resonare.audio.BassSettings
 import dev.aurelio.resonare.audio.CaptureService
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.NativeEngine
+import dev.aurelio.resonare.setup.SetupScreen
+import dev.aurelio.resonare.setup.SetupStatus
 import kotlinx.coroutines.delay
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    private val setupStatus = mutableStateOf(SetupStatus())
+    private val showSetup = mutableStateOf(false)
+    private val prefs by lazy { getSharedPreferences(SetupStatus.PREFS, MODE_PRIVATE) }
+
+    private val setupPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshSetup() }
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -74,18 +89,87 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val coreVersion = runCatching { NativeEngine.version() }.getOrDefault("indisponível")
+        refreshSetup()
+        // Primeira vez: abre a configuração inicial.
+        showSetup.value = !prefs.getBoolean(SetupStatus.KEY_SEEN, false)
         setContent {
             MaterialTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-                    HomeScreen(
-                        coreVersion = coreVersion,
-                        onStartCapture = ::startCapture,
-                        onStopCapture = { CaptureService.stop(this) },
-                        modifier = Modifier.padding(padding),
-                    )
+                    if (showSetup.value) {
+                        BackHandler { closeSetup() }
+                        SetupScreen(
+                            status = setupStatus.value,
+                            onRequestPermissions = ::requestSetupPermissions,
+                            onBattery = ::requestBatteryExemption,
+                            onOpenSoundSettings = { open(Intent(Settings.ACTION_SOUND_SETTINGS)) },
+                            onDone = ::closeSetup,
+                            modifier = Modifier.padding(padding),
+                        )
+                    } else {
+                        HomeScreen(
+                            coreVersion = coreVersion,
+                            pendingSetup = setupStatus.value.pending,
+                            onOpenSetup = { showSetup.value = true },
+                            onStartCapture = ::startCapture,
+                            onStopCapture = { CaptureService.stop(this) },
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // O usuário pode ter voltado das configurações ou rodado um comando no ADB.
+        refreshSetup()
+    }
+
+    private fun refreshSetup() {
+        setupStatus.value = SetupStatus.read(this)
+    }
+
+    private fun closeSetup() {
+        prefs.edit().putBoolean(SetupStatus.KEY_SEEN, true).apply()
+        showSetup.value = false
+    }
+
+    private fun setupPermissions(): List<String> = buildList {
+        add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
+    private fun requestSetupPermissions() {
+        val missing = setupPermissions()
+        if (missing.isEmpty()) return
+        // Depois de duas recusas o Android não mostra mais a pergunta: aí só
+        // pelas configurações do app.
+        val askedBefore = prefs.getBoolean(KEY_ASKED, false)
+        if (askedBefore && missing.none { shouldShowRequestPermissionRationale(it) }) {
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+            return
+        }
+        prefs.edit().putBoolean(KEY_ASKED, true).apply()
+        setupPermissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun requestBatteryExemption() {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
+        if (!open(direct)) open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+
+    private fun open(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+    private companion object {
+        const val KEY_ASKED = "permissions_asked"
     }
 
     private fun startCapture() {
@@ -105,6 +189,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HomeScreen(
     coreVersion: String,
+    pendingSetup: Int,
+    onOpenSetup: () -> Unit,
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
     modifier: Modifier = Modifier,
@@ -117,6 +203,16 @@ fun HomeScreen(
     ) {
         Text("Resonare", style = MaterialTheme.typography.headlineMedium)
         Text("Protótipo · núcleo DSP $coreVersion", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenSetup) {
+                Text(if (pendingSetup == 0) "Permissões ✓" else "Permissões: $pendingSetup pendentes")
+            }
+            OutlinedButton(onClick = {
+                // Volta tudo ao padrão (EQ plano, graves desligados, limitador de
+                // fábrica), mantendo a chave geral. Entra com rampa, sem estalo.
+                ResonareState.eq.value = EqSettings(enabled = ResonareState.eq.value.enabled)
+            }) { Text("Zerar tudo") }
+        }
         EqCard()
         BassCard()
         LimiterCard()
@@ -138,7 +234,7 @@ private fun EqCard() {
         }
         OutlinedButton(onClick = {
             ResonareState.eq.value = eq.copy(preampDb = 0f, gainsDb = List(EqSettings.BANDS.size) { 0f })
-        }) { Text("Zerar") }
+        }) { Text("Zerar EQ") }
     }
 }
 

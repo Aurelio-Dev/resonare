@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Para o app pedir "sem restrições de bateria" na configuração inicial: a One UI
+         fecha apps em segundo plano e o modo sessão só funciona com o app vivo. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- DUMP: não é dada pela loja, só via "adb shell pm grant". Serve para descobrir as sessões
          de áudio dos apps e silenciar o som original no modo captura (como o RootlessJamesDSP). -->
     <uses-permission
