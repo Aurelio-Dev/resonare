@@ -14,12 +14,12 @@ import kotlin.math.roundToInt
 /**
  * Tipo de conteúdo, no estilo do Dolby. [id] vai para o arquivo salvo (não mudar).
  */
-enum class ContentMode(val id: String, val label: String, val hint: String) {
+enum class ContentMode(val id: String, val label: String, val hint: String, val short: String = label) {
     MUSIC("musica", "Música", "graves e agudos um pouco mais cheios"),
-    VIDEO("video", "Filme e vídeo", "diálogo à frente e volume mais constante"),
+    VIDEO("video", "Filme e vídeo", "diálogo à frente e volume mais constante", "Filme"),
     GAME("jogo", "Jogo", "passos e detalhes em destaque"),
-    VOICE("voz", "Voz e podcast", "voz limpa, sem ronco, volume constante"),
-    CUSTOM("personalizado", "Personalizado", "o seu som, do jeito que você deixar"),
+    VOICE("voz", "Voz e podcast", "voz limpa, sem ronco, volume constante", "Voz"),
+    CUSTOM("personalizado", "Personalizado", "o seu som, do jeito que você deixar", "Pessoal"),
     ;
 
     companion object {

@@ -524,6 +524,17 @@ ou sessão) e uma dica. O som e os ajustes salvos não mudam.
    primeira vez: Configurações do Android > Apps > Resonare > Armazenamento >
    Limpar dados (isso apaga presets e ajustes; exporte antes se quiser).
 
+### 11.1 Ajustes finos (app 0.12.1)
+
+1. **Efeitos**: as linhas **Nivelador de volume** e **Crossfeed** têm a mesma
+   altura das outras. O selo laranja **captura** aparece na linha de baixo, antes
+   do resumo (ex.: `captura  Alvo −16 dB · Lento`).
+2. **Início**: os perfis aparecem com nomes curtos (**Música, Filme, Jogo, Voz,
+   Pessoal**), todos visíveis sem cortar nas bordas. Tocar em cada um troca o
+   perfil; em **Ajustes** os nomes completos continuam iguais.
+3. Com a fonte do sistema bem grande, os perfis quebram para uma segunda linha
+   em vez de sumir pela borda.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
