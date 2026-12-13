@@ -1,0 +1,3 @@
+LIBRARY resonare_apo
+EXPORTS
+    ResonareApoVersion

@@ -1,0 +1,52 @@
+# --- Geral ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+*.log
+
+# --- C++ / CMake ---
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+.cache/
+
+# --- Android / Gradle ---
+.gradle/
+local.properties
+android/**/build/
+android/app/.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+google-services.json
+
+# --- Windows / Visual Studio ---
+.vs/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.ipch
+windows/**/[Dd]ebug/
+windows/**/[Rr]elease/
+windows/**/x64/
+windows/**/x86/
+windows/**/ARM64/
+*.obj
+*.pdb
+*.ilk
+*.exp
+windows/**/bin/
+windows/**/obj/
+windows/**/packages/
+*.nupkg
