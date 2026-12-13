@@ -9,6 +9,7 @@ import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.HeadphoneCorrection
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
 import dev.aurelio.resonare.audio.LevelerSettings
@@ -50,17 +51,7 @@ object SettingsJson {
                     }
                 })
             })
-            put("parametric", JSONArray().apply {
-                s.parametric.bands.forEach { b ->
-                    put(JSONObject().apply {
-                        put("enabled", b.enabled)
-                        put("type", typeName(b.type))
-                        put("frequencyHz", b.frequencyHz.toDouble())
-                        put("gainDb", b.gainDb.toDouble())
-                        put("q", b.q.toDouble())
-                    })
-                }
-            })
+            put("parametric", bandsToJson(s.parametric.bands))
         })
         put("bass", JSONObject().apply {
             put("enabled", s.bass.enabled)
@@ -102,6 +93,59 @@ object SettingsJson {
             put("ceilingDb", s.limiter.ceilingDb.toDouble())
             put("releaseMs", s.limiter.releaseMs.toDouble())
         })
+        s.correction?.let { c ->
+            put("correction", JSONObject().apply {
+                put("enabled", c.enabled)
+                put("name", c.name)
+                put("source", c.source)
+                put("preampDb", c.preampDb.toDouble())
+                put("filters", bandsToJson(c.filters))
+            })
+        }
+    }
+
+    private fun bandsToJson(bands: List<ParametricBand>) = JSONArray().apply {
+        bands.forEach { b ->
+            put(JSONObject().apply {
+                put("enabled", b.enabled)
+                put("type", typeName(b.type))
+                put("frequencyHz", b.frequencyHz.toDouble())
+                put("gainDb", b.gainDb.toDouble())
+                put("q", b.q.toDouble())
+            })
+        }
+    }
+
+    private fun bandsFromJson(arr: JSONArray, max: Int): List<ParametricBand> {
+        val list = mutableListOf<ParametricBand>()
+        for (i in 0 until arr.length()) {
+            if (list.size >= max) break
+            val b = arr.optJSONObject(i) ?: continue
+            val type = parseType(b.optString("type")) ?: continue
+            list += ParametricBand(
+                enabled = b.bool("enabled", true),
+                type = type,
+                frequencyHz = b.float("frequencyHz", 1000f)
+                    .clamp(ParametricEq.MIN_FREQ_HZ, ParametricEq.MAX_FREQ_HZ),
+                gainDb = b.float("gainDb", 0f).clamp(-ParametricEq.MAX_GAIN_DB, ParametricEq.MAX_GAIN_DB),
+                q = b.float("q", 1f).clamp(ParametricEq.MIN_Q, ParametricEq.MAX_Q),
+            )
+        }
+        return list
+    }
+
+    private fun correctionFromJson(c: JSONObject?): HeadphoneCorrection? {
+        c ?: return null
+        val filters = bandsFromJson(c.optJSONArray("filters") ?: JSONArray(), HeadphoneCorrection.MAX_FILTERS)
+        val name = c.optString("name").trim().take(HeadphoneCorrection.MAX_NAME_LENGTH)
+        if (filters.isEmpty() || name.isEmpty()) return null
+        return HeadphoneCorrection(
+            enabled = c.bool("enabled", true),
+            name = name,
+            source = c.optString("source").trim().take(HeadphoneCorrection.MAX_NAME_LENGTH),
+            preampDb = c.float("preampDb", 0f).clamp(HeadphoneCorrection.MIN_PREAMP_DB, HeadphoneCorrection.MAX_PREAMP_DB),
+            filters = filters,
+        )
     }
 
     /** Lê ajustes salvos. [enabled] vem de fora (chave geral). */
@@ -127,21 +171,7 @@ object SettingsJson {
                     graphic = readGraphicBands(layout, arr)
                 }
                 eq.optJSONArray("parametric")?.let { arr ->
-                    val list = mutableListOf<ParametricBand>()
-                    for (i in 0 until arr.length()) {
-                        if (list.size >= ParametricEq.MAX_BANDS) break
-                        val b = arr.optJSONObject(i) ?: continue
-                        val type = parseType(b.optString("type")) ?: continue
-                        list += ParametricBand(
-                            enabled = b.bool("enabled", true),
-                            type = type,
-                            frequencyHz = b.float("frequencyHz", 1000f)
-                                .clamp(ParametricEq.MIN_FREQ_HZ, ParametricEq.MAX_FREQ_HZ),
-                            gainDb = b.float("gainDb", 0f).clamp(-ParametricEq.MAX_GAIN_DB, ParametricEq.MAX_GAIN_DB),
-                            q = b.float("q", 1f).clamp(ParametricEq.MIN_Q, ParametricEq.MAX_Q),
-                        )
-                    }
-                    parametric = ParametricEq(list)
+                    parametric = ParametricEq(bandsFromJson(arr, ParametricEq.MAX_BANDS))
                 }
             }
         }
@@ -232,6 +262,7 @@ object SettingsJson {
             leveler = leveler,
             compressor = compressor,
             limiter = limiter,
+            correction = correctionFromJson(o.optJSONObject("correction")),
         )
     }
 

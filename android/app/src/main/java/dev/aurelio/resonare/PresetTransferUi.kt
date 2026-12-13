@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.aurelio.resonare.audio.HeadphoneCorrection
 import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.ImportNote
 import dev.aurelio.resonare.settings.ImportedPreset
@@ -77,6 +78,7 @@ internal fun ImportDialog(
     existing: List<UserPreset>,
     onDismiss: () -> Unit,
     onConfirm: (presets: List<ImportedPreset>, applyNow: Boolean) -> Unit,
+    onUseCorrection: (HeadphoneCorrection) -> Unit,
 ) {
     val presets = results.filterIsInstance<FileImport.Ok>().flatMap { it.presets }
     // Nomes como vão ficar (sem substituir nenhum preset que já existe).
@@ -126,10 +128,19 @@ internal fun ImportDialog(
         },
         confirmButton = {
             if (presets.isNotEmpty()) {
+                // Arquivo do AutoEQ / Equalizer APO: o mais comum é ser a correção de um fone.
+                val correction = presets.singleOrNull()?.correction
                 Row {
-                    if (presets.size == 1) TextButton(onClick = { onConfirm(presets, true) }) { Text("Importar e usar") }
-                    TextButton(onClick = { onConfirm(presets, false) }) {
-                        Text(if (presets.size == 1) "Só importar" else "Importar ${presets.size}")
+                    if (correction != null) {
+                        TextButton(onClick = { onUseCorrection(correction) }) { Text("Usar como correção do fone") }
+                    }
+                    if (correction != null) {
+                        TextButton(onClick = { onConfirm(presets, false) }) { Text("Importar como preset") }
+                    } else {
+                        if (presets.size == 1) TextButton(onClick = { onConfirm(presets, true) }) { Text("Importar e usar") }
+                        TextButton(onClick = { onConfirm(presets, false) }) {
+                            Text(if (presets.size == 1) "Só importar" else "Importar ${presets.size}")
+                        }
                     }
                 }
             }

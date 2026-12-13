@@ -222,7 +222,9 @@ internal fun OutputProfilesCard() {
                     }
                     if (!isCurrent) {
                         TextButton(onClick = {
-                            ResonareState.eq.value = p.settings.copy(enabled = ResonareState.eq.value.enabled)
+                            val cur = ResonareState.eq.value
+                            // A correção do fone é de quem está tocando: fica a atual.
+                            ResonareState.eq.value = p.settings.copy(enabled = cur.enabled, correction = cur.correction)
                         }) { Text("Usar aqui") }
                         TextButton(onClick = {
                             ResonareState.outputProfiles.update { OutputProfiles.forget(it, p.device.key) }

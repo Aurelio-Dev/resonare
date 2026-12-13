@@ -1,6 +1,7 @@
 package dev.aurelio.resonare.settings
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.HeadphoneCorrection
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -13,6 +14,8 @@ data class ImportedPreset(
     /** De onde veio ("Resonare", "ViPER4Android FX 2.7 (XML)"...). */
     val source: String,
     val notes: List<ImportNote> = emptyList(),
+    /** Arquivo do Equalizer APO / AutoEQ: o mesmo conteúdo como correção do fone (se der). */
+    val correction: HeadphoneCorrection? = null,
 )
 
 /** Resultado de ler um arquivo. */
@@ -33,7 +36,8 @@ sealed interface FileImport {
  *   "presets": [ { "name": "Meu fone", "settings": { ... } } ] }
  * ```
  *
- * Também lê presets do ViPER4Android (ver [ViperImport]) e o próprio
+ * Também lê presets do ViPER4Android (ver [ViperImport]), arquivos do
+ * Equalizer APO / AutoEQ (ver [EqApoImport]) e o próprio
  * settings.json do app (pega os presets dele).
  */
 object PresetFile {
@@ -87,6 +91,12 @@ object PresetFile {
                     FileImport.Ok(fileName, listOf(fromViper(base, v)))
                 }
                 start.startsWith("{") -> readJson(fileName, base, JSONObject(start))
+                EqApoImport.looksLike(text) -> {
+                    val p = EqApoImport.toPreset(text, fileName)
+                        ?: return FileImport.Failed(fileName, "O arquivo do Equalizer APO não tem nenhum filtro.")
+                    val c = (EqApoImport.toCorrection(text, fileName) as? EqApoImport.CorrectionResult.Ok)?.correction
+                    FileImport.Ok(fileName, listOf(p.copy(settings = Presets.forPreset(p.settings), correction = c)))
+                }
                 else -> {
                     val v = ViperImport.parsePrf(text)
                         ?: return FileImport.Failed(fileName, UNKNOWN)
@@ -99,7 +109,8 @@ object PresetFile {
     }
 
     private const val UNKNOWN =
-        "Formato não reconhecido. O Resonare lê presets do próprio Resonare (.json) e do ViPER4Android (.xml, .json ou .prf)."
+        "Formato não reconhecido. O Resonare lê presets do próprio Resonare (.json), do ViPER4Android " +
+            "(.xml, .json ou .prf) e do Equalizer APO / AutoEQ (.txt)."
 
     private fun readJson(fileName: String, base: String, o: JSONObject): FileImport {
         when (o.optString("format")) {
@@ -109,7 +120,7 @@ object PresetFile {
                     for (i in 0 until arr.length()) {
                         val p = arr.optJSONObject(i) ?: continue
                         val name = Presets.cleanName(p.optString("name")).take(Presets.MAX_NAME_LENGTH)
-                        val settings = Presets.normalize(SettingsJson.fromJson(p.optJSONObject("settings")))
+                        val settings = Presets.forPreset(SettingsJson.fromJson(p.optJSONObject("settings")))
                         add(ImportedPreset(name.ifEmpty { base }, settings, "Resonare", resonareNotes(o)))
                     }
                 }
@@ -170,7 +181,7 @@ object PresetFile {
     ): Pair<List<UserPreset>, List<UserPreset>> {
         var out = list
         val added = imported.map { p ->
-            val preset = UserPreset(newId(), uniqueName(out, p.name), Presets.normalize(p.settings))
+            val preset = UserPreset(newId(), uniqueName(out, p.name), Presets.forPreset(p.settings))
             out = out + preset
             preset
         }

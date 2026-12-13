@@ -17,7 +17,8 @@
 
 namespace resonare {
 
-constexpr std::size_t kMaxBands = 32;
+// 48: EQ gráfico de 31 bandas + até 16 filtros da correção do fone (AutoEQ).
+constexpr std::size_t kMaxBands = 48;
 constexpr std::size_t kMaxChannels = 8;
 
 // Todos os parâmetros do motor. Os efeitos da v1 entram aqui como novos campos.

@@ -3,7 +3,7 @@
 Equalizador de áudio completo para **Android (sem root)** e **Windows**, com EQ paramétrico,
 graves, surround e perfis. Inspirado no Dolby Atmos e no Viper4Android.
 
-> Status: protótipo. Núcleo com EQ gráfico (até 31 bandas) e paramétrico (até 16 bandas); no Android, modo sessão e modo captura funcionando em versão mínima. Como testar: [docs/TESTE-ANDROID.md](docs/TESTE-ANDROID.md).
+> Status: protótipo. Núcleo com EQ gráfico (até 31 bandas) e paramétrico (até 16 bandas), mais correção de fone pelo AutoEQ (6.000+ modelos embutidos, sem internet); no Android, modo sessão e modo captura funcionando em versão mínima. Como testar: [docs/TESTE-ANDROID.md](docs/TESTE-ANDROID.md).
 
 ## Estrutura
 
@@ -48,3 +48,10 @@ cmake --build build/windows --config Release
 ## Licença
 
 Ainda não definida.
+
+### Dados de terceiros
+
+- Correções de fone: [AutoEq](https://github.com/jaakkopasanen/AutoEq), de Jaakko Pasanen,
+  licença MIT (aviso completo em `android/app/src/main/assets/autoeq/LICENSE-AutoEq.txt`).
+  As medições são de quem aparece em cada fone (oratory1990, crinacle, Rtings e outros).
+  Para atualizar o banco: `tools/autoeq/gerar_banco.py`.

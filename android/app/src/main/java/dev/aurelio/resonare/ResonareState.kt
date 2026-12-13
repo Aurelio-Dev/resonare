@@ -1,6 +1,7 @@
 package dev.aurelio.resonare
 
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.FileImport
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
@@ -18,6 +19,9 @@ object ResonareState {
 
     /** Arquivos lidos para importar, esperando o usuário confirmar (null = nada). */
     val pendingImport = MutableStateFlow<List<FileImport>?>(null)
+
+    /** Arquivo .txt lido para virar a correção do fone, esperando o usuário confirmar. */
+    val pendingCorrection = MutableStateFlow<Pair<String, EqApoImport.CorrectionResult>?>(null)
 
     /** Cada saída de áudio lembra os próprios ajustes. */
     val profilesEnabled = MutableStateFlow(true)

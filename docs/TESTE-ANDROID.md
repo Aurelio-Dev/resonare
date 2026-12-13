@@ -337,6 +337,48 @@ backup), teste com eles também: é o teste que mais vale.
 Obs.: um preset exportado pela 0.8.0 aberto num app 0.7.0 vem com o EQ plano
 (o formato do EQ mudou); o resto dos ajustes vem certo.
 
+## 8. Correção do fone com o AutoEQ (app 0.9.0)
+
+O cartão novo **Correção do fone (AutoEQ)** fica logo acima do Equalizador. A
+correção vem do projeto AutoEQ (6.032 fones medidos, licença MIT) e já está
+dentro do app: funciona sem internet. Ela entra *antes* do seu EQ, que
+continua livre por cima.
+
+1. **Buscar o seu fone.** Conecte o QCY AilyBuds Pro e toque em **Buscar meu
+   fone**: a busca já começa com o nome do Bluetooth. O AilyBuds Pro (sem o +)
+   não foi medido; o banco tem o **QCY HT10 AilyBuds Pro+** (ANC off e ANC on).
+   Eles devem aparecer como resultado. Teste também buscas que não existem
+   (ex.: "QCY T99" mostra outros QCY como "parecidos"; "xyzzy" mostra a
+   mensagem de nada encontrado) e outras como "galaxy buds2 pro" ou
+   "airpods pro 2".
+2. **Aplicar.** Escolha **QCY HT10 AilyBuds Pro+ (ANC off)**. O cartão mostra o
+   nome, "AutoEQ · medição Regan Cipher · 10 filtros · pré-amp -6,5 dB" e a
+   curva da correção. O som fica um pouco mais baixo (é a pré-amp negativa,
+   que evita distorção) e com graves e agudos mais presentes. Ligue e desligue
+   **Correção ligada** com música tocando: tem que trocar sem estalo. Diga se,
+   no seu ouvido, ficou melhor ou pior: como é o Pro+, pode não combinar 100%.
+3. **Seu EQ por cima.** Mexa no EQ gráfico ou paramétrico: a curva do cartão do
+   EQ mostra só o seu ajuste, e a correção continua valendo junto.
+4. **Perfil por saída.** Com a correção escolhida no fone, desconecte o
+   Bluetooth (vai para o alto-falante): o cartão fica sem correção. Conecte de
+   novo: a correção do QCY volta sozinha.
+5. **Presets não mexem na correção.** Salve um preset no fone, vá para o
+   alto-falante e aplique esse preset: ele não traz a correção do fone. Volte
+   ao fone e aplique um preset qualquer: a correção do QCY continua.
+6. **Importar .txt.** Copie para o celular o arquivo
+   `docs/exemplos/QCY HT10 AilyBuds Pro+ (ANC off) ParametricEQ.txt` (ou baixe
+   qualquer ParametricEQ.txt do site do AutoEQ, ou use uma configuração do
+   Equalizer APO). No cartão, **Importar .txt**: aparece a curva e o botão
+   **Usar**. Abrindo o mesmo arquivo pelo "Abrir com" ou pelo **Importar** dos
+   presets, aparece **Usar como correção do fone** e **Importar como preset**
+   (este vai para o EQ paramétrico).
+7. **Modo sessão (Spotify) e modo captura.** A correção tem que funcionar nos
+   dois. No modo sessão os filtros estreitos ficam aproximados (o cartão
+   avisa). Com o EQ gráfico de 31 bandas mais a correção, o modo captura não
+   pode engasgar nem estalar.
+8. **Reabrir.** Feche o app (deslize nos recentes) e abra: a correção continua
+   lá, no perfil do fone.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

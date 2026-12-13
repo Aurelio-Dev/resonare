@@ -152,7 +152,7 @@ class SessionEffectController {
         val lim = settings.limiter
         step("pré-amp") {
             val drive = if (lim.enabled) lim.driveDb else 0f
-            dp.setInputGainAllChannelsTo(settings.preampDb + drive)
+            dp.setInputGainAllChannelsTo(settings.totalPreampDb() + drive)
         }
         step("limitador") {
             dp.setLimiterAllChannelsTo(

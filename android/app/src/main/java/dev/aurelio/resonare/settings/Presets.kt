@@ -3,7 +3,10 @@ package dev.aurelio.resonare.settings
 import dev.aurelio.resonare.audio.EqSettings
 import java.util.UUID
 
-/** Preset salvo pelo usuário. [settings] não carrega a chave geral (ver [Presets.sameSound]). */
+/**
+ * Preset salvo pelo usuário. [settings] não carrega a chave geral nem a
+ * correção do fone (ver [Presets.forPreset]).
+ */
 data class UserPreset(val id: String, val name: String, val settings: EqSettings)
 
 /** Regras da lista de presets do usuário. Funções puras: quem guarda a lista é o ResonareState. */
@@ -41,9 +44,9 @@ object Presets {
     ): List<UserPreset> {
         val clean = cleanName(name)
         return when (val check = checkName(list, clean)) {
-            NameCheck.Ok -> list + UserPreset(newId(), clean, normalize(settings))
+            NameCheck.Ok -> list + UserPreset(newId(), clean, forPreset(settings))
             is NameCheck.Taken -> list.map {
-                if (it.id == check.other.id) it.copy(name = clean, settings = normalize(settings)) else it
+                if (it.id == check.other.id) it.copy(name = clean, settings = forPreset(settings)) else it
             }
             else -> list
         }
@@ -57,18 +60,27 @@ object Presets {
 
     fun delete(list: List<UserPreset>, id: String): List<UserPreset> = list.filterNot { it.id == id }
 
-    /** Ajustes para aplicar: os do preset, mantendo a chave geral como está. */
-    fun apply(preset: UserPreset, current: EqSettings): EqSettings = preset.settings.copy(enabled = current.enabled)
+    /**
+     * Ajustes para aplicar: os do preset, mantendo a chave geral e a correção
+     * do fone que está tocando (preset é gosto; a correção é do fone).
+     */
+    fun apply(preset: UserPreset, current: EqSettings): EqSettings =
+        preset.settings.copy(enabled = current.enabled, correction = current.correction)
 
-    /** O preset que bate com o som atual (para marcar na tela), ou null. */
-    fun active(list: List<UserPreset>, current: EqSettings): UserPreset? =
-        list.firstOrNull { sameSound(it.settings, current) }
+    /** O preset que bate com o som atual (para marcar na tela), ou null. A correção do fone não conta. */
+    fun active(list: List<UserPreset>, current: EqSettings): UserPreset? {
+        val now = forPreset(current)
+        return list.firstOrNull { forPreset(it.settings) == now }
+    }
 
     /** Mesmo som, ignorando a chave geral. */
     fun sameSound(a: EqSettings, b: EqSettings) = normalize(a) == normalize(b)
 
     /** Preset e perfil guardam o som sem a chave geral: fica sempre "ligado". */
     fun normalize(s: EqSettings) = s.copy(enabled = true)
+
+    /** O que um preset guarda: o som sem a chave geral e sem a correção do fone. */
+    fun forPreset(s: EqSettings) = s.copy(enabled = true, correction = null)
 
     /** Sugestão de nome livre: "Meu preset 1", "Meu preset 2"... */
     fun suggestName(list: List<UserPreset>, base: String = "Meu preset"): String {

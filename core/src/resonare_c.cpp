@@ -128,6 +128,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.4.0"; }
+const char* resonare_version(void) { return "0.5.0"; }
 
 }  // extern "C"

@@ -7,6 +7,7 @@ import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
+import dev.aurelio.resonare.audio.HeadphoneCorrection
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
 import org.json.JSONObject
@@ -193,5 +194,19 @@ class SettingsJsonTest {
         assertEquals(ParametricEq.MIN_FREQ_HZ, b.frequencyHz)
         assertEquals(ParametricEq.MAX_GAIN_DB, b.gainDb)
         assertEquals(ParametricEq.MAX_Q, b.q)
+    }
+
+    @Test
+    fun correctionRoundTrip() {
+        val c = HeadphoneCorrection(
+            enabled = false, name = "QCY T13", source = "AutoEQ · medição Regan Cipher", preampDb = -5.5f,
+            filters = listOf(
+                ParametricBand(type = FilterType.LOW_SHELF, frequencyHz = 105f, gainDb = 6.7f, q = 0.7f),
+            ),
+        )
+        val s = custom.copy(correction = c)
+        assertEquals(s, SettingsJson.fromJson(JSONObject(SettingsJson.toJson(s).toString())))
+        // Sem correção, nada é gravado (arquivo de versão antiga continua igual).
+        assertFalse(SettingsJson.toJson(custom).has("correction"))
     }
 }
