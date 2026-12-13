@@ -480,6 +480,50 @@ Se algo trocar errado, mande o log:
 `adb logcat -d -s Resonare AndroidRuntime` (as trocas aparecem como
 "Perfil Música (automático)").
 
+## 11. Nova interface (app 0.12.0)
+
+A tela longa de cartões virou **5 abas** na barra de baixo (Início, EQ,
+Efeitos, Saída, Ajustes), em tema escuro, como no Figma. Os textos
+explicativos saíram da tela: cada função tem um **ⓘ**, e tocar nele (ou
+segurar a opção) abre uma janela com o que ela faz, onde funciona (captura
+ou sessão) e uma dica. O som e os ajustes salvos não mudam.
+
+1. **Atualizar sem perder nada.** Instale por cima: presets, perfis, correção
+   do QCY e o som continuam iguais. A configuração inicial **não** abre de
+   novo (só na primeira instalação).
+2. **Início.** O botão redondo liga e desliga tudo (som original quando
+   desligado; ligar reconecta o Spotify). Confira a saída (QCY com ícone de
+   Bluetooth), o selo no canto ("Captura ativa" / "Modo sessão"), o preset
+   com a curva (tocar abre a aba EQ), os perfis em chips com "Automático" e
+   os 6 blocos de efeitos: a chave liga e desliga; tocar no bloco abre a
+   janela de ajuste do efeito.
+3. **EQ.** Seletor de preset (abre a lista: aplicar, Gerenciar para
+   renomear/apagar, Salvar som atual, Importar, Exportar), botão de salvar e
+   botão de zerar o EQ. Gráfico com a curva roxa e, se a correção AutoEQ
+   estiver ligada, a correção tracejada em ciano. "Gráfico | Paramétrico",
+   o menu "10 bandas" (troca sem mudar o som), as bandas (toque duplo volta a
+   0) e o pré-amp.
+4. **Efeitos.** Lista em Tom, Dinâmica e Espaço, com resumo, ⓘ e chave.
+   Tocar abre a janela de ajuste; no compressor, "Ajustes avançados" fica
+   recolhido. Com a captura ligada, os medidores (redução do compressor e do
+   limitador, ganho do nivelador) aparecem na janela.
+5. **Janelas de informação.** Toque no ⓘ de alguns efeitos e segure um
+   efeito da lista: abre a janela com "Onde funciona" (✓ captura, ✕ ou ≈
+   sessão). No compressor do S25 deve aparecer que o modo sessão não aceita.
+6. **Saída.** Saída atual, correção do fone (chave, Trocar modelo, Importar
+   .txt), Volume e balanço, Otimização de alto-falante e Perfis por saída.
+7. **Ajustes.** Modo captura (Iniciar/Parar, sinal, Silenciar o som
+   original), Modo sessão (lista de players com "EQ aplicado"), troca
+   automática de perfil e regras dos apps, importar/exportar, Permissões,
+   "Zerar tudo" (agora pede confirmação) e Sobre.
+8. **Configuração em passos.** Em Ajustes > Permissões: passo 1 Essenciais
+   (Permitir, Liberar bateria, config. de som), passo 2 Avançadas com as
+   abas "Sem computador" (Shizuku em 4 passos, mostrando em qual você está)
+   e "Com computador" (comandos ADB com Copiar), o quadro **"É seguro?"**
+   (abre o texto completo) e o resumo final. Para ver as boas-vindas da
+   primeira vez: Configurações do Android > Apps > Resonare > Armazenamento >
+   Limpar dados (isso apaga presets e ajustes; exporte antes se quiser).
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
