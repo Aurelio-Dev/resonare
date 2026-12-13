@@ -25,6 +25,9 @@ captures/
 *.apk
 *.aab
 *.keystore
+# Chave de debug só para testes (senha pública "android"), para os APKs do CI
+# instalarem por cima. Nunca usar para release.
+!android/app/debug.keystore
 *.jks
 google-services.json
 

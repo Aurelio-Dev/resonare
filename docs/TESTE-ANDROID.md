@@ -43,6 +43,13 @@ Antes de testar:
    adb install -r app-debug.apk
    ```
 
+   Desde o PR #3 os APKs do CI são assinados com a mesma chave de debug
+   (`android/app/debug.keystore`), então cada versão nova instala **por cima**
+   e mantém as permissões dadas via ADB. Se aparecer
+   `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, é porque o app instalado veio de um APK
+   antigo (chave diferente): desinstale uma vez
+   (`adb uninstall dev.aurelio.resonare`), instale e refaça o passo 2.
+
 ## 2. Dar a permissão DUMP (uma vez, opcional mas recomendado)
 
 Sem ela, o modo captura funciona, mas você ouve o som original **e** o

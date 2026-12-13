@@ -26,7 +26,22 @@ android {
         }
     }
 
+    signingConfigs {
+        // Chave de debug fixa, versionada só para testes: todo APK do CI sai com a
+        // mesma assinatura e instala por cima do anterior sem perder as permissões
+        // dadas via ADB (DUMP, PROJECT_MEDIA). Senha pública; nunca usar em release.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
         }
