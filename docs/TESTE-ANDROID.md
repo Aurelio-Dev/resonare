@@ -1333,8 +1333,8 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
 5. **Lado a lado:** deixe o Analisador e o Preset em **Meia** e um logo depois do outro: os dois
    dividem a mesma linha, com a mesma altura.
 6. **Cartão Analisador:** no modo de edição, toque no Analisador. Abre a janela **Cartão
-   Analisador**: em **Mostrar**, troque entre Onda, Barras, Espectro, Ponteiros, Nível e Só o
-   nome (com música no modo captura, o cartão muda na hora, atrás da janela). **Som**: Depois do
+   Analisador**: em **Mostrar**, troque entre Onda, Barras, Espectro, Cascata 3D, Espectrograma,
+   Ponteiros, Nível e Só o nome (com música no modo captura, o cartão muda na hora, atrás da janela). **Som**: Depois do
    Resonare / Antes. **Tamanho**: Meia / Faixa / Grande. **Ao tocar, abre**: Onde parei / Medir /
    Visualizar (confira depois, fora da edição, tocando no cartão).
 7. **Cartão Preset e curva:** toque no Preset no modo de edição. **Atrás da curva**: Espectro ao

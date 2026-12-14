@@ -49,10 +49,12 @@ enum class CardSize(val id: String, val label: String, val half: Boolean = false
 enum class CardEdge { RIGHT, BOTTOM }
 
 /** O que o cartão Analisador desenha no Início. */
-enum class HomeVisual(val id: String, val label: String) {
+enum class HomeVisual(val id: String, val label: String, val history: Boolean = false) {
     WAVE("wave", "Onda"),
     BARS("bars", "Barras"),
     SPECTRUM("spectrum", "Espectro"),
+    WATERFALL("waterfall", "Cascata 3D", history = true),
+    SPECTROGRAM("spectrogram", "Espectrograma", history = true),
     NEEDLES("needles", "Ponteiros"),
     LEVEL("level", "Nível"),
     NAME("name", "Só o nome");

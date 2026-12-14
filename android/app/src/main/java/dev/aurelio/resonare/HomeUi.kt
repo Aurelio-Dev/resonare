@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -158,6 +159,20 @@ internal fun HomeTab(
     val spectrum = rememberSpectrum(enabled = running && needsFeed)
     rememberWaveRequest(MINI_WAVE_FRAMES, after = layout.analyzerAfter, enabled = running && layout.analyzerVisual == HomeVisual.WAVE)
     val frame: () -> SpectrumFeed.Frame? = { spectrum.value }
+    // Cascata 3D e espectrograma precisam dos últimos espectros.
+    val feed = remember { HistoryFeed() }
+    val wantsHistory = running && layout.analyzerVisual.history
+    LaunchedEffect(wantsHistory, layout.analyzerAfter) {
+        feed.history.clear()
+        feed.tick++
+        if (!wantsHistory) return@LaunchedEffect
+        val after = layout.analyzerAfter
+        SpectrumFeed.frame.collect { f ->
+            if (f == null) return@collect
+            feed.history.push(if (after) f.after else f.before, f.serial)
+            feed.tick++
+        }
+    }
     val drag = remember { HomeDrag() }
     val haptic = LocalHapticFeedback.current
     var customizing by remember { mutableStateOf<HomeCard?>(null) }
@@ -240,7 +255,7 @@ internal fun HomeTab(
             ) {
                 when (card) {
                     HomeCard.MASTER -> MasterCard(eq)
-                    HomeCard.ANALYZER -> AnalyzerCard(layout, running, frame, editing) {
+                    HomeCard.ANALYZER -> AnalyzerCard(layout, running, frame, feed, editing) {
                         when (layout.analyzerOpens) {
                             AnalyzerOpens.MEASURE -> ResonareState.analyzer.update { it.withGroup(false) }
                             AnalyzerOpens.VISUAL -> ResonareState.analyzer.update { it.withGroup(true) }
@@ -700,6 +715,7 @@ private fun AnalyzerCard(
     layout: HomeLayout,
     running: Boolean,
     frame: () -> SpectrumFeed.Frame?,
+    feed: HistoryFeed,
     editing: Boolean,
     onOpen: () -> Unit,
 ) {
@@ -723,7 +739,7 @@ private fun AnalyzerCard(
                     Text("Precisa do modo captura", style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
                 }
             }
-            if (visual != HomeVisual.NAME) HomeVisualView(visual, layout.analyzerAfter, frame, Modifier.width(140.dp).height(34.dp))
+            if (visual != HomeVisual.NAME) HomeVisualView(visual, layout.analyzerAfter, frame, feed, Modifier.width(140.dp).height(34.dp))
             if (!editing) Icon(RIcons.Chevron, "Abrir o analisador", tint = Rc.accent, modifier = Modifier.size(20.dp))
         }
         else -> {
@@ -753,7 +769,7 @@ private fun AnalyzerCard(
                             color = Rc.muted,
                             textAlign = TextAlign.Center,
                         )
-                        else -> HomeVisualView(visual, layout.analyzerAfter, frame, Modifier.fillMaxSize())
+                        else -> HomeVisualView(visual, layout.analyzerAfter, frame, feed, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -921,9 +937,21 @@ private fun EffectTile(e: Effect, eq: EqSettings, modifier: Modifier, onClick: (
 
 // ------------------------------------------------- desenhos do Analisador
 
+/** Últimos espectros do cartão do Analisador (cascata 3D e espectrograma). */
+private class HistoryFeed {
+    val history = SpectrumHistory()
+    var tick by mutableIntStateOf(0)
+}
+
 /** O som desenhado no cartão do Analisador, no estilo escolhido. */
 @Composable
-private fun HomeVisualView(visual: HomeVisual, after: Boolean, frame: () -> SpectrumFeed.Frame?, modifier: Modifier) {
+private fun HomeVisualView(
+    visual: HomeVisual,
+    after: Boolean,
+    frame: () -> SpectrumFeed.Frame?,
+    feed: HistoryFeed,
+    modifier: Modifier,
+) {
     when (visual) {
         HomeVisual.WAVE -> MiniWave(frame, modifier)
         HomeVisual.BARS -> HomeBars(frame, after, modifier)
@@ -931,6 +959,8 @@ private fun HomeVisualView(visual: HomeVisual, after: Boolean, frame: () -> Spec
             val f = frame() ?: return@Canvas
             drawSpectrum(f, if (after) AnalyzerShow.AFTER else AnalyzerShow.BEFORE, peaks = false, topDb = -10f, bottomDb = -90f, strong = true)
         }
+        HomeVisual.WATERFALL -> Waterfall(feed.history, { feed.tick }, modifier, labels = false, bg = Rc.surface, maxLines = 14)
+        HomeVisual.SPECTROGRAM -> Spectrogram(feed.history, { feed.tick }, modifier.clip(RoundedCornerShape(6.dp)), labels = false)
         HomeVisual.NEEDLES -> HomeNeedles(frame, after, modifier)
         HomeVisual.LEVEL -> HomeLevel(frame, after, modifier)
         HomeVisual.NAME -> Unit
@@ -1104,6 +1134,7 @@ private fun HomeCardSheet(card: HomeCard, onDismiss: () -> Unit) {
                         row.forEach { v ->
                             VisualTile(v, v == layout.analyzerVisual, Modifier.weight(1f)) { set { it.copy(analyzerVisual = v) } }
                         }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 SheetLabel("SOM")
@@ -1208,10 +1239,12 @@ private fun VisualTile(v: HomeVisual, selected: Boolean, modifier: Modifier, onC
         }
         Text(
             v.label,
-            style = MaterialTheme.typography.labelLarge,
+            style = if (v.label.length > 10) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
             color = if (selected) Rc.accent else Rc.text,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1254,6 +1287,36 @@ private fun DrawScope.drawPreview(v: HomeVisual) {
             }
             drawPath(fill, SpectrumAfter.copy(alpha = 0.3f))
             drawPath(p, SpectrumAfter, style = Stroke(1.4.dp.toPx()))
+        }
+        HomeVisual.WATERFALL -> for (j in 5 downTo 0) {
+            val d = j / 5f // 0 = frente, 1 = fundo
+            val left = w * 0.16f * d
+            val width = w * (1f - 0.26f * d)
+            val base = h - 1.dp.toPx() - d * h * 0.5f
+            val amp = h * 0.5f * (1f - 0.3f * d)
+            val p = Path()
+            p.moveTo(left, base)
+            for (i in 0..32) {
+                val t = i / 32f
+                val v = (0.35f + 0.3f * sin(t * 9f + j * 0.8f) + 0.25f * sin(t * 3.1f)).coerceIn(0.05f, 1f) * (1f - 0.5f * t)
+                p.lineTo(left + t * width, base - v * amp)
+            }
+            p.lineTo(left + width, base)
+            p.close()
+            val color = lerp(SpectrumAfter, Rc.accent, d)
+            drawPath(p, Rc.surface2)
+            drawPath(p, color.copy(alpha = 1f - 0.75f * d), style = Stroke((1.4f - 0.6f * d) * density))
+        }
+        HomeVisual.SPECTROGRAM -> {
+            val cols = 24
+            val rows = 8
+            val cw = w / cols
+            val rh = h / rows
+            for (r in 0 until rows) for (c in 0 until cols) {
+                val t = c / (cols - 1f)
+                val v = (0.75f - 0.55f * t + 0.22f * sin(c * 0.9f + r * 1.7f) + 0.1f * sin(r * 0.6f)).coerceIn(0f, 1f)
+                drawRect(SpectrumHistory.heat(v), Offset(c * cw, r * rh), Size(cw + 0.5f, rh + 0.5f))
+            }
         }
         HomeVisual.NEEDLES -> for (i in 0..1) {
             val dw = (w - 8.dp.toPx()) / 2

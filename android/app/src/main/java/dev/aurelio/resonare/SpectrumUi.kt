@@ -695,25 +695,36 @@ internal class SpectrumHistory(val capacity: Int = SPECTROGRAM_ROWS) {
     }
 }
 
-/** Cascata 3D: os últimos espectros em perspectiva, o mais novo na frente. */
+/**
+ * Cascata 3D: os últimos espectros em perspectiva, o mais novo na frente.
+ * [labels] = escala de frequência embaixo; [bg] = cor do fundo (esconde as linhas de trás);
+ * [maxLines] = quantas linhas de história (menos no cartão pequeno do Início).
+ */
 @Composable
-private fun Waterfall(history: SpectrumHistory, tick: () -> Int) {
+internal fun Waterfall(
+    history: SpectrumHistory,
+    tick: () -> Int,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    labels: Boolean = true,
+    bg: Color = Rc.bg,
+    maxLines: Int = WATERFALL_LINES,
+) {
     val measurer = rememberTextMeasurer()
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(modifier) {
         tick() // redesenha a cada quadro novo
         val w = size.width
         val h = size.height
-        // Uma linha a cada 2 quadros: ~2,6 s de história.
-        val step = 2
-        val lines = minOf(history.count / step, WATERFALL_LINES)
+        // Uma linha a cada 2 quadros: ~2,6 s de história (no cartão, a mesma duração com menos linhas).
+        val step = maxOf(2, 2 * WATERFALL_LINES / maxLines)
+        val lines = minOf(history.count / step, maxLines)
         val p = SpectrumFeed.POINTS
         for (j in lines - 1 downTo 0) {
             val values = history.recent(j * step)
             val d = if (lines <= 1) 0f else j / (lines - 1f) // 0 = frente, 1 = fundo
             val left = w * 0.16f * d
             val width = w * (1f - 0.26f * d)
-            val base = h - 16.dp.toPx() - d * h * 0.50f
-            val amp = h * 0.48f * (1f - 0.30f * d)
+            val base = h - (if (labels) 16.dp.toPx() else 1.dp.toPx()) - d * h * 0.50f
+            val amp = h * (if (labels) 0.48f else 0.5f) * (1f - 0.30f * d)
             val path = Path().apply {
                 moveTo(left, base)
                 var i = 0
@@ -726,10 +737,11 @@ private fun Waterfall(history: SpectrumHistory, tick: () -> Int) {
                 close()
             }
             val color = lerp(SpectrumAfter, Rc.accent, d)
-            drawPath(path, Rc.bg) // esconde as linhas de trás
+            drawPath(path, bg) // esconde as linhas de trás
             drawPath(path, color.copy(alpha = 0.10f * (1f - d) + 0.02f))
             drawPath(path, color.copy(alpha = 1f - 0.75f * d), style = Stroke(width = (1.6f - 0.8f * d) * density))
         }
+        if (!labels) return@Canvas
         val label = TextStyle(fontSize = 9.sp, color = Rc.muted)
         for ((f, t) in listOf(100.0 to "100", 1000.0 to "1k", 10000.0 to "10k")) {
             val x = (ln(f / SpectrumFeed.MIN_HZ) / ln(SpectrumFeed.MAX_HZ / SpectrumFeed.MIN_HZ)).toFloat() * w
@@ -740,9 +752,14 @@ private fun Waterfall(history: SpectrumHistory, tick: () -> Int) {
 
 /** Espectrograma: tempo descendo, frequência na horizontal, cor = nível. */
 @Composable
-private fun Spectrogram(history: SpectrumHistory, tick: () -> Int) {
+internal fun Spectrogram(
+    history: SpectrumHistory,
+    tick: () -> Int,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    labels: Boolean = true,
+) {
     val measurer = rememberTextMeasurer()
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(modifier) {
         tick()
         drawImage(
             history.image,
@@ -752,7 +769,7 @@ private fun Spectrogram(history: SpectrumHistory, tick: () -> Int) {
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
             filterQuality = FilterQuality.Low,
         )
-        frequencyGrid(measurer, FULL_TOP_DB, FULL_BOTTOM_DB, dbLines = false)
+        if (labels) frequencyGrid(measurer, FULL_TOP_DB, FULL_BOTTOM_DB, dbLines = false)
     }
 }
 
