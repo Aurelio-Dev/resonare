@@ -39,6 +39,11 @@ internal object RIcons {
     val Headphones = icon(
         "headphones", "M4 15v-3a8 8 0 0 1 16 0v3", "M4 15h3v6H5a1 1 0 0 1-1-1z", "M20 15h-3v6h2a1 1 0 0 0 1-1z",
     )
+    // Orelha: contorno e a curva de dentro (perfil auditivo).
+    val Ear = icon(
+        "ear", "M7 9.5a5 5 0 0 1 10 0c0 3-3 4-3 6.5a3 3 0 0 1-6 0",
+        "M10 9.5a2 2 0 0 1 4 0c0 1.5-2 2-2 3.5",
+    )
     val Settings = icon("settings", circle(12f, 12f, 3f), circle(12f, 12f, 7f), "M12 2v3M12 19v3M2 12h3M19 12h3")
     val Info = icon("info", circle(12f, 12f, 9f), "M12 11v5M12 8h.01")
     val Bass = icon("bass", "M4 9v6h4l5 4V5L8 9z", "M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12")

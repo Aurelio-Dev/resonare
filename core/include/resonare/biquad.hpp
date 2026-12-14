@@ -24,6 +24,12 @@ struct BiquadParams {
     double frequencyHz = 1000.0;
     double gainDb = 0.0;  // ignorado em LowPass/HighPass/AllPass
     double q = 0.7071;
+    // Canais em que o filtro age (bit 0 = esquerda, bit 1 = direita, ...).
+    // 0 = todos. Usado no EQ do motor (perfil auditivo: uma curva por ouvido);
+    // os outros efeitos ignoram.
+    unsigned channelMask = 0;
+
+    bool appliesTo(std::size_t channel) const { return channelMask == 0 || ((channelMask >> channel) & 1u) != 0; }
 };
 
 // Coeficientes já normalizados por a0. O padrão é o filtro identidade.

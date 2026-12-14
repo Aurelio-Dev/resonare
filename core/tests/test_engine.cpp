@@ -65,6 +65,24 @@ double peakAfter(resonare::Engine& engine, double freq) {
 
 double toDb(double g) { return 20.0 * std::log10(g); }
 
+// Pico de cada canal (esquerda, direita) depois de 1 s de seno igual nos dois.
+std::pair<double, double> peakLR(resonare::Engine& engine, double freq) {
+    const std::size_t frames = 48000;
+    std::vector<float> buf(frames * 2);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const float s = static_cast<float>(0.25 * std::sin(2 * kPi * freq * i / kRate));
+        buf[2 * i] = s;
+        buf[2 * i + 1] = s;
+    }
+    engine.process(buf.data(), frames);
+    double l = 0, r = 0;
+    for (std::size_t i = frames / 2; i < frames; ++i) {
+        l = std::fmax(l, std::fabs(buf[2 * i]));
+        r = std::fmax(r, std::fabs(buf[2 * i + 1]));
+    }
+    return {l / 0.25, r / 0.25};
+}
+
 double DynamicEq_gain(const resonare::DynamicBand& b, double levelDb) {
     return resonare::DynamicEq::gainForLevel(b, levelDb);
 }
@@ -1608,11 +1626,44 @@ int main() {
     {
         check(resonare_create(0.0, 2) == nullptr, "API C rejeita taxa de amostragem inválida");
         resonare_engine* h = resonare_create(kRate, 2);
-        resonare_band band{RESONARE_FILTER_HIGH_PASS, 200.0, 0.0, 0.7071};
+        resonare_band band{RESONARE_FILTER_HIGH_PASS, 200.0, 0.0, 0.7071, 0};
         resonare_set_bands(h, &band, 1);
         float frame[2] = {0.5f, 0.5f};
         resonare_process(h, frame, 1);
         check(h != nullptr && frame[0] < 0.5f, "API C cria, configura e processa");
+        resonare_destroy(h);
+    }
+
+    // --- EQ por canal (perfil auditivo: uma curva por ouvido) ---
+    {
+        resonare::Engine e(kRate, 2);
+        resonare::BiquadParams left{resonare::FilterType::Peaking, 4000, 9.0, 1.4};
+        left.channelMask = 1;
+        resonare::BiquadParams right{resonare::FilterType::Peaking, 4000, 3.0, 1.4};
+        right.channelMask = 2;
+        e.setBands({left, right});
+        const auto [l, r] = peakLR(e, 4000);
+        check(std::fabs(toDb(l) - 9.0) < 0.3 && std::fabs(toDb(r) - 3.0) < 0.3,
+              "EQ por canal: +9 dB só na esquerda e +3 dB só na direita");
+        // Trocar a máscara é mudança de estrutura (crossfade) e chega ao fim certa.
+        left.channelMask = 2;
+        right.channelMask = 1;
+        e.setBands({left, right});
+        const auto [l2, r2] = peakLR(e, 4000);
+        check(std::fabs(toDb(l2) - 3.0) < 0.3 && std::fabs(toDb(r2) - 9.0) < 0.3,
+              "EQ por canal: trocar os lados troca os ganhos");
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_band b{RESONARE_FILTER_PEAKING, 1000.0, 12.0, 1.0, 2};
+        resonare_set_bands(h, &b, 1);
+        std::vector<float> buf(9600);
+        for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.1 * std::sin(2 * kPi * 1000 * i / kRate));
+        resonare_process(h, buf.data(), 4800);
+        double pl = 0, pr = 0;
+        for (std::size_t i = 2400; i < 4800; ++i) {
+            pl = std::fmax(pl, std::fabs(buf[2 * i]));
+            pr = std::fmax(pr, std::fabs(buf[2 * i + 1]));
+        }
+        check(pl < 0.11 && pr > 0.35, "API C: channel_mask 2 age só na direita");
         resonare_destroy(h);
     }
 

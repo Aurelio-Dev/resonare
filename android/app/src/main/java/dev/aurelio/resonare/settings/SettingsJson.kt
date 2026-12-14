@@ -21,6 +21,7 @@ import dev.aurelio.resonare.audio.FilterType
 import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.HeadphoneCorrection
+import dev.aurelio.resonare.audio.HearingProfile
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
 import dev.aurelio.resonare.audio.LevelerSettings
@@ -220,6 +221,52 @@ object SettingsJson {
                 put("filters", bandsToJson(c.filters))
             })
         }
+        s.hearing?.let { h ->
+            put("hearing", JSONObject().apply {
+                put("enabled", h.enabled)
+                put("intensity", h.intensity.toDouble())
+                put("measuredAt", h.measuredAt)
+                put("device", h.deviceName)
+                put("withCorrection", h.withCorrection)
+                // Limiares em dBFS por frequência (null = não medido).
+                put("freqs", JSONArray().apply { HearingProfile.FREQS.forEach { put(it) } })
+                put("left", thresholdsToJson(h.left))
+                put("right", thresholdsToJson(h.right))
+                put("falseAlarms", h.falseAlarms)
+                put("catchTrials", h.catchTrials)
+            })
+        }
+    }
+
+    private fun thresholdsToJson(list: List<Float?>) = JSONArray().apply {
+        list.forEach { v -> put(v?.toDouble() ?: JSONObject.NULL) }
+    }
+
+    /** Limiares guardados, nas frequências atuais (lidos pela frequência, se a lista mudar). */
+    private fun thresholdsFromJson(arr: JSONArray?, freqs: JSONArray?): List<Float?> {
+        arr ?: return List(HearingProfile.FREQS.size) { null }
+        return HearingProfile.FREQS.map { f ->
+            val i = if (freqs == null) HearingProfile.FREQS.indexOf(f)
+            else (0 until freqs.length()).firstOrNull { freqs.optDouble(it) == f } ?: -1
+            if (i < 0 || i >= arr.length() || arr.isNull(i)) null
+            else arr.optDouble(i).takeIf { !it.isNaN() }?.toFloat()?.clamp(-120f, 0f)
+        }
+    }
+
+    private fun hearingFromJson(h: JSONObject?): HearingProfile? {
+        h ?: return null
+        val p = HearingProfile(
+            enabled = h.bool("enabled", true),
+            intensity = h.float("intensity", HearingProfile.DEFAULT_INTENSITY).clamp(0f, 1f),
+            measuredAt = h.optLong("measuredAt", 0L),
+            deviceName = h.optString("device").trim().take(HearingProfile.MAX_NAME_LENGTH),
+            withCorrection = h.bool("withCorrection", false),
+            left = thresholdsFromJson(h.optJSONArray("left"), h.optJSONArray("freqs")),
+            right = thresholdsFromJson(h.optJSONArray("right"), h.optJSONArray("freqs")),
+            falseAlarms = h.optInt("falseAlarms", 0).coerceAtLeast(0),
+            catchTrials = h.optInt("catchTrials", 0).coerceAtLeast(0),
+        )
+        return p.takeIf { (it.left + it.right).any { v -> v != null } }
     }
 
     private fun bandsToJson(bands: List<ParametricBand>) = JSONArray().apply {
@@ -566,6 +613,7 @@ object SettingsJson {
             output = output,
             limiter = limiter,
             correction = correctionFromJson(o.optJSONObject("correction")),
+            hearing = hearingFromJson(o.optJSONObject("hearing")),
         )
     }
 

@@ -65,7 +65,7 @@ object Presets {
      * do fone que está tocando (preset é gosto; a correção é do fone).
      */
     fun apply(preset: UserPreset, current: EqSettings): EqSettings =
-        preset.settings.copy(enabled = current.enabled, correction = current.correction)
+        preset.settings.copy(enabled = current.enabled).withDeviceParts(current)
 
     /** O preset que bate com o som atual (para marcar na tela), ou null. A correção do fone não conta. */
     fun active(list: List<UserPreset>, current: EqSettings): UserPreset? {
@@ -80,7 +80,7 @@ object Presets {
     fun normalize(s: EqSettings) = s.copy(enabled = true)
 
     /** O que um preset guarda: o som sem a chave geral e sem a correção do fone. */
-    fun forPreset(s: EqSettings) = s.copy(enabled = true, correction = null)
+    fun forPreset(s: EqSettings) = s.copy(enabled = true).withoutDeviceParts()
 
     /** Sugestão de nome livre: "Meu preset 1", "Meu preset 2"... */
     fun suggestName(list: List<UserPreset>, base: String = "Meu preset"): String {

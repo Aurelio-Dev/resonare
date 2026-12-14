@@ -97,7 +97,7 @@ class SessionEffectController {
     private fun attach(sessionId: Int, eqBandCount: Int): DynamicsProcessing? = try {
         val config = DynamicsProcessing.Config.Builder(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-            /* channelCount = */ 2,
+            /* channelCount = */ CHANNELS,
             /* preEqInUse = */ true, eqBandCount,
             /* mbcInUse = */ true, COMPRESSOR_BANDS,
             /* postEqInUse = */ true, BASS_BANDS,
@@ -137,12 +137,20 @@ class SessionEffectController {
         }
         var eqRejected = false
         step("EQ") {
-            val eq = DynamicsProcessing.Eq(true, true, eqBands)
-            EqCurve.bandGains(settings.bands(), eqBands) { f -> EffectCurves.sessionExtraDb(settings, f) }.forEachIndexed { i, (cutoff, gain) ->
-                eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff, gain))
+            fun eqOf(bands: List<EqBand>): DynamicsProcessing.Eq {
+                val eq = DynamicsProcessing.Eq(true, true, eqBands)
+                EqCurve.bandGains(bands, eqBands) { f -> EffectCurves.sessionExtraDb(settings, f) }.forEachIndexed { i, (cutoff, gain) ->
+                    eq.setBand(i, DynamicsProcessing.EqBand(true, cutoff, gain))
+                }
+                return eq
             }
             try {
-                dp.setPreEqAllChannelsTo(eq)
+                if (settings.hasPerChannelBands()) {
+                    // Perfil auditivo: uma curva para cada ouvido (0 = esquerda, 1 = direita).
+                    for (ch in 0 until CHANNELS) dp.setPreEqByChannelIndex(ch, eqOf(settings.bandsForChannel(ch)))
+                } else {
+                    dp.setPreEqAllChannelsTo(eqOf(settings.bands()))
+                }
             } catch (e: IllegalArgumentException) {
                 eqRejected = true
                 throw e
@@ -221,6 +229,7 @@ class SessionEffectController {
         /** Faixas do pré-EQ, da melhor para a mais simples: 1/3, 2/3 e 1 oitava. */
         val EQ_BAND_OPTIONS = listOf(31, 16, 10)
         const val TAG = "Resonare"
+        const val CHANNELS = 2
         const val PRIORITY = 1
         const val BASS_BANDS = 2
         const val COMPRESSOR_BANDS = 3

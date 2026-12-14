@@ -126,8 +126,7 @@ object ContentProfiles {
             speaker = base.speaker,
             output = base.output,
             limiter = LimiterSettings(),
-            correction = base.correction,
-        )
+        ).withDeviceParts(base)
     }
 
     /** O que o livro guarda: sem a chave geral. */
@@ -139,14 +138,14 @@ object ContentProfiles {
      */
     fun store(book: ContentBook, mode: ContentMode, settings: EqSettings): ContentBook {
         val s = normalize(settings)
-        if (book[mode] == s && book.values.all { it.correction == s.correction }) return book
-        return book.mapValues { (_, v) -> v.copy(correction = s.correction) } + (mode to s)
+        if (book[mode] == s && book.values.all { it.sameDeviceParts(s) }) return book
+        return book.mapValues { (_, v) -> v.withDeviceParts(s) } + (mode to s)
     }
 
     /** Som de [mode] no livro, ou o ajuste pronto (com a correção e as partes da saída de [current]). */
     fun soundFor(book: ContentBook, mode: ContentMode, current: EqSettings): EqSettings {
         val saved = book[mode] ?: template(mode, current)
-        return saved.copy(enabled = current.enabled, correction = current.correction)
+        return saved.copy(enabled = current.enabled).withDeviceParts(current)
     }
 
     data class Switch(val book: ContentBook, val apply: EqSettings?)

@@ -28,15 +28,15 @@ Java_dev_aurelio_resonare_audio_NativeEngine_nativeSetPreamp(JNIEnv*, jobject, j
     resonare_set_preamp_db(fromHandle(handle), db);
 }
 
-// bands: [tipo, freq, ganho, q] * n
+// bands: [tipo, freq, ganho, q, máscara de canais] * n
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_NativeEngine_nativeSetBands(JNIEnv* env, jobject, jlong handle, jdoubleArray bands) {
     const jsize len = env->GetArrayLength(bands);
     std::vector<jdouble> raw(static_cast<size_t>(len));
     env->GetDoubleArrayRegion(bands, 0, len, raw.data());
     std::vector<resonare_band> out;
-    for (jsize i = 0; i + 3 < len; i += 4) {
-        out.push_back({static_cast<int>(raw[i]), raw[i + 1], raw[i + 2], raw[i + 3]});
+    for (jsize i = 0; i + 4 < len; i += 5) {
+        out.push_back({static_cast<int>(raw[i]), raw[i + 1], raw[i + 2], raw[i + 3], static_cast<unsigned>(raw[i + 4])});
     }
     resonare_set_bands(fromHandle(handle), out.data(), out.size());
 }

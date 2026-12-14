@@ -296,6 +296,7 @@ bool Engine::isStructuralChange(const Bank& bank) const {
     if (bank.count != target_.bandCount) return true;
     for (std::size_t b = 0; b < bank.count; ++b) {
         if (bank.to[b].type != target_.bands[b].type) return true;
+        if (bank.to[b].channelMask != target_.bands[b].channelMask) return true;
     }
     return false;
 }
@@ -505,11 +506,15 @@ void Engine::process(float* interleaved, std::size_t frames) {
                 const double in = frame[ch] * g;
                 double v = in;
                 auto& st = cur.state[ch];
-                for (std::size_t b = 0; b < curBands; ++b) v = st[b].tick(cur.coeffs[b], v);
+                for (std::size_t b = 0; b < curBands; ++b) {
+                    if (cur.to[b].appliesTo(ch)) v = st[b].tick(cur.coeffs[b], v);
+                }
                 if (crossfading_) {
                     double vo = in;
                     auto& so = old.state[ch];
-                    for (std::size_t b = 0; b < oldBands; ++b) vo = so[b].tick(old.coeffs[b], vo);
+                    for (std::size_t b = 0; b < oldBands; ++b) {
+                        if (old.to[b].appliesTo(ch)) vo = so[b].tick(old.coeffs[b], vo);
+                    }
                     v = vo + (v - vo) * xf;
                 }
                 y[ch] = v;

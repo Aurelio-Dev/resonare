@@ -305,8 +305,12 @@ Equalizer APO faz) ou por memória compartilhada.
 
 Android (app 0.11): os ajustes ficam guardados por **saída** e por **perfil
 por conteúdo** (Música, Filme e vídeo, Jogo, Voz e podcast, Personalizado).
-Cada saída tem um som para cada perfil; a correção do fone é da saída e vale
-em todos os perfis dela. Um perfil ainda não usado começa com o ajuste pronto
+Cada saída tem um som para cada perfil; a correção do fone e o perfil
+auditivo (app 0.19) são da saída e valem em todos os perfis dela. O perfil
+auditivo guarda os limiares medidos no teste com bipes e vira um EQ por
+ouvido: filtros com `channelMask` no núcleo (bit 0 = esquerda, bit 1 =
+direita) e, no modo sessão, um pré-EQ por canal do DynamicsProcessing. Ordem
+dos filtros: correção do fone, perfil auditivo, EQ do usuário. Um perfil ainda não usado começa com o ajuste pronto
 (`ContentProfiles.template`). A troca automática (opcional) lê os players
 ativos (`dumpsys audio`, com DUMP; sem DUMP, só o tipo de áudio) e, se o
 usuário der o acesso de uso, o app da tela; a ordem de decisão é regra do

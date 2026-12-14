@@ -28,8 +28,9 @@
 
 namespace resonare {
 
-// 48: EQ gráfico de 31 bandas + até 16 filtros da correção do fone (AutoEQ).
-constexpr std::size_t kMaxBands = 48;
+// 72: EQ gráfico de 31 bandas + até 16 filtros da correção do fone (AutoEQ)
+// + perfil auditivo (9 filtros por ouvido) = 65, com folga.
+constexpr std::size_t kMaxBands = 72;
 constexpr std::size_t kMaxChannels = 8;
 
 // Volume de saída e balanço esquerda/direita.
