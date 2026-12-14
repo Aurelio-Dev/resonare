@@ -1642,7 +1642,14 @@ void testSpectrum() {
         std::atomic<bool> stop{false};
         std::thread audio([&] {
             std::vector<float> b(256 * 2, 0.1f);
-            while (!stop.load()) tap.push(b.data(), 256, 2);
+            // No ritmo do áudio de verdade (256 quadros a cada ~5 ms), só que 5x
+            // mais rápido. Sem pausa nenhuma, com o ThreadSanitizer deixando a
+            // cópia lenta, o áudio dava a volta no anel durante toda leitura e
+            // todas eram descartadas (o comportamento certo do tap).
+            while (!stop.load()) {
+                tap.push(b.data(), 256, 2);
+                std::this_thread::sleep_for(std::chrono::microseconds(1000));
+            }
         });
         int reads = 0;
         for (int k = 0; k < 200; ++k) reads += an.analyze(tap, out.data()) ? 1 : 0;
