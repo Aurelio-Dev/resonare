@@ -13,8 +13,8 @@ android {
         // Android 10: mínimo para AudioPlaybackCapture (modo de captura, sem root).
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.19.1"
+        versionCode = 22
+        versionName = "0.20.0"
 
         externalNativeBuild {
             cmake {

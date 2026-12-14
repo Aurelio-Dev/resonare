@@ -103,7 +103,13 @@ internal object Infos {
         body = "Guarde o som atual (EQ, EQ dinâmico, graves, grave psicoacústico, clarity, realce de diálogo, modo jogo, compressor, volume uniforme, imagem estéreo, " +
             "convolver, surround, crossfeed, alto-falante, volume e limitador) com um nome e volte para ele com um toque. A chave geral e a correção do fone não mudam ao aplicar.\n\n" +
             "Importar aceita arquivos do Resonare e presets do ViPER4Android (.xml, .json, .prf). Você vê o que " +
-            "entrou e o que foi ignorado antes de salvar.",
+            "entrou e o que foi ignorado antes de salvar.\n\n" +
+            "Do app: predefinições prontas (Rock, Pop, R&B, Reforço vocal, Podcast...). Diferente dos seus presets, elas mexem só no EQ " +
+            "(bandas e pré-amp): efeitos, correção do fone, perfil auditivo, volume e balanço ficam como estão. Cada uma é uma curva " +
+            "suave que o app leva para o número de bandas que você usa (5 a 31, ou paramétrico), então o Rock soa igual em todas; com " +
+            "mais bandas só fica mais fiel. O pré-amp desce o tanto do maior reforço da curva, para não distorcer: se achar mais baixo, " +
+            "suba o volume do aparelho.\n\n" +
+            "Quer uma versão sua? Aplique, ajuste por cima e toque em Salvar som atual (o nome sugerido é \"Meu Rock\", por exemplo).",
     )
 
     val BASS = InfoContent(

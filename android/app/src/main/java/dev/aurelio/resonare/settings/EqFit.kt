@@ -1,5 +1,6 @@
 package dev.aurelio.resonare.settings
 
+import dev.aurelio.resonare.audio.EqBand
 import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
@@ -60,11 +61,31 @@ object EqFit {
         return fitTarget(DoubleArray(POINTS) { EqCurve.totalDb(bands, grid[it]) }, to)
     }
 
-    private fun fitTarget(target: DoubleArray, layout: GraphicLayout): Result {
+    /**
+     * Leva a curva de uns filtros quaisquer (ex.: as poucas bandas de uma
+     * predefinição do app) para uma disposição do gráfico.
+     *
+     * Aqui nenhuma banda passa do maior reforço ou corte da própria curva (mais
+     * [GAIN_SLACK_DB]): com poucas bandas, a conta tentaria imitar uma
+     * prateleira em 6 kHz subindo +12 dB na de 14 kHz, e o resultado seria
+     * um chiado que a curva original não tem.
+     */
+    fun fitBands(bands: List<EqBand>, layout: GraphicLayout): Result {
+        val target = DoubleArray(POINTS) { EqCurve.totalDb(bands, grid[it]) }
+        val limit = (target.maxOf { abs(it) } + GAIN_SLACK_DB).coerceAtMost(EqSettings.MAX_GAIN_DB.toDouble())
+        return fitTarget(target, layout, limit)
+    }
+
+    private const val GAIN_SLACK_DB = 1.0
+
+    private fun fitTarget(
+        target: DoubleArray,
+        layout: GraphicLayout,
+        maxGain: Double = EqSettings.MAX_GAIN_DB.toDouble(),
+    ): Result {
         val bands = layout.bands
         val n = bands.size + 1 // ganhos das bandas + ganho geral
         val p = DoubleArray(n)
-        val maxGain = EqSettings.MAX_GAIN_DB.toDouble()
         if (target.all { abs(it) < 1e-6 }) return Result(List(bands.size) { 0f }, 0f, 0f)
 
         // Cada banda numa linha: resposta de cada filtro na grade, guardada por
