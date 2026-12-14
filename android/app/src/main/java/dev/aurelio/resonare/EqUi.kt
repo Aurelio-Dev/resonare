@@ -85,7 +85,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
 
-private fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
 
 /**
  * Aba EQ: presets, a curva (com a correção do fone tracejada e o espectro do
