@@ -26,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -574,7 +573,7 @@ internal fun ValueSlider(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-        Slider(
+        RSlider(
             value = value,
             onValueChange = { onChange((Math.round(it / step) * step).coerceIn(min, max)) },
             valueRange = min..max,
@@ -590,7 +589,7 @@ internal fun ValueSlider(
 internal fun MeterRow(label: String, fraction: Float, value: String, color: Color = Rc.cyan) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-        Box(
+        if (Rc.retro) LedMeter(fraction, Modifier.weight(1f)) else Box(
             Modifier
                 .weight(1f)
                 .height(8.dp)

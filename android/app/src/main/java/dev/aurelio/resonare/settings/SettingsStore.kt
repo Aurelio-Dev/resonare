@@ -3,6 +3,9 @@ package dev.aurelio.resonare.settings
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
+import dev.aurelio.resonare.AppTheme
+import dev.aurelio.resonare.Rc
 import dev.aurelio.resonare.ResonareState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +51,7 @@ object SettingsStore {
         ResonareState.contentAuto.value = state.contentAuto
         ResonareState.appRules.value = state.appRules
         ResonareState.analyzer.value = state.analyzer
+        Rc.theme = AppTheme.byId(state.theme)
     }
 
     fun snapshot() = SavedState(
@@ -64,6 +68,7 @@ object SettingsStore {
         contentAuto = ResonareState.contentAuto.value,
         appRules = ResonareState.appRules.value,
         analyzer = ResonareState.analyzer.value,
+        theme = Rc.theme.id,
     )
 
     /** Grava agora (fora do thread principal). */
@@ -101,6 +106,7 @@ object SettingsStore {
                 ResonareState.contentAuto,
                 ResonareState.appRules,
                 ResonareState.analyzer,
+                snapshotFlow { Rc.theme },
             )
                 .map { snapshot() }
                 .distinctUntilChanged()

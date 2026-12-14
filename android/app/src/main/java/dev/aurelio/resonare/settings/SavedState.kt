@@ -23,6 +23,8 @@ data class SavedState(
     val contentAuto: Boolean = false,
     val appRules: Map<String, ContentMode?> = emptyMap(),
     val analyzer: AnalyzerPrefs = AnalyzerPrefs(),
+    /** Tema da interface ("padrao" ou "retro"). Só aparência. */
+    val theme: String = "padrao",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -55,6 +57,7 @@ data class SavedState(
         put("contentMode", contentMode.id)
         put("contentSounds", soundsToJson(contentSounds))
         put("contentAuto", contentAuto)
+        put("theme", theme)
         put("appRules", JSONObject().apply {
             appRules.forEach { (pkg, mode) -> put(pkg, mode?.id ?: KEEP) }
         })
@@ -137,6 +140,7 @@ data class SavedState(
                     }
                 },
                 analyzer = AnalyzerPrefs.fromJson(o.optJSONObject("analyzer")),
+                theme = o.optString("theme", d.theme),
             )
         }
     }

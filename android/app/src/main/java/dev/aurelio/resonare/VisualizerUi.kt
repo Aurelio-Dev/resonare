@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,8 +70,8 @@ import kotlin.math.sin
 // Estilos do grupo "Visualizar" do analisador: onda, barras, 3D e ponteiros.
 // Todos desenham a partir do SpectrumFeed (só roda com a tela visível).
 
-private val WaveLeft = Rc.accent
-private val WaveRight = Rc.cyan
+private val WaveLeft get() = Rc.accent
+private val WaveRight get() = Rc.cyan
 
 /** Faixa de nível das barras e do 3D (escala do analisador). */
 private const val BARS_TOP_DB = -10f
@@ -307,7 +306,9 @@ private fun BarsView(frame: () -> SpectrumFeed.Frame?, tick: () -> Int, prefs: V
         val n = state.count
         val gap = if (n > 64) 1.dp.toPx() else 2.5f.dp.toPx()
         val bw = (w - gap * (n - 1)) / n
-        val brush = Brush.verticalGradient(listOf(Rc.cyan, Rc.accent), startY = base - height, endY = base)
+        // No Retrô as barras são de fósforo puro (o âmbar fica para os picos).
+        val top = if (Rc.retro) Rc.accent else Rc.cyan
+        val brush = Brush.verticalGradient(listOf(top, Rc.accent), startY = base - height, endY = base)
         val reflect = Brush.verticalGradient(listOf(Rc.accent.copy(alpha = 0.35f), Rc.accent.copy(alpha = 0f)), startY = base, endY = base + height * 0.3f)
         // Linhas de referência.
         for (q in 1..3) {
@@ -333,7 +334,11 @@ private fun BarsView(frame: () -> SpectrumFeed.Frame?, tick: () -> Int, prefs: V
                     for (s in 0 until total) {
                         val y = base - (s + 1) * (seg + sgap) + sgap
                         val on = s < lit
-                        val c = if (on) lerp(Rc.accent, Rc.cyan, s / total.toFloat()) else Rc.surface2.copy(alpha = 0.6f)
+                        val c = when {
+                            Rc.retro -> if (on) Rc.accent else Rc.ghost
+                            on -> lerp(Rc.accent, Rc.cyan, s / total.toFloat())
+                            else -> Rc.surface2.copy(alpha = 0.6f)
+                        }
                         drawRect(c, Offset(x, y), Size(bw, seg))
                     }
                 }
@@ -361,7 +366,7 @@ private fun BarsView(frame: () -> SpectrumFeed.Frame?, tick: () -> Int, prefs: V
                 val p = state.peaks.peaks[i]
                 if (p <= 0.01f) continue
                 val x = pad + i * (bw + gap)
-                drawRect(Rc.text.copy(alpha = 0.85f), Offset(x, base - p * height - 4.dp.toPx()), Size(bw, 2.dp.toPx()))
+                drawRect(if (Rc.retro) Rc.cyan else Rc.text.copy(alpha = 0.85f), Offset(x, base - p * height - 4.dp.toPx()), Size(bw, 2.dp.toPx()))
             }
         }
         // Frequências embaixo (a mesma escala log das barras: 30 Hz a 16 kHz).
@@ -798,7 +803,7 @@ private fun SliderRow(title: String, value: String, current: Float, min: Float, 
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(value, style = MaterialTheme.typography.bodyMedium, color = Rc.muted)
         }
-        Slider(value = local, onValueChange = { local = it; onChange(it) }, valueRange = min..max)
+        RSlider(value = local, onValueChange = { local = it; onChange(it) }, valueRange = min..max)
     }
 }
 

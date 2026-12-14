@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -406,7 +405,7 @@ internal fun LogValueSlider(
     val t = ((kotlin.math.ln(value.toDouble().coerceIn(min.toDouble(), max.toDouble())) - lmin) / (lmax - lmin)).toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-        Slider(
+        RSlider(
             value = t,
             onValueChange = { x -> onChange(round(Math.exp(lmin + (lmax - lmin) * x).toFloat()).coerceIn(min, max)) },
             modifier = Modifier.weight(1f),
