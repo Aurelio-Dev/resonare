@@ -15,16 +15,20 @@
 #include "resonare/crossfeed.hpp"
 #include "resonare/dialogue.hpp"
 #include "resonare/dynamic_eq.hpp"
+#include "resonare/fet_compressor.hpp"
 #include "resonare/game_mode.hpp"
 #include "resonare/leveler.hpp"
 #include "resonare/limiter.hpp"
 #include "resonare/psycho_bass.hpp"
 #include "resonare/ramp.hpp"
+#include "resonare/reverb.hpp"
 #include "resonare/spatial_eq.hpp"
 #include "resonare/speaker.hpp"
+#include "resonare/spectrum_extension.hpp"
 #include "resonare/stereo_image.hpp"
 #include "resonare/surround.hpp"
 #include "resonare/triple_buffer.hpp"
+#include "resonare/tube.hpp"
 
 namespace resonare {
 
@@ -51,14 +55,18 @@ struct EngineParams {
     BassParams bass{};
     PsychoBassParams psychoBass{};
     ClarityParams clarity{};
+    SpectrumExtensionParams spectrumExtension{};
+    TubeParams tube{};
     DialogueParams dialogue{};
     GameModeParams gameMode{};
     StereoImageParams stereoImage{};
     SpatialEqParams spatialEq{};
     ConvolverParams convolver{};
     SurroundParams surround{};
+    ReverbParams reverb{};
     CrossfeedParams crossfeed{};
     LevelerParams leveler{};
+    FetCompressorParams fetCompressor{};
     CompressorParams compressor{};
     SpeakerParams speaker{};
     OutputParams output{};
@@ -66,10 +74,12 @@ struct EngineParams {
 };
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> EQ dinâmico
-// -> reforço de graves -> grave psicoacústico -> clarity -> realce de diálogo
+// -> reforço de graves -> grave psicoacústico -> clarity -> extensão de
+// espectro -> simulador de válvula -> realce de diálogo
 // -> modo jogo -> imagem estéreo -> EQ espacial ->
-// convolver -> surround virtual -> crossfeed -> nivelador de volume ->
-// compressor multibanda -> otimização de alto-falante -> volume e balanço ->
+// convolver -> surround virtual -> reverberação -> crossfeed -> nivelador de
+// volume -> compressor FET -> compressor multibanda -> otimização de
+// alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
 //
 // Latência fixa de latencyFrames() (1,5 ms, a antecipação do limitador), que
@@ -113,6 +123,10 @@ public:
     void setPsychoBass(const PsychoBassParams& psychoBass);
     void setDynamicEq(const DynamicEqParams& dynamicEq);
     void setClarity(const ClarityParams& clarity);
+    void setSpectrumExtension(const SpectrumExtensionParams& spectrumExtension);
+    void setTube(const TubeParams& tube);
+    void setReverb(const ReverbParams& reverb);
+    void setFetCompressor(const FetCompressorParams& fetCompressor);
     void setDialogue(const DialogueParams& dialogue);
     void setGameMode(const GameModeParams& gameMode);
     void setStereoImage(const StereoImageParams& stereoImage);
@@ -172,6 +186,18 @@ public:
         return band < MultibandCompressor::kBands ? compressorReductionDb_[band].load(std::memory_order_relaxed)
                                                   : 0.0f;
     }
+
+    // Simulador de válvula: pico de entrada recente (linear, 0 = desligado).
+    float tubeInputPeak() const { return tubeInputPeak_.load(std::memory_order_relaxed); }
+    // Extensão de espectro: corte detectado na música (Hz; 0 = sem corte ou
+    // ainda medindo) e onde os agudos recriados começam agora (Hz).
+    float spectrumCutoffHz() const { return spectrumCutoffHz_.load(std::memory_order_relaxed); }
+    float spectrumStartHz() const { return spectrumStartHz_.load(std::memory_order_relaxed); }
+    // Compressor FET: maior redução no último bloco (dB, <= 0) e picos de
+    // entrada e saída (dBFS; -100 = silêncio ou desligado).
+    float fetReductionDb() const { return fetReductionDb_.load(std::memory_order_relaxed); }
+    float fetInputDb() const { return fetInputDb_.load(std::memory_order_relaxed); }
+    float fetOutputDb() const { return fetOutputDb_.load(std::memory_order_relaxed); }
 
     // Ganho atual de uma banda do EQ dinâmico, em dB (0 = parada).
     float dynamicEqGainDb(std::size_t band) const {
@@ -243,6 +269,8 @@ private:
     BassBoost bass_;
     PsychoBass psychoBass_;
     Clarity clarity_;
+    SpectrumExtension spectrumExtension_;
+    TubeSimulator tube_;
     DialogueEnhancer dialogue_;
     GameMode gameMode_;
     StereoImage stereoImage_;
@@ -265,7 +293,9 @@ private:
     // Ganho de saída de cada canal (volume x balanço), linear.
     std::array<Ramp, kMaxChannels> outGain_{};
     Crossfeed crossfeed_;
+    Reverb reverb_;
     Leveler leveler_;
+    FetCompressor fet_;
     MultibandCompressor compressor_;
     Limiter limiter_;
     std::atomic<float> gainReductionDb_{0.0f};
@@ -276,6 +306,12 @@ private:
     std::atomic<float> gameBoomDb_{0.0f};
     std::atomic<float> gameQuietDb_{0.0f};
     std::atomic<float> speakerProtectionDb_{0.0f};
+    std::atomic<float> tubeInputPeak_{0.0f};
+    std::atomic<float> spectrumCutoffHz_{0.0f};
+    std::atomic<float> spectrumStartHz_{0.0f};
+    std::atomic<float> fetReductionDb_{0.0f};
+    std::atomic<float> fetInputDb_{-100.0f};
+    std::atomic<float> fetOutputDb_{-100.0f};
     std::array<std::atomic<float>, MultibandCompressor::kBands> compressorReductionDb_{};
     std::array<std::atomic<float>, DynamicEq::kMaxBands> dynamicEqGainDb_{};
     // Medidor de correlação: médias (um polo, ~300 ms) de E*D, E² e D².

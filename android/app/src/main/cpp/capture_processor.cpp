@@ -136,8 +136,26 @@ enum Effect : int {
     kGameEnabled, kGameFootsteps, kGameBoom, kGameQuiet, kGameSpatial,
     kSpatialEnabled, kSpatialCount,
     kSpatialBands,  // SpatialEq::kMaxBands x (liga, freq, Q, ganho, profundidade -1..1)
-    kEffectCount = kSpatialBands + 5 * static_cast<int>(resonare::SpatialEq::kMaxBands),
+    kTubeEnabled = kSpatialBands + 5 * static_cast<int>(resonare::SpatialEq::kMaxBands),
+    kTubeDrive, kTubeCharacter, kTubeMix, kTubeBias, kTubeTone, kTubeAutoGain,
+    kExtEnabled, kExtAuto, kExtStart, kExtIntensity, kExtHarmonics, kExtSmooth,
+    kFetEnabled, kFetThreshold, kFetRatio, kFetAll, kFetKnee, kFetAutoKnee, kFetAttack, kFetAutoAttack,
+    kFetRelease, kFetAutoRelease, kFetMakeup, kFetAutoGain, kFetDetection, kFetNoClip, kFetMix,
+    kVerbEnabled, kVerbRoom, kVerbAmount, kVerbDamping, kVerbWidth, kVerbPreDelay, kVerbDry, kVerbLowCut, kVerbHighCut,
+    kEffectCount,
 };
+
+// Válvula a partir do vetor de efeitos (também usado pelo medidor de harmônicos).
+static void fillTube(const double* fx, resonare::TubeParams& t) {
+    t.enabled = fx[kTubeEnabled] != 0.0;
+    t.drive = fx[kTubeDrive];
+    const int c = static_cast<int>(fx[kTubeCharacter]);
+    t.character = (c >= 0 && c <= 2) ? static_cast<resonare::TubeCharacter>(c) : resonare::TubeCharacter::Warm;
+    t.mix = fx[kTubeMix];
+    t.bias = fx[kTubeBias];
+    t.toneDb = fx[kTubeTone];
+    t.autoGain = fx[kTubeAutoGain] != 0.0;
+}
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
 JNIEXPORT void JNICALL
@@ -262,6 +280,39 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         band.gainDb = d[3];
         band.depth = d[4];
     }
+    fillTube(fx, m.tube);
+    m.spectrumExtension.enabled = fx[kExtEnabled] != 0.0;
+    m.spectrumExtension.autoStart = fx[kExtAuto] != 0.0;
+    m.spectrumExtension.startHz = fx[kExtStart];
+    m.spectrumExtension.intensity = fx[kExtIntensity];
+    m.spectrumExtension.harmonics = static_cast<int>(std::lround(fx[kExtHarmonics]));
+    m.spectrumExtension.smooth = fx[kExtSmooth];
+    resonare::FetCompressorParams& f = m.fetCompressor;
+    f.enabled = fx[kFetEnabled] != 0.0;
+    f.thresholdDb = fx[kFetThreshold];
+    f.ratio = fx[kFetRatio];
+    f.allButtons = fx[kFetAll] != 0.0;
+    f.kneeDb = fx[kFetKnee];
+    f.autoKnee = fx[kFetAutoKnee] != 0.0;
+    f.attackMs = fx[kFetAttack];
+    f.autoAttack = fx[kFetAutoAttack] != 0.0;
+    f.releaseMs = fx[kFetRelease];
+    f.autoRelease = fx[kFetAutoRelease] != 0.0;
+    f.makeupDb = fx[kFetMakeup];
+    f.autoGain = fx[kFetAutoGain] != 0.0;
+    const int det = static_cast<int>(fx[kFetDetection]);
+    f.detection = (det >= 0 && det <= 2) ? static_cast<resonare::FetDetection>(det) : resonare::FetDetection::Balanced;
+    f.noClip = fx[kFetNoClip] != 0.0;
+    f.mix = fx[kFetMix];
+    m.reverb.enabled = fx[kVerbEnabled] != 0.0;
+    m.reverb.roomSize = fx[kVerbRoom];
+    m.reverb.amount = fx[kVerbAmount];
+    m.reverb.damping = fx[kVerbDamping];
+    m.reverb.width = fx[kVerbWidth];
+    m.reverb.preDelayMs = fx[kVerbPreDelay];
+    m.reverb.dry = fx[kVerbDry];
+    m.reverb.lowCutHz = fx[kVerbLowCut];
+    m.reverb.highCutHz = fx[kVerbHighCut];
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
@@ -373,11 +424,13 @@ Java_dev_aurelio_resonare_audio_SofaNative_nativeInspect(JNIEnv* env, jclass, jb
 // out: [limitador, nivelador, compressor graves, médios, agudos, proteção do
 // alto-falante] em dB, [correlação estéreo], [ganho das bandas do EQ dinâmico]
 // em dB, [volume medido pelo nivelador (LUFS), atividade do diálogo (0 a 1),
-// modo jogo: passos, graves, sons baixos (dB)].
+// modo jogo: passos, graves, sons baixos (dB), pico na entrada da válvula
+// (linear), corte detectado e início da extensão de espectro (Hz), compressor
+// FET: redução (dB), picos de entrada e saída (dBFS)].
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
     constexpr jsize kDyn = 7 + static_cast<jsize>(resonare::DynamicEq::kMaxBands);
-    constexpr jsize kMeters = kDyn + 5;
+    constexpr jsize kMeters = kDyn + 11;
     CaptureProcessor* p = fromHandle(handle);
     if (!p || !out || env->GetArrayLength(out) < kMeters) return;
     jfloat m[kMeters] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
@@ -390,7 +443,33 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobje
     m[kDyn + 2] = p->engine.gameFootstepDb();
     m[kDyn + 3] = p->engine.gameBoomDb();
     m[kDyn + 4] = p->engine.gameQuietDb();
+    m[kDyn + 5] = p->engine.tubeInputPeak();
+    m[kDyn + 6] = p->engine.spectrumCutoffHz();
+    m[kDyn + 7] = p->engine.spectrumStartHz();
+    m[kDyn + 8] = p->engine.fetReductionDb();
+    m[kDyn + 9] = p->engine.fetInputDb();
+    m[kDyn + 10] = p->engine.fetOutputDb();
     env->SetFloatArrayRegion(out, 0, kMeters, m);
+}
+
+// Qualquer thread (conta pura). Medidor de harmônicos da válvula: nível da 2ª
+// à 5ª harmônica (dB em relação à fundamental) com os ajustes do vetor de
+// efeitos (só a parte da válvula é lida) e um seno de pico amplitude.
+JNIEXPORT void JNICALL
+Java_dev_aurelio_resonare_audio_TubeMeter_nativeHarmonics(JNIEnv* env, jobject, jdoubleArray effects,
+                                                          jdouble amplitude, jfloatArray out) {
+    if (!effects || !out || env->GetArrayLength(effects) < kEffectCount ||
+        env->GetArrayLength(out) < static_cast<jsize>(resonare::TubeSimulator::kMeterHarmonics)) {
+        return;
+    }
+    double fx[kEffectCount];
+    env->GetDoubleArrayRegion(effects, 0, kEffectCount, fx);
+    resonare::TubeParams t;
+    fillTube(fx, t);
+    const auto h = resonare::TubeSimulator::harmonicsDb(t, amplitude);
+    jfloat o[resonare::TubeSimulator::kMeterHarmonics];
+    for (std::size_t i = 0; i < h.size(); ++i) o[i] = static_cast<jfloat>(h[i]);
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(h.size()), o);
 }
 
 // Liga/desliga a gravação do analisador de espectro (qualquer thread).

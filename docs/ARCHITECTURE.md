@@ -153,12 +153,44 @@ interno e mantém a ABI estável.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A
      antecipação é uma **latência fixa de 1,5 ms** que existe sempre (mesmo
      com o limitador desligado), para ligar/desligar não pular no tempo.
+- Pacote Viper (núcleo 0.14.0), quatro estágios a mais na mesma cadeia. A
+  ordem completa fica: ... clarity → **extensão de espectro → válvula** →
+  realce de diálogo ... surround → **reverberação** → crossfeed → nivelador →
+  **compressor FET** → compressor multibanda → alto-falante ...
+  - Extensão de espectro (`spectrum_extension.hpp`): gera harmônicos (Chebyshev
+    T2..T4 sobre o sinal normalizado pelo envelope) da oitava logo abaixo do
+    início, passa-alta no início e passa-baixa de suavização. No automático,
+    uma FFT de 2048 pontos (Blackman-Harris, média de ~1 s) acha o corte da
+    música (faixa "morta" 50 dB abaixo da referência de 4 a 6 kHz,
+    arredondado em 250 Hz, 4 decisões iguais seguidas) e o início vira
+    corte/2; sem corte, usa a frequência manual (7,6 kHz = a do Viper).
+  - Simulador de válvula (`tube.hpp`): sobreamostragem 2x (Butterworth de 6ª
+    ordem na subida e na descida) + ADAA de 1ª ordem para não criar alias;
+    curva tanh (Macio/Quente) ou cúbica de joelho duro (Rasgado) com viés
+    (harmônicos pares), volume automático referido a um seno de -12 dBFS, tom
+    (prateleira de agudos depois da válvula), bloqueio de DC e mistura.
+    `resonare_tube_harmonics` calcula o nível da 2ª à 5ª harmônica para a
+    tela, com a mesma curva.
+  - Reverberação (`reverb.hpp`): Freeverb (8 pentes com amortecimento + 4
+    passa-tudos por lado, espalhamento estéreo de 23 amostras), pré-atraso
+    até 100 ms e cortes de grave e agudo só na reverb. Mesmas escalas da
+    Freeverb (sala ×0,28 + 0,7, amortecimento ×0,4, quantidade ×3), por isso
+    a reverb do Viper importa quase igual. Os buffers só zeram ao ligar.
+  - Compressor FET (`fet_compressor.hpp`): detector ligado entre os canais
+    (Pico, Equilibrado ou Média), joelho suave, "Tudo" (20:1, joelho ≥ 8 dB e
+    um pouco de saturação), ataque automático pelo fator de crista, liberação
+    automática pela redução, joelho automático (18/razão, 2 a 12 dB), ganho
+    automático (metade da redução parada com pico em 0 dBFS), "evitar
+    estouro" (saturação suave acima de 0,9) e mistura paralela.
+  - Os quatro só existem no modo captura.
 - Planejado (provisório): o grave psicoacústico completo (para fone) fica para a
   v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do
   nivelador e volume medido (LUFS), redução de cada banda do compressor e da
   proteção do alto-falante, ganho de cada banda do EQ dinâmico, correlação
-  estéreo, atividade do realce de diálogo e ganhos do modo jogo.
+  estéreo, atividade do realce de diálogo e ganhos do modo jogo; pico de
+  entrada da válvula, corte e início da extensão de espectro, redução, entrada
+  e saída do compressor FET.
 
 ### Troca de parâmetros (sem alocação, sem lock, sem estalos)
 

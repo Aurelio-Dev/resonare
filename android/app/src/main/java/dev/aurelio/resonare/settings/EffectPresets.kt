@@ -25,6 +25,10 @@ enum class EffectKind(val key: String, val nameBase: String) {
     STEREO_IMAGE("stereoImage", "Minha imagem estéreo"),
     SPATIAL_EQ("spatialEq", "Meu EQ espacial"),
     SPEAKER("speaker", "Meu alto-falante"),
+    TUBE("tube", "Minha válvula"),
+    SPECTRUM_EXTENSION("spectrumExtension", "Minha extensão"),
+    FET_COMPRESSOR("fetCompressor", "Meu FET"),
+    REVERB("reverb", "Minha reverb"),
     ;
 
     /** Os ajustes deste efeito em [s], sem a chave liga/desliga (sempre "ligado"). */
@@ -44,6 +48,10 @@ enum class EffectKind(val key: String, val nameBase: String) {
         STEREO_IMAGE -> s.stereoImage.copy(enabled = true)
         SPATIAL_EQ -> s.spatialEq.copy(enabled = true)
         SPEAKER -> s.speaker.copy(enabled = true)
+        TUBE -> s.tube.copy(enabled = true)
+        SPECTRUM_EXTENSION -> s.spectrumExtension.copy(enabled = true)
+        FET_COMPRESSOR -> s.fetCompressor.copy(enabled = true)
+        REVERB -> s.reverb.copy(enabled = true)
     }
 
     /**
@@ -66,6 +74,10 @@ enum class EffectKind(val key: String, val nameBase: String) {
         STEREO_IMAGE -> target.copy(stereoImage = from.stereoImage.copy(enabled = target.stereoImage.enabled))
         SPATIAL_EQ -> target.copy(spatialEq = from.spatialEq.copy(enabled = target.spatialEq.enabled))
         SPEAKER -> target.copy(speaker = from.speaker.copy(enabled = target.speaker.enabled))
+        TUBE -> target.copy(tube = from.tube.copy(enabled = target.tube.enabled))
+        SPECTRUM_EXTENSION -> target.copy(spectrumExtension = from.spectrumExtension.copy(enabled = target.spectrumExtension.enabled))
+        FET_COMPRESSOR -> target.copy(fetCompressor = from.fetCompressor.copy(enabled = target.fetCompressor.enabled))
+        REVERB -> target.copy(reverb = from.reverb.copy(enabled = target.reverb.enabled))
     }
 
     companion object {

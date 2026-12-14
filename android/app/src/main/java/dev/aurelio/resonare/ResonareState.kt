@@ -156,6 +156,27 @@ object ResonareState {
     @Volatile
     var speakerProtectionDb: Float = 0f
 
+    /** Pico na entrada do simulador de válvula (linear, 0 = desligado). Escrito pelo thread de áudio. */
+    @Volatile
+    var tubeInputPeak: Float = 0f
+
+    /** Extensão de espectro: corte detectado na música (Hz, 0 = nenhum) e onde começa agora (Hz). */
+    @Volatile
+    var spectrumCutoffHz: Float = 0f
+
+    @Volatile
+    var spectrumStartHz: Float = 0f
+
+    /** Compressor FET: redução (dB, <= 0) e picos de entrada e saída (dBFS, -100 = nada). */
+    @Volatile
+    var fetReductionDb: Float = 0f
+
+    @Volatile
+    var fetInputDb: Float = -100f
+
+    @Volatile
+    var fetOutputDb: Float = -100f
+
     /** Correlação estéreo na saída (+1 mono, 0 bem aberto, < 0 fase invertida). Escrito pelo thread de áudio. */
     @Volatile
     var stereoCorrelation: Float = 1f

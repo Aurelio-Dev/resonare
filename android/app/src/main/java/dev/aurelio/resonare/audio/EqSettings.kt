@@ -2,13 +2,15 @@ package dev.aurelio.resonare.audio
 
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), EQ dinâmico,
- * pré-amplificação, reforço de graves, grave psicoacústico, clarity, realce
- * de diálogo, modo jogo, imagem estéreo, EQ espacial, crossfeed, volume uniforme
- * (nivelador), compressor multibanda, otimização de alto-falante,
- * volume/balanço, convolver, surround virtual e limitador final. A mesma
+ * pré-amplificação, reforço de graves, grave psicoacústico, clarity, extensão
+ * de espectro, simulador de válvula, realce de diálogo, modo jogo, imagem
+ * estéreo, EQ espacial, crossfeed, volume uniforme (nivelador), compressor
+ * FET, compressor multibanda, otimização de alto-falante, volume/balanço,
+ * convolver, surround virtual, reverberação e limitador final. A mesma
  * configuração alimenta o modo sessão (DynamicsProcessing) e o modo captura
  * (núcleo C++). EQ dinâmico, grave psicoacústico, imagem estéreo, EQ espacial, convolver,
- * surround, crossfeed, volume uniforme, o brilho do clarity e o grave
+ * surround, crossfeed, volume uniforme, os quatro do pacote Viper (válvula,
+ * extensão de espectro, compressor FET e reverb), o brilho do clarity e o grave
  * virtual/proteção do alto-falante só existem no modo captura; realce de
  * diálogo e modo jogo têm no modo sessão só a parte que é EQ fixo.
  *
@@ -25,14 +27,18 @@ data class EqSettings(
     val bass: BassSettings = BassSettings(),
     val psychoBass: PsychoBassSettings = PsychoBassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
+    val spectrumExtension: SpectrumExtensionSettings = SpectrumExtensionSettings(),
+    val tube: TubeSettings = TubeSettings(),
     val dialogue: DialogueSettings = DialogueSettings(),
     val gameMode: GameModeSettings = GameModeSettings(),
     val stereoImage: StereoImageSettings = StereoImageSettings(),
     val spatialEq: SpatialEqSettings = SpatialEqSettings(),
     val convolver: ConvolverSettings = ConvolverSettings(),
     val surround: SurroundSettings = SurroundSettings(),
+    val reverb: ReverbSettings = ReverbSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
     val leveler: LevelerSettings = LevelerSettings(),
+    val fetCompressor: FetCompressorSettings = FetCompressorSettings(),
     val compressor: CompressorSettings = CompressorSettings(),
     val speaker: SpeakerSettings = SpeakerSettings(),
     val output: OutputSettings = OutputSettings(),

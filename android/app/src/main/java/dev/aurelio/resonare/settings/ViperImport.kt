@@ -21,6 +21,10 @@ import dev.aurelio.resonare.audio.LevelerWindow
 import dev.aurelio.resonare.audio.LimiterSettings
 import dev.aurelio.resonare.audio.OutputSettings
 import dev.aurelio.resonare.audio.SpeakerSettings
+import dev.aurelio.resonare.audio.FetCompressorSettings
+import dev.aurelio.resonare.audio.ReverbSettings
+import dev.aurelio.resonare.audio.SpectrumExtensionSettings
+import dev.aurelio.resonare.audio.TubeSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
@@ -28,7 +32,9 @@ import java.io.ByteArrayInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -114,6 +120,33 @@ object ViperImport {
         /** EQ dinâmico (versões novas). */
         val dynEqOn: Boolean = false,
         val dynBands: List<DynBand>? = null,
+        /** Tube Simulator (só liga/desliga no Viper). */
+        val tubeOn: Boolean = false,
+        /** Spectrum Extension: frequência de referência em Hz e força (0 a 100). */
+        val vseOn: Boolean = false,
+        val vseRefHz: Double? = null,
+        val vseStrength: Double? = null,
+        /** Reverberação (Freeverb no Viper): tudo em % (0 a 100). Som original 50 = sinal sem mudança. */
+        val reverbOn: Boolean = false,
+        val reverbRoom: Double? = null,
+        val reverbWidth: Double? = null,
+        val reverbDamp: Double? = null,
+        val reverbWet: Double? = null,
+        val reverbDry: Double? = null,
+        /** Compressor FET. Em % (0 a 100) ou, com [fetRealUnits], em dB, razão e ms. */
+        val fetOn: Boolean = false,
+        val fetRealUnits: Boolean = false,
+        val fetThreshold: Double? = null,
+        val fetRatio: Double? = null,
+        val fetKnee: Double? = null,
+        val fetAutoKnee: Boolean? = null,
+        val fetGain: Double? = null,
+        val fetAutoGain: Boolean? = null,
+        val fetAttack: Double? = null,
+        val fetAutoAttack: Boolean? = null,
+        val fetRelease: Double? = null,
+        val fetAutoRelease: Boolean? = null,
+        val fetNoClip: Boolean? = null,
         /** Efeitos ligados que não existem no Resonare (nome para mostrar). */
         val ignoredOn: List<String> = emptyList(),
     )
@@ -201,11 +234,8 @@ object ViperImport {
 
         val ignored = buildList {
             if (bool(hp + "viperddc.enable")) add(ddcName(e[hp + "viperddc.device"]))
-            if (bool(hp + "vse.enable")) add("Spectrum Extension")
             if (bool(hp + "diffsurr.enable")) add("Differential Surround")
-            if (bool(hp + "reverb.enable")) add("Reverberação")
             if (bool(hp + "dynamicsystem.enable")) add("Dynamic System")
-            if (bool(hp + "tube.enable")) add("Simulador de válvula (Tube)")
         }
 
         return Values(
@@ -236,6 +266,16 @@ object ViperImport {
             surroundOn = bool(hp + "vhs.enable"),
             surroundLevel = num(hp + "vhs.qual")?.toInt(),
             fieldSurroundOn = bool(hp + "colorfulmusic.enable"),
+            tubeOn = bool(hp + "tube.enable"),
+            vseOn = bool(hp + "vse.enable"),
+            vseRefHz = num(hp + "vse.ref_bark"),
+            vseStrength = num(hp + "vse.bark_cons"),
+            reverbOn = bool(hp + "reverb.enable"),
+            reverbRoom = num(hp + "reverb.roomsize"),
+            reverbWidth = num(hp + "reverb.roomwidth"),
+            reverbDamp = num(hp + "reverb.damp"),
+            reverbWet = num(hp + "reverb.wet"),
+            reverbDry = num(hp + "reverb.dry"),
             ignoredOn = ignored,
         )
     }
@@ -275,13 +315,9 @@ object ViperImport {
 
         val ignored = buildList {
             if (bool("65546")) add(ddcName(e["65547"]))
-            if (bool("65548")) add("Spectrum Extension")
             if (bool("65557")) add("Differential Surround")
-            if (bool("65559")) add("Reverberação")
             if (bool("65569")) add("Dynamic System")
-            if (bool("65583")) add("Simulador de válvula (Tube)")
             if (bool("65584")) add("AnalogX")
-            if (bool("65610")) add("Compressor FET")
         }
 
         val bassGain = num("65577")?.let { if (it > 11) it else 50 * it + 50 }
@@ -318,19 +354,37 @@ object ViperImport {
             surroundLevel = num("65545")?.toInt(),
             fieldSurroundOn = bool("65553"),
             fieldWidening = num("65554;65556")?.takeIf { it in 0.0..8.0 },
+            tubeOn = bool("65583"),
+            vseOn = bool("65548"),
+            vseRefHz = num("65549"),
+            vseStrength = num("65550"),
+            reverbOn = bool("65559"),
+            reverbRoom = num("65560"),
+            reverbWidth = num("65561"),
+            reverbDamp = num("65562"),
+            reverbWet = num("65563"),
+            reverbDry = num("65564"),
+            fetOn = bool("65610"),
+            fetThreshold = num("65611"),
+            fetRatio = num("65612"),
+            fetKnee = num("65613"),
+            fetAutoKnee = e["65614"]?.let { bool("65614") },
+            fetGain = num("65615"),
+            fetAutoGain = e["65616"]?.let { bool("65616") },
+            fetAttack = num("65617"),
+            fetAutoAttack = e["65618"]?.let { bool("65618") },
+            fetRelease = num("65619"),
+            fetAutoRelease = e["65620"]?.let { bool("65620") },
+            fetNoClip = e["65626"]?.let { bool("65626") },
             ignoredOn = ignored,
         )
     }
 
     private val GROUPED_IGNORED = linkedMapOf(
-        "fetCompressor" to "Compressor FET",
         "multibandCompressor" to "Compressor multibanda do Viper",
-        "spectrumExtension" to "Spectrum Extension",
         "diffSurround" to "Differential Surround",
-        "reverb" to "Reverberação",
         "dynamicSystem" to "Dynamic System",
         "bassMono" to "Bass Mono",
-        "tubeSimulator" to "Simulador de válvula (Tube)",
         "analogX" to "AnalogX",
     )
 
@@ -341,6 +395,10 @@ object ViperImport {
         fun g(name: String): JSONObject? = o.optJSONObject(name)
         fun on(name: String) = g(name)?.optBoolean("enable", false) == true
         fun num(group: String, key: String): Double? = g(group)?.numOrNull(key)
+        fun numAny(group: String, vararg keys: String): Double? = keys.firstNotNullOfOrNull { num(group, it) }
+        fun flag(group: String, key: String): Boolean? = g(group)?.takeIf { it.has(key) }?.optBoolean(key)
+        // A reverb das versões novas guarda 0 a 1 no esquema 2.1 e 0 a 100 no 2.
+        fun verb(vararg keys: String) = numAny("reverb", *keys)?.let { it * pctScale }
 
         val ignored = buildList {
             if (on("ddc")) add(ddcName(g("ddc")?.optString("device")))
@@ -403,6 +461,30 @@ object ViperImport {
                     types = numList(de.opt("filterTypes")),
                 )
             },
+            tubeOn = on("tubeSimulator"),
+            vseOn = on("spectrumExtension"),
+            vseRefHz = numAny("spectrumExtension", "referenceFrequency", "frequency", "barkFrequency"),
+            vseStrength = numAny("spectrumExtension", "strength", "exciter", "barkConstant")
+                ?.let { if (semantic && it <= 1.0) it * 100 else it },
+            reverbOn = on("reverb"),
+            reverbRoom = verb("roomSize", "size"),
+            reverbWidth = verb("roomWidth", "width"),
+            reverbDamp = verb("dampening", "damping", "damp"),
+            reverbWet = verb("wet", "wetSignal"),
+            reverbDry = verb("dry", "drySignal"),
+            fetOn = on("fetCompressor"),
+            fetRealUnits = semantic,
+            fetThreshold = num("fetCompressor", "threshold"),
+            fetRatio = num("fetCompressor", "ratio"),
+            fetKnee = num("fetCompressor", "knee"),
+            fetAutoKnee = flag("fetCompressor", "autoKnee"),
+            fetGain = numAny("fetCompressor", "gain", "outputGain"),
+            fetAutoGain = flag("fetCompressor", "autoGain"),
+            fetAttack = num("fetCompressor", "attack"),
+            fetAutoAttack = flag("fetCompressor", "autoAttack"),
+            fetRelease = num("fetCompressor", "release"),
+            fetAutoRelease = flag("fetCompressor", "autoRelease"),
+            fetNoClip = flag("fetCompressor", "noClip"),
             ignoredOn = ignored,
         )
     }
@@ -441,14 +523,10 @@ object ViperImport {
     }
 
     private val FLAT_IGNORED = linkedMapOf(
-        "fetEnabled" to "Compressor FET",
         "mbcEnabled" to "Compressor multibanda do Viper",
-        "vseEnabled" to "Spectrum Extension",
         "diffSurroundEnabled" to "Differential Surround",
-        "reverbEnabled" to "Reverberação",
         "dynamicSystemEnabled" to "Dynamic System",
         "bassMonoEnabled" to "Bass Mono",
-        "tubeSimulatorEnabled" to "Simulador de válvula (Tube)",
         "analogxEnabled" to "AnalogX",
     )
 
@@ -458,6 +536,8 @@ object ViperImport {
         fun key(base: String) = if (speaker && base != "speakerOptEnabled") "spk" + base[0].uppercaseChar() + base.substring(1) else base
         fun on(base: String) = o.optBoolean(key(base), false)
         fun num(base: String) = o.numOrNull(key(base))
+        fun numAny(vararg bases: String): Double? = bases.firstNotNullOfOrNull { num(it) }
+        fun flag(base: String): Boolean? = key(base).takeIf { o.has(it) }?.let { o.optBoolean(it) }
 
         val ignored = buildList {
             if (on("ddcEnabled")) add(ddcName(o.optString(key("ddcDevice"))))
@@ -517,6 +597,28 @@ object ViperImport {
                 releases = numList(o.opt(key("dynamicEqReleases"))),
                 types = numList(o.opt(key("dynamicEqFilterTypes"))),
             ),
+            tubeOn = on("tubeSimulatorEnabled"),
+            vseOn = on("vseEnabled"),
+            vseRefHz = numAny("vseReferenceFrequency", "vseRefFrequency", "vseBarkFrequency"),
+            vseStrength = numAny("vseStrength", "vseExciter", "vseBarkConstant"),
+            reverbOn = on("reverbEnabled"),
+            reverbRoom = numAny("reverbRoomSize", "reverbSize"),
+            reverbWidth = numAny("reverbRoomWidth", "reverbWidth"),
+            reverbDamp = numAny("reverbDampening", "reverbDamping", "reverbDamp"),
+            reverbWet = numAny("reverbWet", "reverbWetSignal"),
+            reverbDry = numAny("reverbDry", "reverbDrySignal"),
+            fetOn = on("fetEnabled"),
+            fetThreshold = num("fetThreshold"),
+            fetRatio = num("fetRatio"),
+            fetKnee = num("fetKnee"),
+            fetAutoKnee = flag("fetAutoKnee"),
+            fetGain = num("fetGain"),
+            fetAutoGain = flag("fetAutoGain"),
+            fetAttack = num("fetAttack"),
+            fetAutoAttack = flag("fetAutoAttack"),
+            fetRelease = num("fetRelease"),
+            fetAutoRelease = flag("fetAutoRelease"),
+            fetNoClip = flag("fetNoClip"),
             ignoredOn = ignored,
         )
     }
@@ -868,6 +970,87 @@ object ViperImport {
             }
         }
 
+        // Simulador de válvula: no Viper só liga e desliga; vira o pronto "Clássico do Viper".
+        var tube = d.tube
+        if (v.tubeOn) {
+            tube = TubeSettings.VIPER_CLASSIC.copy(enabled = true)
+            notes += ImportNote(
+                ImportNote.Kind.OK,
+                "Tube Simulator virou o simulador de válvula com o pronto \"Clássico do Viper\". Só funciona no modo captura.",
+            )
+        }
+
+        // Spectrum Extension: começa na frequência de referência do Viper (modo manual).
+        var spectrumExtension = d.spectrumExtension
+        if (v.vseOn) {
+            val hzRaw = (v.vseRefHz ?: SpectrumExtensionSettings.VIPER_START_HZ.toDouble()).toFloat()
+            val hz = hzRaw.coerceIn(SpectrumExtensionSettings.MIN_START_HZ, SpectrumExtensionSettings.MAX_START_HZ)
+            val strength = (v.vseStrength ?: 10.0).coerceIn(0.0, 100.0)
+            spectrumExtension = SpectrumExtensionSettings(
+                enabled = true,
+                autoStart = false,
+                startHz = ((hz / 100).roundToInt() * 100).toFloat(),
+                intensity = ((strength / 100).toFloat() * 100).roundToInt() / 100f,
+                smooth = 0f,
+            )
+            val se = spectrumExtension
+            var txt = "Spectrum Extension virou a extensão de espectro: começa em ${fmt(se.startHz / 1000)} kHz, " +
+                "intensidade ${(se.intensity * 100).roundToInt()}%"
+            if (hz != hzRaw) txt += " (no Viper era ${hzRaw.roundToInt()} Hz)"
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "$txt. O gerador de agudos é outro, então o brilho fica parecido, não idêntico. " +
+                    "Experimente \"Começar em: Automático\". Só funciona no modo captura.",
+            )
+        }
+
+        // Reverberação: as duas são Freeverb, então os ajustes passam quase direto.
+        var reverb = d.reverb
+        if (v.reverbOn) {
+            fun pct(x: Double?, def: Double) = ((x ?: def) / 100).toFloat().coerceIn(0f, 1f).let { (it * 100).roundToInt() / 100f }
+            reverb = ReverbSettings(
+                enabled = true,
+                roomSize = pct(v.reverbRoom, 50.0),
+                amount = pct(v.reverbWet, 33.0),
+                damping = pct(v.reverbDamp, 50.0),
+                width = pct(v.reverbWidth, 100.0),
+                preDelayMs = 0f,
+                // No Viper o som original vai até o dobro (50 = sem mudança); aqui, até 1.
+                dry = ((v.reverbDry ?: 50.0) / 50).toFloat().coerceIn(0f, 1f).let { (it * 100).roundToInt() / 100f },
+                lowCutHz = ReverbSettings.MIN_LOW_CUT_HZ,
+                highCutHz = ReverbSettings.MAX_HIGH_CUT_HZ,
+            )
+            val r = reverb
+            val loud = (v.reverbDry ?: 50.0) > 50.5
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Reverberação: tamanho ${(r.roomSize * 100).roundToInt()}%, quantidade ${(r.amount * 100).roundToInt()}%, " +
+                    "abafamento ${(r.damping * 100).roundToInt()}%, largura ${(r.width * 100).roundToInt()}% " +
+                    "(cauda de ${fmt(r.decaySeconds())} s)" +
+                    (if (loud) "; o som original acima de 50% no Viper ficou em 100% aqui" else "") +
+                    ". Mesmo tipo de reverb, som bem parecido. Só funciona no modo captura.",
+            )
+        }
+
+        // Compressor FET
+        var fetCompressor = d.fetCompressor
+        if (v.fetOn) {
+            fetCompressor = fetFromViper(v)
+            val f = fetCompressor
+            val autos = buildList {
+                if (f.autoAttack) add("ataque")
+                if (f.autoRelease) add("liberação")
+                if (f.autoKnee) add("joelho")
+                if (f.autoGain) add("ganho")
+            }
+            notes += ImportNote(
+                ImportNote.Kind.APPROX,
+                "Compressor FET: limiar ${fmt(f.thresholdDb)} dB, razão ${f.ratio.roundToInt()}:1" +
+                    (if (autos.isNotEmpty()) ", automático em " + (if (autos.size == 1) autos[0] else autos.dropLast(1).joinToString(", ") + " e " + autos.last()) else "") +
+                    ". As escalas do Viper foram convertidas e podem não bater exatamente: confira ouvindo. Só funciona no modo captura.",
+            )
+        }
+
         // O que não tem equivalente
         v.ignoredOn.forEach { name ->
             val why = when {
@@ -890,16 +1073,64 @@ object ViperImport {
             psychoBass = psychoBass,
             clarity = clarity,
             stereoImage = stereoImage,
+            spectrumExtension = spectrumExtension,
+            tube = tube,
             convolver = convolver,
             surround = surround,
+            reverb = reverb,
             crossfeed = crossfeed,
             leveler = leveler,
+            fetCompressor = fetCompressor,
             compressor = d.compressor,
             speaker = speaker,
             output = output,
             limiter = limiter,
         )
         return settings to notes
+    }
+
+    /**
+     * Compressor FET do Viper -> do Resonare. Os presets antigos guardam tudo
+     * em % (0 a 100): limiar 100 = 0 dB e 0 = -60 dB; razão 0 = 1:1 e perto
+     * de 100 = 20:1; joelho e ganho até 24 dB; ataque e liberação em escala
+     * logarítmica. Com [Values.fetRealUnits], os números já são dB, razão e ms.
+     */
+    internal fun fetFromViper(v: Values): FetCompressorSettings {
+        val d = FetCompressorSettings()
+        val real = v.fetRealUnits
+        fun p(x: Double?) = x?.coerceIn(0.0, 100.0)?.div(100)
+        fun logMap(x: Double, min: Float, max: Float) = (min * (max / min).toDouble().pow(x)).toFloat()
+
+        val threshold = (if (real) v.fetThreshold?.toFloat() else p(v.fetThreshold)?.let { (-60 * (1 - it)).toFloat() })
+            ?: d.thresholdDb
+        val ratioRaw = (if (real) v.fetRatio?.toFloat() else p(v.fetRatio)?.let { (1 / (1 - it).coerceAtLeast(0.05)).toFloat() })
+            ?: d.ratio
+        // A tela só tem 2, 4, 8 e 20:1: fica o mais perto (em escala log).
+        val ratio = FetCompressorSettings.RATIOS.minBy { abs(ln(it / ratioRaw.coerceAtLeast(1f))) }
+        val knee = (if (real) v.fetKnee?.toFloat() else p(v.fetKnee)?.let { (it * FetCompressorSettings.MAX_KNEE_DB).toFloat() })
+            ?: d.kneeDb
+        val gain = (if (real) v.fetGain?.toFloat() else p(v.fetGain)?.let { (it * FetCompressorSettings.MAX_MAKEUP_DB).toFloat() })
+            ?: d.makeupDb
+        val attack = (if (real) v.fetAttack?.toFloat()
+        else p(v.fetAttack)?.let { logMap(it, FetCompressorSettings.MIN_ATTACK_MS, FetCompressorSettings.MAX_ATTACK_MS) }) ?: d.attackMs
+        val release = (if (real) v.fetRelease?.toFloat()
+        else p(v.fetRelease)?.let { logMap(it, FetCompressorSettings.MIN_RELEASE_MS, FetCompressorSettings.MAX_RELEASE_MS) }) ?: d.releaseMs
+
+        fun r2(x: Float) = (x * 100).roundToInt() / 100f
+        return FetCompressorSettings(
+            enabled = true,
+            thresholdDb = round1(threshold.coerceIn(FetCompressorSettings.MIN_THRESHOLD_DB, 0f)),
+            ratio = ratio,
+            kneeDb = round1(knee.coerceIn(0f, FetCompressorSettings.MAX_KNEE_DB)),
+            autoKnee = v.fetAutoKnee ?: true,
+            attackMs = r2(attack.coerceIn(FetCompressorSettings.MIN_ATTACK_MS, FetCompressorSettings.MAX_ATTACK_MS)),
+            autoAttack = v.fetAutoAttack ?: true,
+            releaseMs = release.coerceIn(FetCompressorSettings.MIN_RELEASE_MS, FetCompressorSettings.MAX_RELEASE_MS).roundToInt().toFloat(),
+            autoRelease = v.fetAutoRelease ?: true,
+            makeupDb = round1(gain.coerceIn(0f, FetCompressorSettings.MAX_MAKEUP_DB)),
+            autoGain = v.fetAutoGain ?: true,
+            noClip = v.fetNoClip ?: true,
+        )
     }
 
     private fun bassModeName(mode: Int) = when (mode) {

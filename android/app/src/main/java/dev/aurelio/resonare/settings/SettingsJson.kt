@@ -10,7 +10,13 @@ import dev.aurelio.resonare.audio.CrossfeedSettings
 import dev.aurelio.resonare.audio.DynamicBandSettings
 import dev.aurelio.resonare.audio.DynamicBandType
 import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.FetCompressorSettings
+import dev.aurelio.resonare.audio.FetDetection
 import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.ReverbSettings
+import dev.aurelio.resonare.audio.SpectrumExtensionSettings
+import dev.aurelio.resonare.audio.TubeCharacter
+import dev.aurelio.resonare.audio.TubeSettings
 import dev.aurelio.resonare.audio.SpatialBandSettings
 import dev.aurelio.resonare.audio.SpatialEqSettings
 import dev.aurelio.resonare.audio.SpatialRoom
@@ -102,6 +108,55 @@ object SettingsJson {
             put("intensity", s.psychoBass.intensity.toDouble())
             put("harmonics", s.psychoBass.harmonics)
             put("originalLevel", s.psychoBass.originalLevel.toDouble())
+        })
+        put("tube", JSONObject().apply {
+            val t = s.tube
+            put("enabled", t.enabled)
+            put("drive", t.drive.toDouble())
+            put("character", t.character.name.lowercase())
+            put("mix", t.mix.toDouble())
+            put("bias", t.bias.toDouble())
+            put("toneDb", t.toneDb.toDouble())
+            put("autoGain", t.autoGain)
+        })
+        put("spectrumExtension", JSONObject().apply {
+            val e = s.spectrumExtension
+            put("enabled", e.enabled)
+            put("autoStart", e.autoStart)
+            put("startHz", e.startHz.toDouble())
+            put("intensity", e.intensity.toDouble())
+            put("harmonics", e.harmonics)
+            put("smooth", e.smooth.toDouble())
+        })
+        put("fetCompressor", JSONObject().apply {
+            val f = s.fetCompressor
+            put("enabled", f.enabled)
+            put("thresholdDb", f.thresholdDb.toDouble())
+            put("ratio", f.ratio.toDouble())
+            put("allButtons", f.allButtons)
+            put("kneeDb", f.kneeDb.toDouble())
+            put("autoKnee", f.autoKnee)
+            put("attackMs", f.attackMs.toDouble())
+            put("autoAttack", f.autoAttack)
+            put("releaseMs", f.releaseMs.toDouble())
+            put("autoRelease", f.autoRelease)
+            put("makeupDb", f.makeupDb.toDouble())
+            put("autoGain", f.autoGain)
+            put("detection", f.detection.name.lowercase())
+            put("noClip", f.noClip)
+            put("mix", f.mix.toDouble())
+        })
+        put("reverb", JSONObject().apply {
+            val r = s.reverb
+            put("enabled", r.enabled)
+            put("roomSize", r.roomSize.toDouble())
+            put("amount", r.amount.toDouble())
+            put("damping", r.damping.toDouble())
+            put("width", r.width.toDouble())
+            put("preDelayMs", r.preDelayMs.toDouble())
+            put("dry", r.dry.toDouble())
+            put("lowCutHz", r.lowCutHz.toDouble())
+            put("highCutHz", r.highCutHz.toDouble())
         })
         put("stereoImage", JSONObject().apply {
             val st = s.stereoImage
@@ -426,6 +481,68 @@ object SettingsJson {
             )
         }
 
+        val tube = o.optJSONObject("tube").let { v ->
+            val td = d.tube
+            TubeSettings(
+                enabled = v.bool("enabled", td.enabled),
+                drive = v.float("drive", td.drive).clamp(0f, 1f),
+                character = TubeCharacter.entries.firstOrNull { it.name.lowercase() == v?.optString("character") } ?: td.character,
+                mix = v.float("mix", td.mix).clamp(0f, 1f),
+                bias = v.float("bias", td.bias).clamp(-1f, 1f),
+                toneDb = v.float("toneDb", td.toneDb).clamp(TubeSettings.MIN_TONE_DB, TubeSettings.MAX_TONE_DB),
+                autoGain = v.bool("autoGain", td.autoGain),
+            )
+        }
+
+        val spectrumExtension = o.optJSONObject("spectrumExtension").let { v ->
+            val ed = d.spectrumExtension
+            SpectrumExtensionSettings(
+                enabled = v.bool("enabled", ed.enabled),
+                autoStart = v.bool("autoStart", ed.autoStart),
+                startHz = v.float("startHz", ed.startHz).clamp(SpectrumExtensionSettings.MIN_START_HZ, SpectrumExtensionSettings.MAX_START_HZ),
+                intensity = v.float("intensity", ed.intensity).clamp(0f, 1f),
+                harmonics = (v?.optInt("harmonics", ed.harmonics) ?: ed.harmonics)
+                    .coerceIn(SpectrumExtensionSettings.MIN_HARMONICS, SpectrumExtensionSettings.MAX_HARMONICS),
+                smooth = v.float("smooth", ed.smooth).clamp(0f, 1f),
+            )
+        }
+
+        val fetCompressor = o.optJSONObject("fetCompressor").let { v ->
+            val fd = d.fetCompressor
+            FetCompressorSettings(
+                enabled = v.bool("enabled", fd.enabled),
+                thresholdDb = v.float("thresholdDb", fd.thresholdDb).clamp(FetCompressorSettings.MIN_THRESHOLD_DB, 0f),
+                ratio = v.float("ratio", fd.ratio).clamp(1f, FetCompressorSettings.MAX_RATIO),
+                allButtons = v.bool("allButtons", fd.allButtons),
+                kneeDb = v.float("kneeDb", fd.kneeDb).clamp(0f, FetCompressorSettings.MAX_KNEE_DB),
+                autoKnee = v.bool("autoKnee", fd.autoKnee),
+                attackMs = v.float("attackMs", fd.attackMs).clamp(FetCompressorSettings.MIN_ATTACK_MS, FetCompressorSettings.MAX_ATTACK_MS),
+                autoAttack = v.bool("autoAttack", fd.autoAttack),
+                releaseMs = v.float("releaseMs", fd.releaseMs).clamp(FetCompressorSettings.MIN_RELEASE_MS, FetCompressorSettings.MAX_RELEASE_MS),
+                autoRelease = v.bool("autoRelease", fd.autoRelease),
+                makeupDb = v.float("makeupDb", fd.makeupDb).clamp(0f, FetCompressorSettings.MAX_MAKEUP_DB),
+                autoGain = v.bool("autoGain", fd.autoGain),
+                detection = FetDetection.entries.firstOrNull { it.name.lowercase() == v?.optString("detection") } ?: fd.detection,
+                noClip = v.bool("noClip", fd.noClip),
+                mix = v.float("mix", fd.mix).clamp(0f, 1f),
+            )
+        }
+
+        val reverb = o.optJSONObject("reverb").let { v ->
+            val rd = d.reverb
+            ReverbSettings(
+                enabled = v.bool("enabled", rd.enabled),
+                roomSize = v.float("roomSize", rd.roomSize).clamp(0f, 1f),
+                amount = v.float("amount", rd.amount).clamp(0f, 1f),
+                damping = v.float("damping", rd.damping).clamp(0f, 1f),
+                width = v.float("width", rd.width).clamp(0f, 1f),
+                preDelayMs = v.float("preDelayMs", rd.preDelayMs).clamp(0f, ReverbSettings.MAX_PRE_DELAY_MS),
+                dry = v.float("dry", rd.dry).clamp(0f, 1f),
+                lowCutHz = v.float("lowCutHz", rd.lowCutHz).clamp(ReverbSettings.MIN_LOW_CUT_HZ, ReverbSettings.MAX_LOW_CUT_HZ),
+                highCutHz = v.float("highCutHz", rd.highCutHz).clamp(ReverbSettings.MIN_HIGH_CUT_HZ, ReverbSettings.MAX_HIGH_CUT_HZ),
+            )
+        }
+
         val stereoImage = o.optJSONObject("stereoImage").let { v ->
             val sd = d.stereoImage
             StereoImageSettings(
@@ -600,14 +717,18 @@ object SettingsJson {
             bass = bass,
             psychoBass = psychoBass,
             clarity = clarity,
+            spectrumExtension = spectrumExtension,
+            tube = tube,
             dialogue = dialogue,
             gameMode = gameMode,
             stereoImage = stereoImage,
             spatialEq = spatialEq,
             convolver = convolver,
             surround = surround,
+            reverb = reverb,
             crossfeed = crossfeed,
             leveler = leveler,
+            fetCompressor = fetCompressor,
             compressor = compressor,
             speaker = speaker,
             output = output,

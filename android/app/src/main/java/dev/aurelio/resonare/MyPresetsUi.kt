@@ -49,7 +49,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.aurelio.resonare.audio.DynamicEqSettings
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.FetCompressorSettings
+import dev.aurelio.resonare.audio.ReverbSettings
 import dev.aurelio.resonare.audio.SpatialEqSettings
+import dev.aurelio.resonare.audio.SpectrumExtensionSettings
+import dev.aurelio.resonare.audio.TubeSettings
 import dev.aurelio.resonare.settings.EffectKind
 import dev.aurelio.resonare.settings.EffectPreset
 import dev.aurelio.resonare.settings.EffectPresets
@@ -74,6 +78,10 @@ internal val Effect.kind: EffectKind?
         Effect.STEREO_IMAGE -> EffectKind.STEREO_IMAGE
         Effect.SPATIAL_EQ -> EffectKind.SPATIAL_EQ
         Effect.SPEAKER -> EffectKind.SPEAKER
+        Effect.TUBE -> EffectKind.TUBE
+        Effect.SPECTRUM_EXTENSION -> EffectKind.SPECTRUM_EXTENSION
+        Effect.FET_COMPRESSOR -> EffectKind.FET_COMPRESSOR
+        Effect.REVERB -> EffectKind.REVERB
         Effect.OUTPUT -> null
     }
 
@@ -105,11 +113,39 @@ private val SPATIAL_APP_PRESETS = SpatialEqSettings.PRESETS.map { p ->
     )
 }
 
+private val TUBE_APP_PRESETS = TubeSettings.PRESETS.map { p ->
+    AppPreset(p.label, p.group, p.about, isActive = { it.tube.preset() == p }, apply = { it.copy(tube = it.tube.withPreset(p)) })
+}
+
+private val SPECTRUM_APP_PRESETS = SpectrumExtensionSettings.PRESETS.map { p ->
+    AppPreset(
+        p.label, p.group, p.about,
+        isActive = { it.spectrumExtension.preset() == p },
+        apply = { it.copy(spectrumExtension = it.spectrumExtension.withPreset(p)) },
+    )
+}
+
+private val FET_APP_PRESETS = FetCompressorSettings.PRESETS.map { p ->
+    AppPreset(
+        p.label, p.group, p.about,
+        isActive = { it.fetCompressor.preset() == p },
+        apply = { it.copy(fetCompressor = it.fetCompressor.withPreset(p)) },
+    )
+}
+
+private val REVERB_APP_PRESETS = ReverbSettings.PRESETS.map { p ->
+    AppPreset(p.label, p.group, p.about, isActive = { it.reverb.preset() == p }, apply = { it.copy(reverb = it.reverb.withPreset(p)) })
+}
+
 /** Os prontos do app que entram na lista do efeito (vazio: a lista é só "Meus prontos"). */
 internal val Effect.appPresets: List<AppPreset>
     get() = when (this) {
         Effect.DYNAMIC_EQ -> DYNAMIC_APP_PRESETS
         Effect.SPATIAL_EQ -> SPATIAL_APP_PRESETS
+        Effect.TUBE -> TUBE_APP_PRESETS
+        Effect.SPECTRUM_EXTENSION -> SPECTRUM_APP_PRESETS
+        Effect.FET_COMPRESSOR -> FET_APP_PRESETS
+        Effect.REVERB -> REVERB_APP_PRESETS
         else -> emptyList()
     }
 

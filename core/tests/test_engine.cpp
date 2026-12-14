@@ -18,6 +18,10 @@
 #include "resonare/spectrum.hpp"
 #include "resonare/triple_buffer.hpp"
 
+// Os motores dos testes ficam no heap (std::make_unique): cada um tem ~160 KB
+// e, com os sanitizers (que não reaproveitam a pilha entre blocos), as funções
+// com muitos motores estouravam a pilha padrão.
+
 // Conta alocações para provar que process()/set*() não alocam.
 static std::atomic<long> gAllocations{0};
 void* operator new(std::size_t n) {
@@ -233,20 +237,23 @@ void testStereoPsychoDynamic() {
         return p;
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setStereoImage(imaging(1, 1, 1));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         check(std::fabs(toDb(l / 0.3)) < 0.05 && std::fabs(toDb(r / 0.1)) < 0.05,
               "imagem estéreo em 100%: volume de cada canal igual ao original");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setStereoImage(imaging(0, 0, 0));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         check(std::fabs(l - 0.2) < 0.003 && std::fabs(r - 0.2) < 0.003, "imagem estéreo em 0%: vira mono (média dos canais)");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setStereoImage(imaging(2, 2, 2));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         std::printf("        largura 200%%: L %.3f R %.3f (entrada 0,3 / 0,1)\n", l, r);
@@ -255,7 +262,8 @@ void testStereoPsychoDynamic() {
         check(std::fabs(ml - 0.25) < 0.002 && std::fabs(mr - 0.25) < 0.002, "imagem estéreo: som mono (centro) não muda");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setStereoImage(imaging(0, 1, 1.5));
         const auto [l1, r1] = stereoPeak(e, 50, 0.3, 0.1);
         const auto [l2, r2] = stereoPeak(e, 1000, 0.3, 0.1);
@@ -268,13 +276,15 @@ void testStereoPsychoDynamic() {
     }
     {
         // Ligar e mudar a largura no meio da música, sem estalo (seno mono: só o passa-tudo muda).
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const double on = clickPeak(e, [&](resonare::Engine& en) { en.setStereoImage(imaging(0, 1.8, 2)); });
         std::printf("        ligar a imagem estéreo: estalo %.2e\n", on);
         check(on < 1e-4, "ligar a imagem estéreo sem estalo");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         runSine(e, 500, 0.3, 0.3, 96000);
         const float mono = e.stereoCorrelation();
         runSine(e, 500, 0.3, -0.3, 96000);
@@ -301,7 +311,8 @@ void testStereoPsychoDynamic() {
         return p;
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setPsychoBass(psycho(100, 1.0, 3, 1.0));
         const auto buf = runSine(e, 50, 0.25, 0.25);
         const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 50);
@@ -313,7 +324,9 @@ void testStereoPsychoDynamic() {
         check(h2 > 0.08 && h3 > 0.03, "grave psicoacústico: gera o 2º e o 3º harmônicos");
         check(h4 < h3 * 0.3, "grave psicoacústico: ordem 3 não gera o 4º harmônico");
 
-        resonare::Engine q(kRate, 2);
+        auto qPtr = std::make_unique<resonare::Engine>(kRate, 2);
+
+        resonare::Engine& q = *qPtr;
         q.setPsychoBass(psycho(100, 1.0, 3, 1.0));
         const auto quiet = runSine(q, 50, 0.025, 0.025);
         const double h2q = toneAmp(quiet, 2, 0, 24000, 48000, 100);
@@ -321,7 +334,8 @@ void testStereoPsychoDynamic() {
         check(std::fabs(h2 / h2q - 10.0) < 1.0, "grave psicoacústico: harmônicos acompanham o volume do grave (linear)");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setPsychoBass(psycho(120, 0.6, 2, 0.0));
         const auto buf = runSine(e, 50, 0.25, 0.25);
         const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 50);
@@ -332,10 +346,12 @@ void testStereoPsychoDynamic() {
         check(h2 > 0.05 && h3 < h2 * 0.1, "grave psicoacústico: ordem 2 gera só a oitava");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setPsychoBass(psycho(100, 1.0, 5, 1.0));
         check(std::fabs(toDb(rmsAfter(e, 2000))) < 0.05, "grave psicoacústico: agudos intactos");
-        resonare::Engine c(kRate, 2);
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
         const double on = clickPeak(c, [&](resonare::Engine& en) { en.setPsychoBass(psycho(150, 1.0, 4, 0.5)); });
         std::printf("        ligar o grave psicoacústico: estalo %.2e\n", on);
         check(on < 1e-4, "ligar o grave psicoacústico sem estalo");
@@ -373,11 +389,13 @@ void testStereoPsychoDynamic() {
         return b;
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 1.0, -30, -6)}));
         const double loud = toDb(rmsAfter(e, 1000));
         const double meter = e.dynamicEqGainDb(0);
-        resonare::Engine q(kRate, 2);
+        auto qPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& q = *qPtr;
         q.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 1.0, -30, -6)}));
         const auto quiet = runSine(q, 1000, 0.01, 0.01);
         const double quietDb = toDb(toneAmp(quiet, 2, 0, 24000, 48000, 1000) / 0.01);
@@ -387,7 +405,8 @@ void testStereoPsychoDynamic() {
     }
     {
         // A banda age só na sua faixa: grave junto de um 1 kHz forte não muda.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDynamicEq(dyn({band(DynamicBandType::Peak, 1000, 2.0, -30, -9)}));
         std::vector<float> buf(48000 * 2);
         for (std::size_t i = 0; i < 48000; ++i) {
@@ -400,12 +419,14 @@ void testStereoPsychoDynamic() {
         check(toDb(a1k / 0.3) < -8.0 && std::fabs(toDb(a100 / 0.2)) < 0.3, "EQ dinâmico: corta só a faixa da banda");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDynamicEq(dyn({band(DynamicBandType::LowShelf, 150, 0.7, -30, 6, true)}));
         const auto quiet = runSine(e, 40, 0.005, 0.005);
         const double quietDb = toDb(toneAmp(quiet, 2, 0, 24000, 48000, 40) / 0.005);
         const double loudDb = toDb(rmsAfter(e, 40));
-        resonare::Engine h(kRate, 2);
+        auto hPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& h = *hPtr;
         h.setDynamicEq(dyn({band(DynamicBandType::HighShelf, 5000, 0.7, -30, -8)}));
         const double hiDb = toDb(rmsAfter(h, 12000));
         std::printf("        prateleira de graves abaixo de -30: fraco %+.2f dB, forte %+.2f dB; agudos forte %+.2f dB\n",
@@ -416,7 +437,8 @@ void testStereoPsychoDynamic() {
     {
         // Ataque: com 1 ms a banda já age em 20 ms; com 200 ms, quase nada.
         auto after20ms = [&](double attack) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             auto b = band(DynamicBandType::Peak, 1000, 1.0, -30, -12);
             b.attackMs = attack;
             e.setDynamicEq(dyn({b}));
@@ -429,17 +451,20 @@ void testStereoPsychoDynamic() {
     }
     {
         // Trocar o tipo, a frequência e ligar com a banda agindo: sem estalo.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -30, -9)}));
         const double type = clickPeak(e, [&](resonare::Engine& en) {
             en.setDynamicEq(dyn({band(DynamicBandType::LowShelf, 700, 1.0, -30, -9)}));
         });
-        resonare::Engine f(kRate, 2);
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
         f.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -30, -9)}));
         const double freq = clickPeak(f, [&](resonare::Engine& en) {
             en.setDynamicEq(dyn({band(DynamicBandType::Peak, 900, 3.0, -40, -12), band(DynamicBandType::HighShelf, 6000, 1, -40, -6)}));
         });
-        resonare::Engine g(kRate, 2);
+        auto gPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& g = *gPtr;
         const double on = clickPeak(g, [&](resonare::Engine& en) { en.setDynamicEq(dyn({band(DynamicBandType::Peak, 500, 1.0, -40, -12)})); });
         std::printf("        EQ dinâmico: estalo trocando tipo %.2e, frequência %.2e, ligando %.2e\n", type, freq, on);
         check(type < 1e-4 && freq < 1e-4 && on < 1e-4, "EQ dinâmico: mudanças sem estalo");
@@ -463,7 +488,8 @@ void testStereoPsychoDynamic() {
     }
     {
         // Tudo ligado (8 bandas dinâmicas): folga de tempo real e sem alocação.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::DynamicEqParams p;
         p.enabled = true;
         for (std::size_t i = 0; i < resonare::DynamicEq::kMaxBands; ++i) {
@@ -544,21 +570,24 @@ void testSpatialEq() {
         return NoiseStats{lr / std::sqrt(ll * rr), std::sqrt(ll / cnt), std::sqrt(rr / cnt)};
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialEq(spatial({band(1000, 1, 0, 0), band(5000, 2, 0, 0)}));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         check(std::fabs(toDb(l / 0.3)) < 0.02 && std::fabs(toDb(r / 0.1)) < 0.02,
               "EQ espacial com ganho 0 e profundidade normal: som original");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialEq(spatial({band(1000, 1, 6, 0)}));
         const double at = toDb(peakAfter(e, 1000)), far = toDb(peakAfter(e, 60));
         check(std::fabs(at - 6.0) < 0.2 && std::fabs(far) < 0.3, "EQ espacial: ganho +6 dB na banda, 60 Hz intocado");
     }
     {
         // Perto: os lados da região caem (1 - 0,85), o meio fica.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialEq(spatial({band(1000, 1, 0, -1)}));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         std::printf("        perto máximo em 1 kHz: L %.4f R %.4f (entrada 0,3 / 0,1)\n", l, r);
@@ -570,14 +599,16 @@ void testSpatialEq() {
     }
     {
         // Longe sem sala montada: só o som direto da região cai (1 - 0,6 = -8 dB).
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialEq(spatial({band(1000, 1, 0, 1)}));
         const double at = toDb(peakAfter(e, 1000));
         std::printf("        longe sem sala: %.2f dB em 1 kHz\n", at);
         check(std::fabs(at - toDb(0.4)) < 0.1, "EQ espacial: longe abaixa o som direto da região");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         check(e.setSpatialRoom(resonare::SpatialRoom::Medium) == resonare::ImpulseStatus::Ok &&
                   e.spatialRoomLength() > 4800,
               "EQ espacial: sala virtual montada");
@@ -599,7 +630,8 @@ void testSpatialEq() {
         check(std::isfinite(large.corr) && large.corr < 0.95, "EQ espacial: sala grande tocando");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialRoom(resonare::SpatialRoom::Medium);
         const double on = clickPeak(e, [&](resonare::Engine& en) {
             en.setSpatialEq(spatial({band(500, 1, 4, -0.8), band(3000, 1, -3, 1)}));
@@ -614,7 +646,8 @@ void testSpatialEq() {
     }
     {
         // Mono: só o ganho vale, a profundidade é ignorada.
-        resonare::Engine e(kRate, 1);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 1);
+        resonare::Engine& e = *ePtr;
         e.setSpatialRoom(resonare::SpatialRoom::Medium);
         e.setSpatialEq(spatial({band(1000, 1, 6, 1)}));
         std::vector<float> buf(48000);
@@ -636,7 +669,8 @@ void testSpatialEq() {
     }
     {
         // 6 bandas, sala grande: folga de tempo real e sem alocação.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setSpatialRoom(resonare::SpatialRoom::Large);
         std::vector<SpatialBand> bands;
         for (int i = 0; i < 6; ++i) bands.push_back(band(80.0 * std::pow(2.5, i), 1.0, i % 2 ? 3.0 : -2.0, i % 2 ? 0.8 : -0.6));
@@ -695,7 +729,8 @@ void testSurround() {
     // 1) Modo simples (modelo de cabeça), sem sala: só a caixa esquerda tocando
     //    chega mais forte no ouvido esquerdo e mais fraca (e atrasada) no direito.
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         SurroundDesign d;
         d.reverb = 0.0;
         check(e.setSurroundDesign(d) == resonare::ImpulseStatus::Ok && e.surroundLength() > 0,
@@ -709,7 +744,8 @@ void testSurround() {
         check(ild > 4.0 && ild < 20.0, "surround: caixa esquerda soa mais forte no ouvido esquerdo, mas chega no direito");
 
         // Atraso entre os ouvidos (ITD) com um impulso.
-        resonare::Engine e2(kRate, 2);
+        auto e2Ptr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e2 = *e2Ptr;
         e2.setSurroundDesign(d);
         e2.setSurround(sp);
         std::vector<float> warm(4800 * 2, 0.0f);
@@ -730,7 +766,8 @@ void testSurround() {
     //    e lados iguais; mono (L = R) continua no centro.
     {
         for (double reverb : {0.0, 0.35, 1.0}) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             SurroundDesign d;
             d.reverb = reverb;
             d.roomSize = reverb;
@@ -743,7 +780,8 @@ void testSurround() {
             std::printf("        sala %.2f: volume %+.2f dB, E/D %+.2f dB\n", reverb, db, side);
             check(std::fabs(db) < 3.0 && std::fabs(side) < 0.5, "surround: estéreo comum mantém o volume e o equilíbrio");
         }
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         SurroundDesign d;
         e.setSurroundDesign(d);
         SurroundParams sp;
@@ -765,7 +803,8 @@ void testSurround() {
     }
     // 3) Fonte "HRTF" sem nenhuma carregada: avisa e passa o som como está.
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         SurroundDesign d;
         d.source = SurroundSource::Hrtf;
         check(e.setSurroundDesign(d) == resonare::ImpulseStatus::NoHrtf, "surround: HRTF de arquivo sem arquivo avisa");
@@ -797,7 +836,8 @@ void testSurround() {
     }
     // 4) Sem estalo: ligar e mudar a geometria tocando.
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         SurroundDesign d;
         e.setSurroundDesign(d);
         const double on = clickPeak(e, [&](resonare::Engine& en) {
@@ -816,7 +856,8 @@ void testSurround() {
     }
     // 5) process() não aloca, e roda em tempo real com a sala grande.
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         SurroundDesign d;
         d.roomSize = 1.0;
         d.reverb = 1.0;
@@ -966,7 +1007,8 @@ void testConvolver() {
         {
             std::vector<float> h(44100, 0.0f);
             h[0] = 1.0f;
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             check(e.setConvolverImpulse(h.data(), h.size(), 1, 44100.0) == resonare::ImpulseStatus::Ok,
                   "convolver: aceita IR de 44,1 kHz");
             std::printf("        dirac de 1 s a 44,1 kHz virou %zu amostras a 48 kHz\n", e.convolverLength());
@@ -980,7 +1022,8 @@ void testConvolver() {
         }
         // 4) No motor: ligado sem IR não muda nada; mix 0 = original.
         {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::ConvolverParams cp;
             cp.enabled = true;
             e.setConvolver(cp);
@@ -1010,7 +1053,8 @@ void testConvolver() {
             const auto other = noise(24000, 4.0);
             double worst = 0;
             {
-                resonare::Engine e(kRate, 2);
+                auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+                resonare::Engine& e = *ePtr;
                 e.setConvolverImpulse(room.data(), room.size(), 1, kRate);
                 worst = std::fmax(worst, clickPeak(e, [&](resonare::Engine& en) {
                     resonare::ConvolverParams cp;
@@ -1021,7 +1065,8 @@ void testConvolver() {
             std::printf("        ligar o convolver: estalo %.2e\n", worst);
             check(worst < 1e-4, "ligar o convolver sem estalo");
             {
-                resonare::Engine e(kRate, 2);
+                auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+                resonare::Engine& e = *ePtr;
                 e.setConvolverImpulse(room.data(), room.size(), 1, kRate);
                 resonare::ConvolverParams cp;
                 cp.enabled = true;
@@ -1041,7 +1086,8 @@ void testConvolver() {
         }
         // 6) process() não aloca nem libera nada, mesmo trocando de IR.
         {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             std::vector<float> buf(960 * 2, 0.1f);
             const auto a = noise(30000, 4.0), b = noise(9000, 4.0);
             resonare::ConvolverParams cp;
@@ -1064,7 +1110,8 @@ void testConvolver() {
         }
         // 7) Threads: interface trocando de IR sem parar enquanto o áudio roda.
         {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::ConvolverParams cp;
             cp.enabled = true;
             e.setConvolver(cp);
@@ -1089,7 +1136,8 @@ void testConvolver() {
             std::vector<float> h(len * 4);
             for (std::size_t i = 0; i < len; ++i)
                 for (std::size_t c = 0; c < 4; ++c) h[i * 4 + c] = static_cast<float>(uni(rng) * std::exp(-5.0 * double(i) / len));
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             const auto t0 = std::chrono::steady_clock::now();
             e.setConvolverImpulse(h.data(), len, 4, kRate);
             const double prepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -1190,7 +1238,8 @@ void testLoudnessDialogueGame() {
     };
     {
         // Entre músicas: uma baixa (-30 LUFS) e uma alta (-8 LUFS) terminam no alvo.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LevelerParams p;
         p.enabled = true;
         p.targetDb = -16.0;
@@ -1211,7 +1260,8 @@ void testLoudnessDialogueGame() {
     }
     {
         // Susto: depois de música baixa (ganho alto), entra algo muito alto.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LevelerParams p;
         p.enabled = true;
         p.speedDbPerS = 3.0;
@@ -1234,7 +1284,8 @@ void testLoudnessDialogueGame() {
     {
         // Dinâmica dentro da música: trechos de 400 ms alternando 12 dB.
         auto spread = [&](resonare::LevelerWindow w) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::LevelerParams p;
             p.enabled = true;
             p.speedDbPerS = 3.0;
@@ -1290,7 +1341,8 @@ void testLoudnessDialogueGame() {
         return std::make_pair(toneAmp(buf, 2, 0, 72000, 96000, probe), toneAmp(buf, 2, 1, 72000, 96000, probe));
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDialogue(dialogue(1.0, 0.0, false));
         const auto [l, r] = runMix(e, {{2500.0, 0.05, 0.05}}, 2500.0);
         std::printf("        diálogo (sempre): 2,5 kHz no centro %+.1f dB\n", toDb(l / 0.05));
@@ -1298,18 +1350,21 @@ void testLoudnessDialogueGame() {
     }
     {
         // Voz no centro (500 Hz + 2,5 kHz): o adaptativo detecta e realça.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDialogue(dialogue(1.0, 0.0, true));
         const auto [l, r] = runMix(e, {{500.0, 0.1, 0.1}, {2500.0, 0.03, 0.03}}, 2500.0);
         (void)r;
         const float act = e.dialogueActivity();
         // Grave forte no centro (música): quase nada.
-        resonare::Engine f(kRate, 2);
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
         f.setDialogue(dialogue(1.0, 0.0, true));
         const auto [l2, r2] = runMix(f, {{60.0, 0.3, 0.3}, {2500.0, 0.02, 0.02}}, 2500.0);
         (void)r2;
         // Som largo (só nos lados): também não é diálogo.
-        resonare::Engine g(kRate, 2);
+        auto gPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& g = *gPtr;
         g.setDialogue(dialogue(1.0, 0.0, true));
         const auto [l3, r3] = runMix(g, {{500.0, 0.1, -0.1}, {2500.0, 0.03, -0.03}}, 2500.0);
         (void)r3;
@@ -1321,16 +1376,19 @@ void testLoudnessDialogueGame() {
     }
     {
         // Abaixar o fundo: lados (700 Hz) descem ~8 dB com voz no centro.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setDialogue(dialogue(0.0, 1.0, true));
         const auto [l, r] = runMix(e, {{500.0, 0.1, 0.1}, {2500.0, 0.03, 0.03}, {700.0, 0.01, -0.01}}, 700.0);
         std::printf("        diálogo: fundo (lados) %+.1f dB\n", toDb(l / 0.01));
         check(std::fabs(toDb(l / 0.01) + 7.96) < 0.6 && std::fabs(l - r) < 1e-3, "diálogo: abaixa o fundo (lados) com voz no centro");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const double on = clickPeak(e, [&](resonare::Engine& en) { en.setDialogue(dialogue(1.0, 1.0, true)); });
-        resonare::Engine f(kRate, 1);
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 1);
+        resonare::Engine& f = *fPtr;
         f.setDialogue(dialogue(1.0, 0.0, false));
         float mono[4800];
         for (int i = 0; i < 4800; ++i) mono[i] = static_cast<float>(0.05 * std::sin(2 * kPi * 2500 * i / kRate));
@@ -1360,7 +1418,8 @@ void testLoudnessDialogueGame() {
         return p;
     };
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setGameMode(game(0, 0, 0, 0));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         const auto [l2, r2] = stereoPeak(e, 150, 0.3, 0.1);
@@ -1369,7 +1428,8 @@ void testLoudnessDialogueGame() {
               "modo jogo zerado: volume igual ao original (só fase)");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setGameMode(game(0, 1, 0, 0));
         const auto [l, r] = stereoPeak(e, 50, 0.5, 0.5);
         (void)r;
@@ -1381,15 +1441,18 @@ void testLoudnessDialogueGame() {
         check(std::fabs(toDb(m / 0.5)) < 0.5, "modo jogo: segurar explosões não mexe nos médios");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setGameMode(game(0, 0, 1, 0));
         const auto [l, r] = stereoPeak(e, 800, 0.005, 0.005, 96000);
         (void)r;
-        resonare::Engine f(kRate, 2);
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
         f.setGameMode(game(0, 0, 1, 0));
         const auto [l2, r2] = stereoPeak(f, 800, 0.3, 0.3, 96000);
         (void)r2;
-        resonare::Engine g(kRate, 2);
+        auto gPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& g = *gPtr;
         g.setGameMode(game(0, 0, 1, 0));
         const auto [l3, r3] = stereoPeak(g, 800, 0.0001, 0.0001, 96000);
         (void)r3;
@@ -1400,11 +1463,13 @@ void testLoudnessDialogueGame() {
     }
     {
         // Passos: presença fixa num som contínuo; realce maior no "toc".
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setGameMode(game(1, 0, 0, 0));
         const auto [l, r] = stereoPeak(e, 5000, 0.1, 0.1);
         (void)r;
-        resonare::Engine f(kRate, 2);
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
         f.setGameMode(game(1, 0, 0, 0));
         std::vector<float> buf(480 * 2);
         float maxMeter = 0.0f;
@@ -1424,7 +1489,8 @@ void testLoudnessDialogueGame() {
         check(maxMeter > 6.0, "modo jogo: realce maior nos transientes (passos)");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setGameMode(game(0, 0, 0, 1));
         const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
         const auto [l2, r2] = stereoPeak(e, 60, 0.3, 0.1);
@@ -1433,7 +1499,8 @@ void testLoudnessDialogueGame() {
         check(std::fabs(l2 - 0.3) < 0.01 && std::fabs(r2 - 0.1) < 0.01, "modo jogo: posição não mexe nos graves");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const double on = clickPeak(e, [&](resonare::Engine& en) { en.setGameMode(game(1, 1, 1, 1)); });
         std::printf("        ligar o modo jogo: estalo %.2e\n", on);
         check(on < 1e-4, "ligar o modo jogo sem estalo");
@@ -1456,7 +1523,8 @@ void testLoudnessDialogueGame() {
     }
     {
         // Os três ligados (com o nivelador): folga de tempo real e sem alocação.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LevelerParams lv;
         lv.enabled = true;
         e.setLeveler(lv);
@@ -1597,29 +1665,377 @@ void testSpectrum() {
     }
 }
 
+// Pacote Viper: simulador de válvula, extensão de espectro, compressor FET e
+// reverberação.
+void testViperPack() {
+    // ----------------------------------------------------- simulador de válvula
+    auto tube = [](double drive, resonare::TubeCharacter c, double mix = 1.0) {
+        resonare::TubeParams p;
+        p.enabled = true;
+        p.drive = drive;
+        p.character = c;
+        p.mix = mix;
+        return p;
+    };
+    using TC = resonare::TubeCharacter;
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setTube(tube(0.8, TC::Warm, 0.0));
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.1, "válvula com mistura 0%: volume igual ao original");
+        auto wPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& w = *wPtr;
+        w.setTube(tube(0.6, TC::Warm));
+        const auto buf = runSine(w, 1000, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 1000);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 2000);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 3000);
+        std::printf("        válvula quente 60%% (1 kHz a -12 dBFS): fundamental %.3f, 2ª %.4f, 3ª %.4f\n", f1, h2, h3);
+        check(std::fabs(toDb(f1 / 0.25)) < 1.5, "válvula: volume automático mantém o nível de referência");
+        check(h2 / f1 > 0.01, "válvula quente: gera a 2ª harmônica (pares)");
+        auto gPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& g = *gPtr;
+        g.setTube(tube(0.6, TC::Gritty));
+        const auto bg = runSine(g, 1000, 0.25, 0.25);
+        const double g1 = toneAmp(bg, 2, 0, 24000, 48000, 1000);
+        const double g2 = toneAmp(bg, 2, 0, 24000, 48000, 2000);
+        const double g3 = toneAmp(bg, 2, 0, 24000, 48000, 3000);
+        std::printf("        válvula rasgada 60%%: fundamental %.3f, 2ª %.4f, 3ª %.4f\n", g1, g2, g3);
+        check(g3 / g1 > h3 / f1 && g2 / g1 < h2 / f1, "válvula: rasgado tem mais ímpares e menos pares que quente");
+        // Aliasing: 9 kHz forte; a 3ª (27 kHz) voltaria em 21 kHz e a 5ª (45 kHz) em 3 kHz.
+        auto aPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& a = *aPtr;
+        a.setTube(tube(1.0, TC::Gritty));
+        const auto ba = runSine(a, 9000, 0.5, 0.5);
+        const double a1 = toneAmp(ba, 2, 0, 24000, 48000, 9000);
+        // A 3ª (27 kHz) volta em 21 kHz, a 5ª (45 kHz) em 3 kHz, a 7ª (63 kHz) em 15 kHz.
+        const double al3 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 3000) / a1);
+        const double al15 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 15000) / a1);
+        const double al21 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 21000) / a1);
+        std::printf("        válvula no máximo, 9 kHz: aliasing em 3 kHz %.1f dB, 15 kHz %.1f dB, 21 kHz %.1f dB\n", al3,
+                    al15, al21);
+        // Caso extremo (agudo forte com o rasgado no máximo, curva quase quadrada).
+        check(al3 < -40.0 && al15 < -30.0, "válvula: sobreamostragem + ADAA seguram o aliasing");
+        const auto hd = resonare::TubeSimulator::harmonicsDb(tube(0.6, TC::Warm), 0.25);
+        std::printf("        medidor de harmônicos (quente 60%%): 2ª %.1f, 3ª %.1f, 4ª %.1f, 5ª %.1f dB\n", hd[0], hd[1],
+                    hd[2], hd[3]);
+        check(std::fabs(hd[0] - toDb(h2 / f1)) < 3.0, "válvula: medidor de harmônicos bate com o som");
+        const auto silent = resonare::TubeSimulator::harmonicsDb(tube(0.6, TC::Warm), 0.0);
+        check(silent[0] <= -119.0, "válvula: medidor sem som mostra nada");
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setTube(tube(0.3, TC::Soft)); });
+        std::printf("        ligar a válvula: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a válvula sem estalo");
+    }
+
+    // ---------------------------------------------------- extensão de espectro
+    auto ext = [](bool autoStart, double start, double intensity) {
+        resonare::SpectrumExtensionParams p;
+        p.enabled = true;
+        p.autoStart = autoStart;
+        p.startHz = start;
+        p.intensity = intensity;
+        p.harmonics = 2;
+        p.smooth = 0.0;
+        return p;
+    };
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setSpectrumExtension(ext(false, 8000, 1.0));
+        const auto buf = runSine(e, 6000, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 6000);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 12000);
+        std::printf("        extensão (início 8 kHz): 6 kHz %.3f gera 12 kHz %.4f\n", f1, h2);
+        check(std::fabs(f1 - 0.25) < 0.01 && h2 > 0.02, "extensão de espectro: recria agudo acima do início");
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.05, "extensão de espectro: médios intactos");
+        auto zPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& z = *zPtr;
+        z.setSpectrumExtension(ext(false, 8000, 0.0));
+        const auto bz = runSine(z, 6000, 0.25, 0.25);
+        check(toneAmp(bz, 2, 0, 24000, 48000, 12000) < 1e-4, "extensão de espectro: intensidade 0 não muda nada");
+    }
+    {
+        // "Música" de ruído (300 senos de fase aleatória) que acaba em 15,5 kHz,
+        // como um MP3 (acima do corte não sobra nada), e outra até 21 kHz.
+        auto noiseRun = [](resonare::Engine& e, bool cut) {
+            std::mt19937 rng(11);
+            const double top = cut ? 15500.0 : 21000.0;
+            std::uniform_real_distribution<double> fr(50.0, top), ph(0.0, 2 * kPi);
+            constexpr int kSines = 300;
+            std::vector<double> c(kSines), s(kSines), re(kSines * 2), im(kSines * 2);
+            for (int k = 0; k < kSines; ++k) {
+                const double w = 2 * kPi * fr(rng) / kRate;
+                c[k] = std::cos(w);
+                s[k] = std::sin(w);
+                for (int ch = 0; ch < 2; ++ch) {
+                    const double p0 = ph(rng);
+                    re[2 * k + ch] = std::cos(p0);
+                    im[2 * k + ch] = std::sin(p0);
+                }
+            }
+            std::vector<float> buf(480 * 2);
+            for (int b = 0; b < 600; ++b) {  // 6 s
+                for (std::size_t i = 0; i < 480; ++i) {
+                    double out[2] = {0.0, 0.0};
+                    for (int k = 0; k < kSines; ++k) {
+                        for (int ch = 0; ch < 2; ++ch) {
+                            double& r = re[2 * k + ch];
+                            double& m = im[2 * k + ch];
+                            const double nr = r * c[k] - m * s[k];
+                            m = r * s[k] + m * c[k];
+                            r = nr;
+                            out[ch] += m;
+                        }
+                    }
+                    buf[2 * i] = static_cast<float>(out[0] * 0.01);
+                    buf[2 * i + 1] = static_cast<float>(out[1] * 0.01);
+                }
+                e.process(buf.data(), 480);
+            }
+        };
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setSpectrumExtension(ext(true, 7600, 0.3));
+        noiseRun(e, true);
+        const float cutoff = e.spectrumCutoffHz();
+        const float start = e.spectrumStartHz();
+        std::printf("        extensão automática, ruído cortado em 15,5 kHz: corte %.0f Hz, início %.0f Hz\n", cutoff, start);
+        check(cutoff > 14500.0f && cutoff < 17500.0f, "extensão de espectro: detecta o corte do codec");
+        check(std::fabs(start - cutoff / 2.0f) < 300.0f, "extensão de espectro: automático começa em corte/2");
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
+        f.setSpectrumExtension(ext(true, 7600, 0.3));
+        noiseRun(f, false);
+        std::printf("        ruído completo: corte %.0f Hz, início %.0f Hz\n", f.spectrumCutoffHz(), f.spectrumStartHz());
+        check(f.spectrumCutoffHz() == 0.0f && std::fabs(f.spectrumStartHz() - 7600.0f) < 1.0f,
+              "extensão de espectro: sem corte, começa no manual");
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setSpectrumExtension(ext(false, 8000, 0.5)); });
+        std::printf("        ligar a extensão de espectro: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar a extensão de espectro sem estalo");
+    }
+
+    // ----------------------------------------------------------- compressor FET
+    auto fet = [](double thr, double ratio) {
+        resonare::FetCompressorParams p;
+        p.enabled = true;
+        p.thresholdDb = thr;
+        p.ratio = ratio;
+        p.autoKnee = false;
+        p.kneeDb = 0.0;
+        p.attackMs = 0.1;
+        p.autoAttack = false;
+        p.releaseMs = 100.0;
+        p.autoRelease = false;
+        p.autoGain = false;
+        p.makeupDb = 0.0;
+        p.detection = resonare::FetDetection::Peak;
+        p.noClip = false;
+        p.mix = 1.0;
+        return p;
+    };
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setFetCompressor(fet(-20.0, 4.0));
+        // Seno de pico -6 dBFS: 14 dB acima do limiar, 4:1 -> -10,5 dB.
+        const auto [l, r] = stereoPeak(e, 100, 0.5, 0.5);
+        std::printf("        FET -20 dB 4:1, seno -6 dBFS: saída %.4f (%.2f dB), medidor %.2f dB\n", l,
+                    toDb(l / 0.5), e.fetReductionDb());
+        check(std::fabs(toDb(l / 0.5) + 10.5) < 0.6, "FET: redução de ganho segue limiar e razão");
+        check(std::fabs(e.fetReductionDb() + 10.5f) < 0.6f, "FET: medidor de redução");
+        check(std::fabs(e.fetInputDb() + 6.0f) < 0.2f, "FET: medidor de entrada");
+        const auto [ql, qr] = stereoPeak(e, 100, 0.05, 0.05);
+        check(std::fabs(toDb(ql / 0.05)) < 0.1, "FET: abaixo do limiar não mexe");
+        auto par = fet(-20.0, 4.0);
+        par.mix = 0.5;
+        e.setFetCompressor(par);
+        const auto [pl, pr] = stereoPeak(e, 100, 0.5, 0.5);
+        const double expect = 0.5 * (0.5 + 0.5 * std::pow(10.0, -10.5 / 20.0));
+        std::printf("        mistura 50%%: %.4f (esperado %.4f)\n", pl, expect);
+        check(std::fabs(pl - expect) < 0.01, "FET: compressão paralela (mistura)");
+        check(std::fabs(resonare::FetCompressor::autoMakeupDb(-20.0, 4.0, 4.5) - 7.5) < 1e-9,
+              "FET: ganho automático devolve metade da redução em 0 dBFS");
+        auto all = fet(-20.0, 4.0);
+        all.allButtons = true;
+        e.setFetCompressor(all);
+        const auto [al, ar] = stereoPeak(e, 100, 0.5, 0.5);
+        std::printf("        \"Tudo\": %.4f (%.2f dB)\n", al, toDb(al / 0.5));
+        check(toDb(al / 0.5) < -12.0, "FET: \"Tudo\" comprime mais que 4:1");
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        auto soft = fet(-20.0, 2.0);
+        soft.attackMs = 5.0;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setFetCompressor(soft); });
+        std::printf("        ligar o compressor FET: estalo %.2e\n", on);
+        check(on < 1e-3, "ligar o compressor FET sem estalo");
+    }
+
+    // ----------------------------------------------------------- reverberação
+    auto verb = [](double room, double amount, double dry, double width, double pre) {
+        resonare::ReverbParams p;
+        p.enabled = true;
+        p.roomSize = room;
+        p.amount = amount;
+        p.dry = dry;
+        p.width = width;
+        p.preDelayMs = pre;
+        return p;
+    };
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setReverb(verb(0.55, 0.0, 1.0, 1.0, 12));
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.05, "reverb com quantidade 0: só o som original");
+
+        // Resposta ao impulso (só a cauda: som original em 0).
+        auto rPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& r = *rPtr;
+        r.setReverb(verb(0.55, 0.5, 0.0, 1.0, 20));
+        std::vector<float> silence(480 * 2, 0.0f);
+        r.process(silence.data(), 480);
+        const std::size_t len = 48000 * 2;
+        std::vector<float> ir(len * 2, 0.0f);
+        ir[0] = 1.0f;
+        ir[1] = 1.0f;
+        for (std::size_t done = 0; done < len; done += 480) r.process(ir.data() + 2 * done, 480);
+        std::size_t first = 0;
+        while (first < len && std::fabs(ir[2 * first]) < 1e-7f) ++first;
+        const std::size_t latency = r.latencyFrames();
+        std::printf("        reverb: primeira amostra da cauda em %zu (pré-atraso 20 ms = 960 + latência %zu)\n", first,
+                    latency);
+        check(first >= 960 + latency, "reverb: pré-atraso");
+        auto energy = [&](double t0, double t1) {
+            double s = 0.0;
+            for (std::size_t i = static_cast<std::size_t>(t0 * kRate); i < static_cast<std::size_t>(t1 * kRate); ++i)
+                s += double(ir[2 * i]) * ir[2 * i];
+            return s;
+        };
+        const double early = energy(0.1, 0.2), late = energy(0.6, 0.7);
+        const double dropDb = 10.0 * std::log10(early / std::max(late, 1e-30));
+        const double rt = 0.5 * 60.0 / dropDb;  // queda em 0,5 s, extrapolada para 60 dB
+        std::printf("        reverb tamanho 55%%: queda %.1f dB em 0,5 s -> RT60 ~%.2f s (fórmula %.2f s)\n", dropDb, rt,
+                    resonare::Reverb::decaySeconds(0.55));
+        check(early > 1e-6 && dropDb > 3.0, "reverb: cauda existe e decai");
+        check(rt > 0.5 * resonare::Reverb::decaySeconds(0.55) && rt < 1.6 * resonare::Reverb::decaySeconds(0.55),
+              "reverb: tempo de reverberação perto da fórmula do gráfico");
+        bool finite = true;
+        for (float v : ir) finite = finite && std::isfinite(v) && std::fabs(v) < 4.0f;
+        check(finite, "reverb: cauda estável");
+
+        // Largura 0: a cauda sai igual nos dois lados, mesmo com impulso só na esquerda.
+        auto mPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& m = *mPtr;
+        m.setReverb(verb(0.5, 0.5, 0.0, 0.0, 0));
+        std::vector<float> imp(48000 * 2, 0.0f);
+        imp[0] = 1.0f;
+        for (std::size_t done = 0; done < 48000; done += 480) m.process(imp.data() + 2 * done, 480);
+        double diff = 0.0, sum = 0.0;
+        for (std::size_t i = 0; i < 48000; ++i) {
+            diff += std::fabs(imp[2 * i] - imp[2 * i + 1]);
+            sum += std::fabs(imp[2 * i]);
+        }
+        check(sum > 1e-3 && diff < 1e-3 * sum, "reverb: largura 0 deixa a cauda no centro");
+
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        auto subtle = verb(0.3, 0.05, 1.0, 1.0, 0);
+        subtle.highCutHz = 3000.0;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setReverb(subtle); });
+        std::printf("        ligar a reverb: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a reverb sem estalo");
+    }
+
+    // --------------------------------------------- os quatro juntos, API C
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setTube(tube(0.5, TC::Warm));
+        e.setSpectrumExtension(ext(true, 7600, 0.4));
+        e.setFetCompressor(fet(-24.0, 8.0));
+        e.setReverb(verb(0.7, 0.3, 1.0, 1.0, 30));
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(5);
+        std::uniform_real_distribution<float> u(-0.3f, 0.3f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {  // 1 s de áudio
+            if (k % 10 == 0) {
+                e.setTube(tube(0.1 * (k / 10), k % 20 == 0 ? TC::Gritty : TC::Soft, 0.8));
+                e.setSpectrumExtension(ext(k % 20 == 0, 6000 + 100 * k, 0.5));
+                auto f = fet(-30.0 + k * 0.1, 2.0 + k * 0.1);
+                f.autoAttack = f.autoRelease = f.autoGain = f.autoKnee = (k % 20 == 0);
+                f.detection = static_cast<resonare::FetDetection>(k % 3);
+                e.setFetCompressor(f);
+                e.setReverb(verb(0.01 * k, 0.3, 0.9, 0.5, k));
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        pacote Viper (4 efeitos): 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "pacote Viper: process() e set*() não alocam");
+#ifdef NDEBUG
+        check(secs < 0.25, "pacote Viper roda em tempo real com folga");
+#endif
+        bool finite = true;
+        for (float v : buf) finite = finite && std::isfinite(v);
+        check(finite, "pacote Viper: saída finita");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_tube(h, 1, 0.5, 1, 1.0, 0.0, 0.0, 1);
+        resonare_set_spectrum_extension(h, 1, 1, 7600.0, 0.3, 3, 0.3);
+        resonare_fet_compressor f{1, -30.0, 4.0, 0, 6.0, 1, 0.8, 0, 120.0, 1, 0.0, 1, 1, 1, 1.0};
+        resonare_set_fet_compressor(h, &f);
+        resonare_set_reverb(h, 1, 0.5, 0.2, 0.4, 1.0, 10.0, 1.0, 80.0, 12000.0);
+        std::vector<float> buf(4800 * 2);
+        for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.5 * std::sin(2 * kPi * 440 * i / kRate));
+        resonare_process(h, buf.data(), 4800);
+        float hd[4] = {};
+        resonare_tube_harmonics(h, resonare_tube_input_peak(h), hd);
+        std::printf("        API C: pico na válvula %.2f, 2ª %.1f dB, FET %.1f dB, início %.0f Hz\n",
+                    resonare_tube_input_peak(h), hd[0], resonare_fet_reduction_db(h), resonare_spectrum_start_hz(h));
+        check(resonare_tube_input_peak(h) > 0.4f && hd[0] > -60.0f && resonare_fet_reduction_db(h) < -1.0f &&
+                  resonare_spectrum_start_hz(h) > 0.0f && std::isfinite(buf[0]),
+              "API C: válvula, extensão, FET e reverb");
+        resonare_destroy(h);
+    }
+}
+
 int main() {
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         check(std::fabs(toDb(peakAfter(e, 1000))) < 0.05, "sem bandas: sinal inalterado");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands({{resonare::FilterType::Peaking, 1000, 6.0, 1.0}});
         const double db = toDb(peakAfter(e, 1000));
         check(std::fabs(db - 6.0) < 0.2, "peaking +6 dB em 1 kHz: ganho ~6 dB na frequência central");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands({{resonare::FilterType::Peaking, 1000, 6.0, 1.0}});
         check(std::fabs(toDb(peakAfter(e, 50))) < 0.5, "peaking em 1 kHz: 50 Hz quase intocado");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setPreampDb(-6.0);
         check(std::fabs(toDb(peakAfter(e, 1000)) + 6.0) < 0.05, "pré-amplificação -6 dB");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands({{resonare::FilterType::LowShelf, 100, 8.0, 0.7071}});
         check(std::fabs(toDb(peakAfter(e, 30)) - 8.0) < 0.5, "low shelf +8 dB: graves reforçados");
     }
@@ -1636,7 +2052,8 @@ int main() {
 
     // --- EQ por canal (perfil auditivo: uma curva por ouvido) ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::BiquadParams left{resonare::FilterType::Peaking, 4000, 9.0, 1.4};
         left.channelMask = 1;
         resonare::BiquadParams right{resonare::FilterType::Peaking, 4000, 3.0, 1.4};
@@ -1672,7 +2089,8 @@ int main() {
     const resonare::BiquadParams boost200{resonare::FilterType::Peaking, 500, 12.0, 1.0};
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             e.setBands(&flat200, 1);
             return clickPeak(e, [&](resonare::Engine& en) { en.setBands(&boost200, 1); });
@@ -1684,7 +2102,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             return clickPeak(e, [&](resonare::Engine& en) { en.setPreampDb(-12.0); });
         };
@@ -1694,7 +2113,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             e.setBands(&boost200, 1);
             return clickPeak(e, [&](resonare::Engine& en) { en.setEnabled(false); });
@@ -1705,7 +2125,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             e.setBands(&boost200, 1);
             const resonare::BiquadParams lp{resonare::FilterType::LowPass, 800, 0.0, 0.7071};
@@ -1717,7 +2138,8 @@ int main() {
         check(soft < hard / 20.0 && soft < 2e-4, "troca de tipo de filtro (crossfade) sem estalo");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const resonare::BiquadParams many[3] = {
             {resonare::FilterType::LowShelf, 80, 6.0, 0.7071},
             {resonare::FilterType::Peaking, 1000, -3.0, 1.0},
@@ -1727,7 +2149,8 @@ int main() {
     }
     {
         // Depois da rampa, o ganho chega exatamente ao valor pedido.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands({{resonare::FilterType::Peaking, 1000, 0.0, 1.0}});
         peakAfter(e, 1000);
         e.setBands({{resonare::FilterType::Peaking, 1000, 6.0, 1.0}});
@@ -1739,7 +2162,8 @@ int main() {
     }
     {
         // Mexer o slider sem parar (como o dedo na tela) não pode gerar estalo.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands(&flat200, 1);
         SineSource src;
         ClickDetector det;
@@ -1760,7 +2184,8 @@ int main() {
 
     // --- Reforço de graves ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::BassParams b;
         b.enabled = true;
         b.gainDb = 6.0;
@@ -1776,7 +2201,8 @@ int main() {
     {
         // Grave já forte (40 Hz a -6 dBFS) com +12 dB: o modo dinâmico segura.
         auto run = [&](bool dynamic) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::BassParams b;
             b.enabled = true;
             b.gainDb = 12.0;
@@ -1800,7 +2226,8 @@ int main() {
     }
     {
         // Grave baixo com modo dinâmico: recebe o reforço inteiro.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::BassParams b;
         b.enabled = true;
         b.gainDb = 6.0;
@@ -1811,7 +2238,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs, auto change) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             resonare::BassParams b;
             b.enabled = true;
@@ -1837,7 +2265,8 @@ int main() {
 
     // --- Limitador ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const std::size_t lat = e.latencyFrames();
         check(lat == 72, "latência fixa de 1,5 ms (72 quadros a 48 kHz)");
         std::vector<float> buf(200 * 2, 0.0f);
@@ -1851,7 +2280,8 @@ int main() {
     }
     {
         // Seno de 0,25 com +12 dB de ganho (vai a 1,0): fica no teto de -1 dBFS.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LimiterParams l;
         l.enabled = true;
         l.driveDb = 12.0;
@@ -1866,7 +2296,8 @@ int main() {
     }
     {
         // Sinal abaixo do teto: limitador não mexe.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LimiterParams l;
         l.enabled = true;
         e.setLimiter(l);
@@ -1875,7 +2306,8 @@ int main() {
     {
         // Pior caso: rajadas, transientes e ruído muito acima do teto, com EQ e
         // graves empurrando ainda mais. Nenhuma amostra pode passar do teto.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands({{resonare::FilterType::Peaking, 3000, 12.0, 2.0}});
         resonare::BassParams b;
         b.enabled = true;
@@ -1910,7 +2342,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs, auto change) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             return clickPeak(e, change);
         };
@@ -1926,7 +2359,8 @@ int main() {
     }
     {
         // Seno de 500 Hz forte contra o teto: a limitação em si não pode estalar.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LimiterParams l;
         l.enabled = true;
         l.driveDb = 0.0;
@@ -1943,7 +2377,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             resonare::LimiterParams l;
             l.enabled = true;
@@ -1981,7 +2416,8 @@ int main() {
         // Sem comprimir, as 3 bandas somadas voltam planas (só a fase muda).
         double worst = 0.0;
         for (double f : {40.0, 200.0, 600.0, 3000.0, 12000.0}) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setCompressor(flatCompressor());
             worst = std::fmax(worst, std::fabs(toDb(rmsAfter(e, f))));
         }
@@ -1991,7 +2427,8 @@ int main() {
     {
         // Médios: limiar -30, razão 4. Seno de 1 kHz a -12 dBFS: 18 dB acima,
         // redução esperada 18 * (1 - 1/4) = 13,5 dB.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         auto c = flatCompressor();
         c.bands[1].thresholdDb = -30.0;
         c.bands[1].ratio = 4.0;
@@ -2005,7 +2442,8 @@ int main() {
         check(std::fabs(low) < 0.5, "compressor: graves não são afetados pela banda dos médios");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         auto c = flatCompressor();
         c.bands[2].gainDb = 6.0;
         e.setCompressor(c);
@@ -2015,7 +2453,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             return clickPeak(e, [&](resonare::Engine& en) {
                 resonare::CompressorParams c;
@@ -2030,7 +2469,8 @@ int main() {
         check(soft < hard / 10.0 && soft < 2e-4, "ligar o compressor sem estalo");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         auto c = flatCompressor();
         e.setCompressor(c);
         const double click = clickPeak(e, [&](resonare::Engine& en) {
@@ -2067,7 +2507,8 @@ int main() {
     fastLeveler.enabled = true;
     fastLeveler.speedDbPerS = 20.0;
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setLeveler(fastLeveler);
         const double g = toDb(runLeveler(0.01, 3.0, e));
         std::printf("        música baixa (-40 dBFS): ganho %+.1f dB (medidor %+.1f)\n", g, e.levelerGainDb());
@@ -2075,7 +2516,8 @@ int main() {
         check(std::fabs(e.levelerGainDb() - 12.0) < 0.3, "nivelador: medidor mostra o ganho");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setLeveler(fastLeveler);
         const double g = toDb(runLeveler(0.5, 2.0, e));
         // Seno de 0,5 nos dois canais = -6,0 LUFS; alvo -16: desce 10 dB.
@@ -2083,13 +2525,15 @@ int main() {
         check(std::fabs(g + 10.0) < 0.5, "nivelador: som alto desce até o alvo (LUFS)");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setLeveler(fastLeveler);
         runLeveler(0.00005, 2.0, e);  // -86 dBFS: ruído de fundo
         check(std::fabs(e.levelerGainDb()) < 0.01, "nivelador: silêncio/ruído não puxa o ganho");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::LevelerParams slow;
         slow.enabled = true;
         slow.speedDbPerS = 3.0;
@@ -2099,7 +2543,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             return clickPeak(e, [&](resonare::Engine& en) { en.setLeveler(fastLeveler); });
         };
@@ -2110,7 +2555,8 @@ int main() {
 
     // --- Crossfeed ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::CrossfeedParams x;
         x.enabled = true;
         e.setCrossfeed(x);
@@ -2123,7 +2569,8 @@ int main() {
         check(toDb(l8k / 0.25) > -2.5 && toDb(l8k / 0.25) < 0.5, "crossfeed: som mono quase intacto nos agudos");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::CrossfeedParams x;
         x.enabled = true;
         x.feedDb = 4.5;
@@ -2137,7 +2584,8 @@ int main() {
     }
     {
         auto run = [&](double smoothingMs) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             e.setSmoothingMs(smoothingMs);
             return clickPeak(e, [&](resonare::Engine& en) {
                 resonare::CrossfeedParams x;
@@ -2149,7 +2597,8 @@ int main() {
         const double hard = run(0.0), soft = run(20.0);
         std::printf("        ligar o crossfeed: estalo %.2e sem rampa, %.2e com rampa\n", hard, soft);
         check(soft < 1e-4, "ligar o crossfeed sem estalo");
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::CrossfeedParams x;
         x.enabled = true;
         e.setCrossfeed(x);
@@ -2179,7 +2628,8 @@ int main() {
 
     // --- Sem alocação ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         std::vector<float> buf(480 * 2, 0.1f);
         resonare::BiquadParams bands[resonare::kMaxBands];
         for (std::size_t i = 0; i < resonare::kMaxBands; ++i) {
@@ -2256,7 +2706,8 @@ int main() {
     }
     {
         // Interface mexendo nos parâmetros enquanto o áudio processa.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         std::atomic<bool> stop{false};
         std::thread ui([&] {
             std::mt19937 rng(42);
@@ -2324,11 +2775,13 @@ int main() {
         for (int i = 0; i < 31; ++i) {
             bands.push_back({resonare::FilterType::Peaking, hz[i], (i % 5) * 2.0 - 4.0, 1.41});
         }
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setBands(bands);
         bool ok = true;
         for (double f : {100.0, 1000.0, 5000.0}) {
-            resonare::Engine probe(kRate, 2);
+            auto probePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& probe = *probePtr;
             probe.setBands(bands);
             ok = ok && std::fabs(toDb(peakAfter(probe, f)) - cascadeDb(bands, f)) < 0.3;
         }
@@ -2337,7 +2790,8 @@ int main() {
     {
         // EQ paramétrico com tipos misturados (passa-alta, sino estreito,
         // prateleira) e troca para 31 bandas e de volta: saída sempre válida.
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         std::vector<resonare::BiquadParams> para = {
             {resonare::FilterType::HighPass, 30, 0, 0.71},
             {resonare::FilterType::Peaking, 3150, -6, 8.0},
@@ -2355,7 +2809,8 @@ int main() {
             for (float x : buf) finite = finite && std::isfinite(x) && std::fabs(x) < 10.0f;
         }
         check(finite, "paramétrico <-> 31 bandas: troca de estrutura com saída válida");
-        resonare::Engine probe(kRate, 2);
+        auto probePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& probe = *probePtr;
         probe.setBands(para);
         check(std::fabs(toDb(peakAfter(probe, 3150)) - cascadeDb(para, 3150)) < 0.3,
               "paramétrico: sino estreito de -6 dB em 3150 Hz");
@@ -2364,7 +2819,8 @@ int main() {
     // --- Clarity ---
     {
         auto gainAt = [&](resonare::ClarityMode mode, double f) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::ClarityParams c;
             c.enabled = true;
             c.mode = mode;
@@ -2391,7 +2847,8 @@ int main() {
     }
     {
         // Brilho gera harmônicos: um seno de 3 kHz ganha energia em 6 kHz.
-        resonare::Engine e(kRate, 1);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 1);
+        resonare::Engine& e = *ePtr;
         resonare::ClarityParams c;
         c.enabled = true;
         c.mode = resonare::ClarityMode::Bright;
@@ -2414,7 +2871,8 @@ int main() {
     }
     {
         auto onClick = [&](resonare::ClarityMode mode) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             return clickPeak(e, [&](resonare::Engine& en) {
                 resonare::ClarityParams c;
                 c.enabled = true;
@@ -2426,7 +2884,8 @@ int main() {
         const double nat = onClick(resonare::ClarityMode::Natural), pres = onClick(resonare::ClarityMode::Presence);
         std::printf("        ligar o clarity: estalo %.2e (natural), %.2e (presença)\n", nat, pres);
         check(nat < 1e-4 && pres < 1e-4, "ligar o clarity sem estalo");
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         resonare::ClarityParams c;
         c.enabled = true;
         e.setClarity(c);
@@ -2444,7 +2903,8 @@ int main() {
     // --- Otimização de alto-falante ---
     {
         auto gainAt = [&](double f, double vb) {
-            resonare::Engine e(kRate, 2);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+            resonare::Engine& e = *ePtr;
             resonare::SpeakerParams s;
             s.enabled = true;
             s.cutoffHz = 150.0;
@@ -2465,7 +2925,8 @@ int main() {
     {
         // Proteção: grave forte logo acima do corte é segurado; baixo passa.
         auto peakOut = [&](bool protect, double amp) {
-            resonare::Engine e(kRate, 1);
+            auto ePtr = std::make_unique<resonare::Engine>(kRate, 1);
+            resonare::Engine& e = *ePtr;
             resonare::SpeakerParams s;
             s.enabled = true;
             s.cutoffHz = 150.0;
@@ -2487,7 +2948,8 @@ int main() {
         check(std::fabs(quiet) < 0.1, "alto-falante: proteção não mexe em grave baixo");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const double click = clickPeak(e, [&](resonare::Engine& en) {
             resonare::SpeakerParams s;
             s.enabled = true;
@@ -2500,7 +2962,8 @@ int main() {
 
     // --- Volume e balanço ---
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         e.setOutput({-6.0, 0.0});
         const auto [l, r] = stereoPeak(e, 1000, 0.25, 0.25);
         check(std::fabs(toDb(l / 0.25) + 6.0) < 0.05 && std::fabs(toDb(r / 0.25) + 6.0) < 0.05, "volume de saída -6 dB");
@@ -2515,7 +2978,8 @@ int main() {
               "chave geral desligada: volume e balanço não valem");
     }
     {
-        resonare::Engine e(kRate, 2);
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
         const double click = clickPeak(e, [&](resonare::Engine& en) { en.setOutput({-12.0, -0.8}); });
         std::printf("        mudar volume e balanço: estalo %.2e\n", click);
         check(click < 1e-4, "mudar volume e balanço sem estalo");
@@ -2536,6 +3000,7 @@ int main() {
     testLoudnessDialogueGame();
     testSpectrum();
     testSpatialEq();
+    testViperPack();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

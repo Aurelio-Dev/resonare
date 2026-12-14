@@ -154,6 +154,74 @@ internal object Infos {
             "abaixe um dos dois para não embolar.",
     )
 
+    val TUBE = InfoContent(
+        title = "Simulador de válvula",
+        icon = RIcons.Tube,
+        body = "Imita um pré-amplificador valvulado: o som passa por uma curva de válvula, que arredonda os picos e cria " +
+            "harmônicos. Os pares (a oitava acima da nota) soam quentes e encorpados; os ímpares soam mais ásperos, com " +
+            "\"drive\". Bem dosado, deixa a música mais cheia e gostosa de ouvir, sem parecer distorcida.\n\n" +
+            "O medidor da janela mostra quanto de cada harmônico a válvula está criando agora, com a música que está tocando.",
+        points = listOf(
+            "Calor" to "Quanto a válvula é empurrada. Mais calor = mais harmônicos e picos mais redondos.",
+            "Caráter" to "Macio: discreto. Quente: mais pares (a oitava), o som de válvula clássico. Rasgado: mais ímpares, com pegada de guitarra.",
+            "Mistura" to "Quanto do som com válvula entra junto do original. Abaixo de 100%, o original continua firme e só ganha o calor por baixo.",
+            "Avançado" to "Viés (mais ou menos pares que o caráter), tom (agudos depois da válvula) e volume automático (mantém o volume com qualquer calor).",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: criar harmônicos não é um EQ")),
+        tip = "Comece pelo pronto \"Quente\" e segure \"ouvir sem este efeito\" para comparar. Se o som cansar, abaixe o calor ou a mistura.",
+    )
+
+    val SPECTRUM_EXTENSION = InfoContent(
+        title = "Extensão de espectro",
+        icon = RIcons.SpectrumExt,
+        body = "Música comprimida (MP3, streaming em qualidade baixa, áudio de vídeo) costuma vir sem os agudos mais altos: " +
+            "o codec corta tudo acima de 15 ou 16 kHz para economizar. Este efeito recria esses agudos a partir da oitava " +
+            "de baixo, com harmônicos que seguem a música, e devolve o \"ar\" e o brilho que faltavam.\n\n" +
+            "No Automático, o Resonare acha sozinho onde a música corta e começa a recriar a partir da metade dessa " +
+            "frequência. Se a música não tem corte (sem perda), ele usa a frequência do Manual.",
+        points = listOf(
+            "Começar em" to "Automático acha o corte da música; Manual usa a frequência que você escolher (7,6 kHz é a do ViPER4Android).",
+            "Intensidade" to "Volume dos agudos recriados. Comece baixo: agudo recriado demais vira chiado.",
+            "Avançado" to "Frequência manual, até qual harmônico criar e \"suavizar chiado\" (um filtro que tira o mais áspero).",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: recriar agudos não é um EQ")),
+        tip = "Com o efeito ligado e a música tocando, o gráfico mostra a música e os agudos recriados. Em música sem perda, quase não precisa.",
+    )
+
+    val FET_COMPRESSOR = InfoContent(
+        title = "Compressor FET",
+        icon = RIcons.Fet,
+        body = "Um compressor de uma banda só, rápido e com pegada, no espírito dos compressores de estúdio com transistor " +
+            "(FET). Segura o que passa do limiar e deixa o som mais presente e constante. Diferente do compressor " +
+            "multibanda, ele age no som inteiro de uma vez: é o que dá o \"punch\" de bateria e voz na frente.\n\n" +
+            "O ponteiro mostra quanto ele está abaixando agora (redução de ganho).",
+        points = listOf(
+            "Compressão" to "O limiar: abaixo dele nada muda. Mais para a esquerda = comprime mais coisa.",
+            "Razão" to "Quanto comprime o que passa: 4:1 = cada 4 dB acima viram 1. \"Tudo\" é o truque de apertar todos os botões juntos: agressivo e sujo.",
+            "Mistura" to "Compressão paralela: abaixo de 100%, o som comprimido entra junto do original, que mantém os picos vivos.",
+            "Avançado" to "Ataque, liberação, joelho e ganho (cada um com \"Auto\"), como o nível é medido e \"evitar estouro\".",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android só oferece o compressor multibanda ali")),
+        tip = "Comece pelo pronto \"Com pegada\". Se a música perder a vida, suba a compressão (para a direita) ou abaixe a mistura.",
+    )
+
+    val REVERB = InfoContent(
+        title = "Reverberação",
+        icon = RIcons.Reverb,
+        body = "Coloca o som numa sala: as reflexões nas paredes formam uma \"cauda\" que continua depois de cada nota. " +
+            "Uma reverb leve tira a sensação de som \"seco\" e de dentro da cabeça no fone; uma grande imita um salão ou uma igreja.\n\n" +
+            "Diferente do convolver (que usa um arquivo .irs gravado numa sala de verdade), aqui a sala é ajustável e não precisa de arquivo.",
+        points = listOf(
+            "Tamanho da sala" to "Quanto a cauda dura. O gráfico mostra o tempo.",
+            "Quantidade" to "Volume da reverb junto do som original. Pouco já faz diferença.",
+            "Abafamento" to "Quanto os agudos morrem antes na cauda, como numa sala com cortinas e sofá.",
+            "Largura" to "Quanto a cauda se abre para os lados. 0% deixa a reverb no centro.",
+            "Avançado" to "Pré-atraso (separa a voz da cauda), som original e cortes de grave e agudo só na reverb.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não deixa somar uma sala ali")),
+        tip = "Comece por um pronto (\"Sala média\", \"Fora da cabeça\" para fone) e suba a quantidade aos poucos. Com o convolver ou o surround ligados, use pouca.",
+    )
+
     val CLARITY = InfoContent(
         title = "Clarity",
         icon = RIcons.Clarity,
@@ -326,7 +394,7 @@ internal object Infos {
             "Um pronto mexe só neste efeito: o EQ, os outros efeitos, a correção do fone e o volume ficam como estão. " +
             "Usar um pronto também não liga nem desliga o efeito; a chave no topo da janela continua mandando.",
         points = listOf(
-            "Do app" to "Toque para usar. Não dá para renomear nem apagar, mas você pode mudar as bandas e salvar como seu.",
+            "Do app" to "Toque para usar. Não dá para renomear nem apagar, mas você pode mudar os ajustes e salvar como seu.",
             "Seus" to "O botão ao lado de \"Prontos\" (ou o de baixo da lista) guarda os ajustes que estão na janela agora. " +
                 "Toque em ⋮ (ou segure) para salvar por cima, renomear ou excluir.",
             "Busca" to "Procura pelo nome nos seus e nos do app. O ✓ marca o que bate com o som de agora.",

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- Preset de exemplo no formato do ViPER4Android FX 2.7 (ids numéricos) para testar a importação
+     do pacote Viper do Resonare: Tube Simulator, Spectrum Extension (7,6 kHz, força 10),
+     Reverberation (sala 50%, largura 100%, abafamento 50%, wet 20%, dry 50%) e FET Compressor
+     (limiar 70% = -18 dB, razão 75% = 4:1, ataque/joelho/ganho automáticos) ligados. -->
+<map>
+  <int name="32775" value="1"/>
+  <boolean name="36868" value="true"/>
+  <boolean name="65551" value="false"/>
+  <boolean name="65583" value="true"/>
+  <boolean name="65548" value="true"/>
+  <int name="65549" value="7600"/>
+  <int name="65550" value="10"/>
+  <boolean name="65559" value="true"/>
+  <int name="65560" value="50"/>
+  <int name="65561" value="100"/>
+  <int name="65562" value="50"/>
+  <int name="65563" value="20"/>
+  <int name="65564" value="50"/>
+  <boolean name="65610" value="true"/>
+  <int name="65611" value="70"/>
+  <int name="65612" value="75"/>
+  <int name="65613" value="0"/>
+  <boolean name="65614" value="true"/>
+  <int name="65615" value="0"/>
+  <boolean name="65616" value="true"/>
+  <int name="65617" value="20"/>
+  <boolean name="65618" value="true"/>
+  <int name="65619" value="50"/>
+  <boolean name="65620" value="true"/>
+  <boolean name="65626" value="true"/>
+</map>
