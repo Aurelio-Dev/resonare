@@ -2,6 +2,7 @@ package dev.aurelio.resonare
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.aurelio.resonare.audio.DynamicEqSettings
+import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.audio.SpatialEqSettings
 import dev.aurelio.resonare.settings.EffectKind
 import dev.aurelio.resonare.settings.EffectPreset
 import dev.aurelio.resonare.settings.EffectPresets
@@ -72,6 +77,42 @@ internal val Effect.kind: EffectKind?
         Effect.OUTPUT -> null
     }
 
+/**
+ * Pronto que vem com o app ("Prontos" do EQ dinâmico e do EQ espacial): não se
+ * renomeia nem se apaga. [group] e [about] aparecem na lista.
+ */
+internal class AppPreset(
+    val label: String,
+    val group: String,
+    val about: String,
+    val isActive: (EqSettings) -> Boolean,
+    val apply: (EqSettings) -> EqSettings,
+)
+
+private val DYNAMIC_APP_PRESETS = DynamicEqSettings.PRESETS.map { p ->
+    AppPreset(
+        p.label, p.group, p.about,
+        isActive = { it.dynamicEq.bands == p.bands },
+        apply = { it.copy(dynamicEq = it.dynamicEq.copy(bands = p.bands)) },
+    )
+}
+
+private val SPATIAL_APP_PRESETS = SpatialEqSettings.PRESETS.map { p ->
+    AppPreset(
+        p.label, p.group, p.about,
+        isActive = { it.spatialEq.bands == p.bands && it.spatialEq.room == p.room },
+        apply = { it.copy(spatialEq = it.spatialEq.withPreset(p)) },
+    )
+}
+
+/** Os prontos do app que entram na lista do efeito (vazio: a lista é só "Meus prontos"). */
+internal val Effect.appPresets: List<AppPreset>
+    get() = when (this) {
+        Effect.DYNAMIC_EQ -> DYNAMIC_APP_PRESETS
+        Effect.SPATIAL_EQ -> SPATIAL_APP_PRESETS
+        else -> emptyList()
+    }
+
 /** Nome do pronto do usuário que bate com o efeito agora (para os resumos), ou null. */
 @Composable
 internal fun rememberActiveMine(effect: Effect, eq: dev.aurelio.resonare.audio.EqSettings): String? {
@@ -83,6 +124,14 @@ internal fun rememberActiveMine(effect: Effect, eq: dev.aurelio.resonare.audio.E
 
 private fun savedCount(n: Int) = if (n == 1) "1 salvo" else "$n salvos"
 
+/** "12 do app, 3 seus" / "12 do app" (efeitos com prontos do app). */
+private fun mixedCount(app: Int, mine: Int) =
+    "$app do app" + when (mine) {
+        0 -> ""
+        1 -> ", 1 seu"
+        else -> ", $mine seus"
+    }
+
 /**
  * Linha "Meus prontos" na janela do efeito: mostra o pronto ativo e quantos há.
  * Tocar abre a lista; o botão ao lado salva os ajustes atuais como pronto.
@@ -93,7 +142,8 @@ internal fun MyPresetsRow(effect: Effect) {
     val eq by ResonareState.eq.collectAsState()
     val all by ResonareState.effectPresets.collectAsState()
     val mine = remember(all, kind) { EffectPresets.of(all, kind) }
-    val active = rememberActiveMine(effect, eq)
+    val app = effect.appPresets
+    val active = rememberActiveMine(effect, eq) ?: app.firstOrNull { it.isActive(eq) }?.label
     var listing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
@@ -109,12 +159,19 @@ internal fun MyPresetsRow(effect: Effect) {
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Meus prontos", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                InfoButton(Infos.MY_PRESETS, size = 16.dp)
+                Text(if (app.isEmpty()) "Meus prontos" else "Prontos", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                InfoButton(if (app.isEmpty()) Infos.MY_PRESETS else Infos.PRESETS_WITH_APP, size = 16.dp)
             }
             Text(
                 buildAnnotatedString {
                     when {
+                        app.isNotEmpty() -> {
+                            if (active != null) {
+                                withStyle(SpanStyle(color = Rc.accent, fontWeight = FontWeight.Medium)) { append(active) }
+                                append(" · ")
+                            }
+                            append(mixedCount(app.size, mine.size))
+                        }
                         mine.isEmpty() -> append("Nenhum salvo ainda")
                         active != null -> {
                             withStyle(SpanStyle(color = Rc.accent, fontWeight = FontWeight.Medium)) { append(active) }
@@ -171,8 +228,12 @@ private fun MyPresetsSheet(effect: Effect, kind: EffectKind, onDismiss: () -> Un
     val all by ResonareState.effectPresets.collectAsState()
     val mine = remember(all, kind) { EffectPresets.of(all, kind) }
     val activeId = remember(all, kind.part(eq)) { EffectPresets.active(all, kind, eq)?.id }
+    val app = effect.appPresets
+    // Os seus têm prioridade: o do app só ganha o ✓ se nenhum seu bate com o som.
+    val activeApp = remember(kind.part(eq), activeId) { if (activeId != null) null else app.firstOrNull { it.isActive(eq) }?.label }
     var query by remember { mutableStateOf("") }
     val shown = remember(mine, query) { EffectPresets.search(mine, query) }
+    val shownApp = remember(app, query) { app.filter { EffectPresets.matches(it.label, query) } }
     var options by remember { mutableStateOf<EffectPreset?>(null) }
     var saving by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<EffectPreset?>(null) }
@@ -196,17 +257,45 @@ private fun MyPresetsSheet(effect: Effect, kind: EffectKind, onDismiss: () -> Un
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column {
-                Text("Meus prontos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(if (app.isEmpty()) "Meus prontos" else "Prontos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    effect.title + if (mine.isNotEmpty()) " · " + savedCount(mine.size) else "",
+                    effect.title + when {
+                        app.isNotEmpty() -> " · " + mixedCount(app.size, mine.size)
+                        mine.isNotEmpty() -> " · " + savedCount(mine.size)
+                        else -> ""
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Rc.muted,
                 )
             }
-            if (mine.size > SEARCH_FROM) SearchField(query) { query = it }
+            if (mine.size + app.size > SEARCH_FROM) {
+                SearchField(query, if (app.isEmpty()) "Buscar pelo nome" else "Buscar nos seus e nos do app") { query = it }
+            }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
+                    app.isNotEmpty() -> if (shown.isEmpty() && shownApp.isEmpty()) {
+                        Note("Nenhum pronto com \"${query.trim()}\" no nome.")
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // Seus em cima (com ⋮); na busca, o grupo some se nada bate.
+                            if (shown.isNotEmpty() || query.isBlank()) {
+                                item(key = "h-mine") { ListGroupLabel("Seus") }
+                                if (mine.isEmpty()) {
+                                    item(key = "hint") { EmptyMineHint() }
+                                }
+                                items(shown, key = { it.id }) { p ->
+                                    PresetLine(
+                                        preset = p,
+                                        active = p.id == activeId,
+                                        onClick = { updateEq { EffectPresets.apply(p, it) } },
+                                        onOptions = { options = p },
+                                    )
+                                }
+                            }
+                            appGroups(shownApp, activeApp)
+                        }
+                    }
                     mine.isEmpty() -> Note(
                         "Nenhum pronto salvo ainda. Ajuste o efeito do seu jeito e toque em \"Salvar ajustes atuais como pronto\".",
                     )
@@ -292,6 +381,75 @@ private fun MyPresetsSheet(effect: Effect, kind: EffectKind, onDismiss: () -> Un
                 renaming = null
             },
         )
+    }
+}
+
+/** Os prontos do app em grupos ("Do app · Corrigir"...), na ordem da lista. */
+private fun LazyListScope.appGroups(list: List<AppPreset>, activeLabel: String?) {
+    var group: String? = null
+    list.forEach { p ->
+        if (p.group != group) {
+            group = p.group
+            val g = p.group
+            item(key = "h-app-$g") { ListGroupLabel("Do app · $g") }
+        }
+        item(key = "app-${p.label}") {
+            AppPresetLine(p, active = p.label == activeLabel) { updateEq(p.apply) }
+        }
+    }
+}
+
+@Composable
+private fun ListGroupLabel(text: String) {
+    Text(
+        text.uppercase(),
+        Modifier.padding(top = 10.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Rc.muted,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/** Lugar dos seus prontos quando ainda não há nenhum. */
+@Composable
+private fun EmptyMineHint() {
+    Text(
+        "Os prontos que você salvar aparecem aqui em cima.",
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, Rc.surface2, RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Rc.muted,
+    )
+}
+
+/** Pronto do app: nome e para que serve. Toque usa; não tem opções (não se renomeia nem se apaga). */
+@Composable
+private fun AppPresetLine(preset: AppPreset, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) Rc.accentSoft else Rc.surface2)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                preset.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (active) Rc.accent else Rc.text,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(preset.about, style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (active) Icon(RIcons.Check, "Em uso", tint = Rc.accent, modifier = Modifier.size(20.dp))
     }
 }
 

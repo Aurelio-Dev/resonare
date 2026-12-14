@@ -24,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -504,12 +505,9 @@ private fun DynamicEqControls(de: DynamicEqSettings) {
     val status by ResonareState.capture.collectAsState()
     var open by remember { mutableStateOf(-1) }
     fun update(n: DynamicEqSettings) = updateEq { it.copy(dynamicEq = n) }
+    // Um pronto (da lista "Prontos") pode trazer menos bandas: a aberta some junto.
+    LaunchedEffect(de.bands.size) { if (open >= de.bands.size) open = -1 }
     CaptureOnlyNote("O EQ dinâmico")
-    SubTitle("Pronto para")
-    ChoiceRow(DynamicEqSettings.PRESETS.map { it.label }, de.preset()?.let { DynamicEqSettings.PRESETS.indexOf(it) } ?: -1) { i ->
-        open = -1
-        update(de.copy(bands = DynamicEqSettings.PRESETS[i].bands))
-    }
     MyPresetsRow(Effect.DYNAMIC_EQ)
     Row(verticalAlignment = Alignment.CenterVertically) {
         SubTitle("Bandas")
@@ -519,7 +517,7 @@ private fun DynamicEqControls(de: DynamicEqSettings) {
             open = de.bands.size
         }
     }
-    if (de.bands.isEmpty()) Note("Nenhuma banda. Escolha um pronto acima ou adicione uma banda.")
+    if (de.bands.isEmpty()) Note("Nenhuma banda. Escolha um em \"Prontos\" acima ou adicione uma banda.")
     val running = status is CaptureStatus.Running && de.enabled
     de.bands.forEachIndexed { i, band ->
         key(i) {

@@ -152,10 +152,12 @@ object EffectPresets {
     }
 
     /** Busca pelo nome, sem diferenciar maiúsculas nem acentos. */
-    fun search(list: List<EffectPreset>, query: String): List<EffectPreset> {
+    fun search(list: List<EffectPreset>, query: String): List<EffectPreset> = list.filter { matches(it.name, query) }
+
+    /** [name] tem [query] (sem diferenciar maiúsculas nem acentos)? Busca vazia: sim. */
+    fun matches(name: String, query: String): Boolean {
         val q = fold(query.trim())
-        if (q.isEmpty()) return list
-        return list.filter { fold(it.name).contains(q) }
+        return q.isEmpty() || fold(name).contains(q)
     }
 
     private fun fold(s: String): String =

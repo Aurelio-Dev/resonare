@@ -296,7 +296,7 @@ internal object Infos {
                 "O espectro atrás do mapa ajuda a achar onde está a voz, o grave etc.",
         ),
         where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não deixa misturar os canais nem usar sala virtual ali")),
-        tip = "Comece por \"Voz à frente\" ou \"Palco amplo\" e segure \"ouvir sem este efeito\" para comparar. Funciona " +
+        tip = "Comece por um pronto (\"Voz à frente\", \"Palco amplo\", \"Fora da cabeça\" para fone...) e segure \"ouvir sem este efeito\" para comparar. Funciona " +
             "melhor em fone e só em estéreo. Com o surround ligado, o que está longe vai ainda mais para o fundo.",
     )
 
@@ -318,6 +318,22 @@ internal object Infos {
         tip = "Ficam salvos no aparelho e sobrevivem a fechar o app e a instalar uma versão nova por cima.",
     )
 
+    val PRESETS_WITH_APP = InfoContent(
+        title = "Prontos",
+        icon = RIcons.Save,
+        body = "Pontos de partida para este efeito numa lista só: os seus em cima e os que vêm com o app embaixo, em " +
+            "grupos, cada um com uma frase de para que serve.\n\n" +
+            "Um pronto mexe só neste efeito: o EQ, os outros efeitos, a correção do fone e o volume ficam como estão. " +
+            "Usar um pronto também não liga nem desliga o efeito; a chave no topo da janela continua mandando.",
+        points = listOf(
+            "Do app" to "Toque para usar. Não dá para renomear nem apagar, mas você pode mudar as bandas e salvar como seu.",
+            "Seus" to "O botão ao lado de \"Prontos\" (ou o de baixo da lista) guarda os ajustes que estão na janela agora. " +
+                "Toque em ⋮ (ou segure) para salvar por cima, renomear ou excluir.",
+            "Busca" to "Procura pelo nome nos seus e nos do app. O ✓ marca o que bate com o som de agora.",
+        ),
+        tip = "Os seus ficam salvos no aparelho e sobrevivem a fechar o app e a instalar uma versão nova por cima.",
+    )
+
     val DYNAMIC_EQ = InfoContent(
         title = "EQ dinâmico",
         icon = RIcons.DynamicEq,
@@ -334,7 +350,7 @@ internal object Infos {
             "Medidor" to "Com a captura ligada, a janela mostra quanto cada banda está agindo agora.",
         ),
         where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não tem EQ que reage ao nível por faixa")),
-        tip = "Comece pelo \"Equilibrado\" (grave embolado, agudo ardido e sibilância). Para afinar, toque a música e " +
+        tip = "Comece por um pronto: \"Equilibrado\" serve para quase tudo, e a lista \"Prontos\" tem outros para fone cansativo, pratos, filmes etc. Para afinar, toque a música e " +
             "baixe o limiar até o medidor da banda mexer só nos trechos que incomodam.",
     )
 

@@ -514,7 +514,7 @@ enum class SpatialRoom(val id: String, val label: String, val core: Int) {
 data class SpatialEqSettings(
     val enabled: Boolean = false,
     val room: SpatialRoom = SpatialRoom.MEDIUM,
-    val bands: List<SpatialBandSettings> = PRESETS[0].bands,
+    val bands: List<SpatialBandSettings> = DEFAULT.bands,
 ) {
     fun withBand(index: Int, band: SpatialBandSettings) = copy(bands = bands.toMutableList().also { it[index] = band })
 
@@ -536,7 +536,14 @@ data class SpatialEqSettings(
 
     fun preset(): Preset? = PRESETS.firstOrNull { it.bands == bands && it.room == room }
 
-    data class Preset(val label: String, val room: SpatialRoom, val bands: List<SpatialBandSettings>)
+    /** Pronto do app. [group] e [about] aparecem na lista de prontos (grupo e frase de uso). */
+    data class Preset(
+        val label: String,
+        val group: String,
+        val about: String,
+        val room: SpatialRoom,
+        val bands: List<SpatialBandSettings>,
+    )
 
     companion object {
         const val MAX_BANDS = 6
@@ -556,12 +563,59 @@ data class SpatialEqSettings(
         private fun b(f: Float, q: Float, depth: Float, gain: Float = 0f) =
             SpatialBandSettings(frequencyHz = f, q = q, gainDb = gain, depth = depth)
 
+        private const val MUSIC = "Música"
+        private const val VOICE = "Voz, fone e filmes"
+
+        /**
+         * Prontos do app, na ordem da lista (grupos seguidos). Longe = menos agudo e
+         * mais sala (o ar come o agudo: o "longe" no agudo leva -1 a -2 dB); perto =
+         * seco e no centro. Grave quase sempre perto.
+         */
         val PRESETS = listOf(
-            Preset("Voz à frente", SpatialRoom.MEDIUM, listOf(b(250f, 0.7f, -30f), b(2000f, 0.8f, -80f, 1f), b(8000f, 0.8f, 60f))),
-            Preset("Palco amplo", SpatialRoom.MEDIUM, listOf(b(80f, 0.7f, -60f), b(1000f, 0.7f, 40f), b(6000f, 0.7f, 70f))),
-            Preset("Ao vivo", SpatialRoom.LARGE, listOf(b(150f, 0.7f, 30f), b(1500f, 0.6f, 70f), b(8000f, 0.7f, 80f))),
-            Preset("Grave na cara", SpatialRoom.SMALL, listOf(b(60f, 0.8f, -100f, 2f), b(200f, 1f, -60f), b(5000f, 0.7f, 30f))),
+            Preset(
+                "Palco amplo", MUSIC, "Grave no centro, agudos abrindo em volta", SpatialRoom.MEDIUM,
+                listOf(b(80f, 0.7f, -60f), b(1000f, 0.7f, 40f), b(6000f, 0.7f, 70f)),
+            ),
+            Preset(
+                "Ao vivo", MUSIC, "Como no show, numa sala grande", SpatialRoom.LARGE,
+                listOf(b(150f, 0.7f, 30f), b(1500f, 0.6f, 70f), b(8000f, 0.7f, 80f)),
+            ),
+            Preset(
+                "Sala de concerto", MUSIC, "Clássica, orquestra e jazz", SpatialRoom.LARGE,
+                listOf(b(100f, 0.7f, -20f), b(800f, 0.6f, 50f), b(3000f, 0.7f, 60f, -1f), b(10000f, 0.7f, 80f, -2f)),
+            ),
+            Preset(
+                "Pista", MUSIC, "Bumbo na cara, agudos em volta", SpatialRoom.SMALL,
+                listOf(b(55f, 0.9f, -100f, 2f), b(400f, 0.8f, -30f), b(5000f, 0.6f, 50f), b(12000f, 0.7f, 70f)),
+            ),
+            Preset(
+                "Voz e violão", MUSIC, "Acústico e MPB", SpatialRoom.MEDIUM,
+                listOf(b(200f, 0.8f, 20f), b(2500f, 0.8f, -60f, 1f), b(9000f, 0.8f, 40f)),
+            ),
+            Preset(
+                "Grave na cara", MUSIC, "Grave bem perto e forte", SpatialRoom.SMALL,
+                listOf(b(60f, 0.8f, -100f, 2f), b(200f, 1f, -60f), b(5000f, 0.7f, 30f)),
+            ),
+            Preset(
+                "Voz à frente", VOICE, "Voz perto, o resto mais atrás", SpatialRoom.MEDIUM,
+                listOf(b(250f, 0.7f, -30f), b(2000f, 0.8f, -80f, 1f), b(8000f, 0.8f, 60f)),
+            ),
+            Preset(
+                "Fora da cabeça", VOICE, "Fone: tira o som de dentro da cabeça", SpatialRoom.MEDIUM,
+                listOf(b(70f, 0.7f, -40f), b(700f, 0.5f, 30f), b(3000f, 0.5f, 35f), b(9000f, 0.6f, 40f, -1f)),
+            ),
+            Preset(
+                "Cinema", VOICE, "Voz perto, efeitos e ambiente em volta", SpatialRoom.LARGE,
+                listOf(b(80f, 0.7f, -30f, 1f), b(400f, 0.8f, 30f), b(2000f, 0.9f, -90f, 1f), b(7000f, 0.7f, 70f)),
+            ),
+            Preset(
+                "Sem eco", VOICE, "Tira o eco da gravação (fica mais seco e estreito)", SpatialRoom.SMALL,
+                listOf(b(150f, 0.7f, -40f), b(1000f, 0.6f, -60f), b(5000f, 0.7f, -50f)),
+            ),
         )
+
+        /** O que o efeito traz de fábrica (e depois de "Zerar tudo"). */
+        val DEFAULT: Preset = PRESETS.first { it.label == "Voz à frente" }
     }
 }
 
@@ -616,7 +670,7 @@ data class DynamicBandSettings(
  */
 data class DynamicEqSettings(
     val enabled: Boolean = false,
-    val bands: List<DynamicBandSettings> = PRESETS[0].bands,
+    val bands: List<DynamicBandSettings> = DEFAULT.bands,
 ) {
     fun withBand(index: Int, band: DynamicBandSettings) = copy(bands = bands.toMutableList().also { it[index] = band })
 
@@ -628,7 +682,8 @@ data class DynamicEqSettings(
 
     fun preset(): Preset? = PRESETS.firstOrNull { it.bands == bands }
 
-    data class Preset(val label: String, val bands: List<DynamicBandSettings>)
+    /** Pronto do app. [group] e [about] aparecem na lista de prontos (grupo e frase de uso). */
+    data class Preset(val label: String, val group: String, val about: String, val bands: List<DynamicBandSettings>)
 
     companion object {
         const val MAX_BANDS = 8
@@ -650,12 +705,89 @@ data class DynamicEqSettings(
             thresholdDb = -36f, rangeDb = 6f, attackMs = 50f, releaseMs = 500f, below = true,
         )
 
-        val PRESETS = listOf(
-            Preset("Equilibrado", listOf(TAME_BASS, HARSH, SIBILANCE)),
-            Preset("Sibilância", listOf(SIBILANCE)),
-            Preset("Grave embolado", listOf(TAME_BASS)),
-            Preset("Volume baixo", listOf(QUIET_BASS)),
+        private fun band(
+            type: DynamicBandType, f: Float, q: Float, threshold: Float, range: Float,
+            attack: Float, release: Float, below: Boolean = false,
+        ) = DynamicBandSettings(
+            type = type, frequencyHz = f, q = q, thresholdDb = threshold, rangeDb = range,
+            attackMs = attack, releaseMs = release, below = below,
         )
+
+        // Pancadas de grave (explosão, bumbo muito alto): corta só nelas.
+        private val LOUD_THUMP = band(DynamicBandType.PEAK, 60f, 0.8f, -14f, -6f, 5f, 300f)
+
+        private const val FIX = "Corrigir"
+        private const val ENHANCE = "Realçar"
+        private const val SITUATION = "Situações"
+
+        /**
+         * Prontos do app, na ordem da lista (grupos seguidos). Os números vêm das
+         * práticas de mixagem e masterização (sibilância 5 a 8 kHz com ataque curto,
+         * embolado 100 a 400 Hz, agudo ardido 2 a 5 kHz, pratos acima de 8 kHz),
+         * com cortes pequenos; afinados com ruído rosa com bumbo e chimbal no núcleo.
+         */
+        val PRESETS = listOf(
+            Preset("Equilibrado", FIX, "Grave embolado, agudo ardido e sibilância", listOf(TAME_BASS, HARSH, SIBILANCE)),
+            Preset(
+                "Fone cansativo", FIX, "Fone brilhante ou para ouvir por horas",
+                listOf(
+                    band(DynamicBandType.PEAK, 3200f, 1.2f, -24f, -4f, 5f, 150f),
+                    band(DynamicBandType.PEAK, 6500f, 2.5f, -30f, -5f, 1f, 70f),
+                    band(DynamicBandType.HIGH_SHELF, 10000f, 0.7f, -26f, -3f, 2f, 80f),
+                ),
+            ),
+            Preset("Sibilância", FIX, "O \"s\" ardido da voz", listOf(SIBILANCE)),
+            Preset("Grave embolado", FIX, "Grave que embola nas notas fortes", listOf(TAME_BASS)),
+            Preset(
+                "Médio abafado", FIX, "Som de caixa de papelão",
+                listOf(
+                    band(DynamicBandType.PEAK, 300f, 1f, -20f, -4f, 15f, 200f),
+                    band(DynamicBandType.PEAK, 600f, 1.6f, -22f, -3f, 10f, 180f),
+                ),
+            ),
+            Preset(
+                "Pratos e chimbal", FIX, "Pratos estridentes no rock e no metal",
+                listOf(band(DynamicBandType.HIGH_SHELF, 8000f, 0.7f, -26f, -4f, 1f, 40f)),
+            ),
+            Preset(
+                "Caixinha sem estourar", FIX, "Alto-falante do celular ou caixinha Bluetooth",
+                listOf(
+                    band(DynamicBandType.LOW_SHELF, 90f, 0.7f, -16f, -8f, 5f, 150f),
+                    band(DynamicBandType.PEAK, 180f, 1f, -18f, -3f, 10f, 150f),
+                ),
+            ),
+            Preset(
+                "Bumbo com pegada", ENHANCE, "Mais pancada só nas batidas fortes",
+                listOf(band(DynamicBandType.PEAK, 60f, 1.2f, -20f, 3f, 5f, 80f)),
+            ),
+            Preset(
+                "Gravação abafada", ENHANCE, "Devolve o brilho que falta (MP3 antigo, YouTube)",
+                listOf(
+                    band(DynamicBandType.HIGH_SHELF, 8000f, 0.7f, -36f, 4f, 20f, 300f, below = true),
+                    band(DynamicBandType.PEAK, 3000f, 0.8f, -32f, 2f, 20f, 300f, below = true),
+                ),
+            ),
+            Preset("Volume baixo", SITUATION, "Grave cheio nos trechos baixos", listOf(QUIET_BASS)),
+            Preset(
+                "Noturno", SITUATION, "Baixinho à noite, sem pancadas de grave",
+                listOf(
+                    band(DynamicBandType.LOW_SHELF, 100f, 0.7f, -36f, 5f, 50f, 500f, below = true),
+                    band(DynamicBandType.HIGH_SHELF, 8000f, 0.7f, -40f, 3f, 40f, 400f, below = true),
+                    LOUD_THUMP,
+                ),
+            ),
+            Preset(
+                "Filmes e séries", SITUATION, "Voz mais clara, explosões contidas",
+                listOf(
+                    LOUD_THUMP,
+                    band(DynamicBandType.PEAK, 2500f, 1f, -34f, 3f, 30f, 300f, below = true),
+                    band(DynamicBandType.HIGH_SHELF, 7000f, 0.7f, -24f, -4f, 2f, 120f),
+                ),
+            ),
+        )
+
+        /** O que o efeito traz de fábrica (e depois de "Zerar tudo"). */
+        val DEFAULT: Preset get() = PRESETS[0]
     }
 }
 
