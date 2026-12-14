@@ -70,8 +70,8 @@ import kotlin.math.sin
 // Estilos do grupo "Visualizar" do analisador: onda, barras, 3D e ponteiros.
 // Todos desenham a partir do SpectrumFeed (só roda com a tela visível).
 
-private val WaveLeft get() = Rc.accent
-private val WaveRight get() = Rc.cyan
+internal val WaveLeft get() = Rc.accent
+internal val WaveRight get() = Rc.cyan
 
 /** Faixa de nível das barras e do 3D (escala do analisador). */
 private const val BARS_TOP_DB = -10f

@@ -40,6 +40,11 @@ class OriginalAudioMuter(private val context: Context) {
 
     fun setEnabled(value: Boolean) {
         enabled = value
+        refresh()
+    }
+
+    /** Lê as sessões de novo agora (ex.: mudou a escolha dos apps da captura). */
+    fun refresh() {
         handler.removeCallbacks(pollTask)
         handler.post(pollTask)
     }
@@ -53,11 +58,6 @@ class OriginalAudioMuter(private val context: Context) {
     }
 
     private fun poll() {
-        if (!enabled) {
-            releaseAll()
-            publish("Desligado: o som original toca junto com o processado")
-            return
-        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             publish("Precisa do Android 12+ para descobrir as sessões dos apps")
             return
@@ -73,14 +73,23 @@ class OriginalAudioMuter(private val context: Context) {
             publish("Não consegui ler as sessões: ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
             return
         }
+        notePlayers(players)
+        if (!enabled) {
+            releaseAll()
+            publish("Desligado: o som original toca junto com o processado")
+            return
+        }
 
+        // Só silencia o original dos apps que a captura processa (os outros tocam normal).
+        val apps = ResonareState.captureApps.value
         val wanted = HashMap<Int, String>()
         for (p in players) {
             if (p.sessionId <= 0 || p.uid == myUid || p.state == "released") continue
             if (p.usage !in CAPTURED_USAGES) continue
             if (p.flags and (FLAG_NO_MEDIA_PROJECTION or FLAG_NO_SYSTEM_CAPTURE) != 0) continue
             val pkg = packageOf(p.uid) ?: continue
-            if (blocksCapture(pkg)) continue
+            if (blocksCapture(context, pkg)) continue
+            if (!apps.processes(pkg)) continue
             wanted[p.sessionId] = pkg
         }
 
@@ -103,6 +112,25 @@ class OriginalAudioMuter(private val context: Context) {
         )
     }
 
+    /** Guarda quem está tocando (para a janela "Apps na captura" mostrar primeiro). */
+    private fun notePlayers(players: List<PlaybackDump.Player>) {
+        val now = System.currentTimeMillis()
+        val playing = HashSet<String>()
+        val seen = HashMap(ResonareState.seenPlayers.value)
+        for (p in players) {
+            if (p.uid == myUid || p.state == "released" || p.usage !in CAPTURED_USAGES) continue
+            val pkg = packageOf(p.uid) ?: continue
+            if (p.state == "started") {
+                playing += pkg
+                seen[pkg] = now
+            } else if (pkg !in seen) {
+                seen[pkg] = 0L
+            }
+        }
+        ResonareState.playingNow.value = playing
+        ResonareState.seenPlayers.value = seen
+    }
+
     private fun releaseAll() {
         effects.values.forEach { it.first.release() }
         effects.clear()
@@ -115,21 +143,21 @@ class OriginalAudioMuter(private val context: Context) {
     private fun packageOf(uid: Int): String? =
         context.packageManager.getPackagesForUid(uid)?.firstOrNull()
 
-    /** Apps que não deixam capturar: silenciar deixaria o app mudo. */
-    private fun blocksCapture(pkg: String): Boolean {
-        if (pkg in KNOWN_BLOCKED) return true
-        val info = try {
-            context.packageManager.getApplicationInfo(pkg, 0)
-        } catch (e: PackageManager.NameNotFoundException) {
-            return true
-        }
-        // Apps feitos para antes do Android 10 bloqueiam captura por padrão.
-        // (O atributo allowAudioPlaybackCapture="false" do manifesto não é
-        // visível para outros apps; por isso a lista conhecida acima.)
-        return info.targetSdkVersion < Build.VERSION_CODES.Q
-    }
-
     companion object {
+        /** Apps que não deixam capturar: silenciar deixaria o app mudo. */
+        fun blocksCapture(context: Context, pkg: String): Boolean {
+            if (pkg in KNOWN_BLOCKED) return true
+            val info = try {
+                context.packageManager.getApplicationInfo(pkg, 0)
+            } catch (e: PackageManager.NameNotFoundException) {
+                return true
+            }
+            // Apps feitos para antes do Android 10 bloqueiam captura por padrão.
+            // (O atributo allowAudioPlaybackCapture="false" do manifesto não é
+            // visível para outros apps; por isso a lista conhecida acima.)
+            return info.targetSdkVersion < Build.VERSION_CODES.Q
+        }
+
         private const val TAG = "Resonare"
         private const val POLL_MS = 2000L
         const val PERMISSION_DUMP = Manifest.permission.DUMP

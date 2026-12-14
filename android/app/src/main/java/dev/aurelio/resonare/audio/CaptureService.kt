@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,6 +146,15 @@ class CaptureService : Service() {
                 }
         }
         scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
+        // Apps da captura: troca a captura na hora (a primeira escolha já entrou ao montar).
+        scope.launch {
+            ResonareState.captureApps.drop(1).distinctUntilChanged().collectLatest { apps ->
+                delay(250) // marcar vários apps seguidos troca uma vez só
+                val l = loop ?: return@collectLatest
+                withContext(Dispatchers.IO) { l.setApps(apps) }
+                muter?.refresh()
+            }
+        }
         return START_NOT_STICKY
     }
 

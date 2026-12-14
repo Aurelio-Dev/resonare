@@ -331,7 +331,7 @@ private fun PresetLine(preset: EffectPreset, active: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, placeholder: String = "Buscar pelo nome", onChange: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -343,7 +343,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     ) {
         Icon(RIcons.Search, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Buscar pelo nome", style = MaterialTheme.typography.bodyLarge, color = Rc.muted)
+            if (query.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Rc.muted)
             BasicTextField(
                 value = query,
                 onValueChange = onChange,
@@ -403,7 +403,7 @@ private fun PresetOptionsSheet(
 }
 
 @Composable
-private fun OptionLine(title: String, detail: String? = null, color: androidx.compose.ui.graphics.Color = Rc.text, onClick: () -> Unit) {
+internal fun OptionLine(title: String, detail: String? = null, color: androidx.compose.ui.graphics.Color = Rc.text, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -421,4 +421,4 @@ private fun OptionLine(title: String, detail: String? = null, color: androidx.co
 private const val SEARCH_FROM = 6
 
 /** Tempo do "Desfazer" depois de excluir. */
-private const val UNDO_MS = 6000L
+internal const val UNDO_MS = 6000L
