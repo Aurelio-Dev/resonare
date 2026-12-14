@@ -31,6 +31,12 @@ object SpectrumFeed {
     /** Frequência central de cada faixa (a mesma conta do núcleo). */
     val frequencies: DoubleArray = DoubleArray(POINTS) { MIN_HZ * (MAX_HZ / MIN_HZ).pow(it / (POINTS - 1.0)) }
 
+    /**
+     * Máximo de amostras por lado da forma de onda (metade do anel do tap,
+     * que tem o dobro da FFT de 8192: ~170 ms a 48 kHz).
+     */
+    const val MAX_WAVE_FRAMES = 8192
+
     /** Intervalo entre quadros (~30 por segundo). */
     private const val FRAME_MS = 33L
 
@@ -49,11 +55,36 @@ object SpectrumFeed {
         val rmsRightDb: Float,
         val peakLeftDb: Float,
         val peakRightDb: Float,
+        /** O mesmo do som que chega dos apps (antes do Resonare). */
+        val beforeRmsLeftDb: Float,
+        val beforeRmsRightDb: Float,
+        val beforePeakLeftDb: Float,
+        val beforePeakRightDb: Float,
         val hasBefore: Boolean,
         val hasAfter: Boolean,
         /** Conta os quadros (para quem guarda histórico saber que é novo). */
         val serial: Long,
+        /** Forma de onda, se alguma tela pediu ([WaveRequest]). */
+        val wave: Wave? = null,
     )
+
+    /** Últimas amostras de cada lado (-1 a 1), a mais antiga primeiro. */
+    class Wave(val left: FloatArray, val right: FloatArray, val sampleRate: Int, val after: Boolean)
+
+    /**
+     * Pedido de forma de onda de uma tela (visualizador, mini onda do Início).
+     * [frames]: amostras por lado; [after]: som que sai do Resonare (true) ou
+     * o que chega dos apps. Vale o pedido mais recente ainda registrado.
+     */
+    class WaveRequest(@Volatile var frames: Int, @Volatile var after: Boolean)
+
+    private val waveRequests = mutableListOf<WaveRequest>()
+
+    fun addWaveRequest(r: WaveRequest) = synchronized(waveRequests) { waveRequests += r }
+
+    fun removeWaveRequest(r: WaveRequest) = synchronized(waveRequests) { waveRequests -= r }
+
+    private fun currentWaveRequest(): WaveRequest? = synchronized(waveRequests) { waveRequests.lastOrNull() }
 
     private val _frame = MutableStateFlow<Frame?>(null)
 
@@ -86,6 +117,7 @@ object SpectrumFeed {
             // A anterior desliga a gravação no finally: esperar para não desligar a nossa.
             previous?.cancelAndJoin()
             val out = FloatArray(CaptureProcessor.SPECTRUM_OUT)
+            var waveBuf = FloatArray(0)
             var loop: CaptureLoop? = null
             var reset = true
             var last = System.nanoTime()
@@ -114,6 +146,15 @@ object SpectrumFeed {
                             hasBefore = hasBefore || ok and 1 != 0
                             hasAfter = hasAfter || ok and 2 != 0
                             val p = POINTS
+                            var wave: Wave? = null
+                            currentWaveRequest()?.let { r ->
+                                val n = r.frames.coerceIn(64, MAX_WAVE_FRAMES)
+                                val after = r.after
+                                if (waveBuf.size != 2 * n) waveBuf = FloatArray(2 * n)
+                                if (l.readWave(waveBuf, n, after)) {
+                                    wave = Wave(waveBuf.copyOfRange(0, n), waveBuf.copyOfRange(n, 2 * n), l.sampleRate, after)
+                                }
+                            }
                             _frame.value = Frame(
                                 before = out.copyOfRange(0, p),
                                 after = out.copyOfRange(p, 2 * p),
@@ -123,9 +164,14 @@ object SpectrumFeed {
                                 rmsRightDb = out[4 * p + 5],
                                 peakLeftDb = out[4 * p + 6],
                                 peakRightDb = out[4 * p + 7],
+                                beforeRmsLeftDb = out[4 * p],
+                                beforeRmsRightDb = out[4 * p + 1],
+                                beforePeakLeftDb = out[4 * p + 2],
+                                beforePeakRightDb = out[4 * p + 3],
                                 hasBefore = hasBefore,
                                 hasAfter = hasAfter,
                                 serial = ++serial,
+                                wave = wave,
                             )
                         }
                     }

@@ -443,6 +443,27 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSpectrumRead(JNIEnv* env,
     return ok;
 }
 
+// Thread do analisador. Forma de onda para o visualizador: copia as últimas
+// `frames` amostras de cada lado do tap de antes (after = false) ou de depois
+// (after = true) do processamento. out (2 * frames): [esquerdo][direito].
+// Devolve 1 se copiou, 0 se ainda não há amostras ou a cópia foi atropelada.
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeWaveRead(JNIEnv* env, jobject, jlong handle, jfloatArray out,
+                                                                 jint frames, jboolean after) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p || !out || frames <= 0) return 0;
+    const resonare::SpectrumTap& tap = after == JNI_TRUE ? p->postTap : p->preTap;
+    const auto n = static_cast<std::size_t>(frames);
+    // Metade do anel no máximo: a outra metade é a folga contra o áudio
+    // atropelar a cópia.
+    if (n > tap.capacity() / 2 || env->GetArrayLength(out) < 2 * frames) return 0;
+    jfloat* o = env->GetFloatArrayElements(out, nullptr);
+    if (!o) return 0;
+    const bool ok = tap.copyLatest(o, o + n, n) != 0;
+    env->ReleaseFloatArrayElements(out, o, ok ? 0 : JNI_ABORT);
+    return ok ? 1 : 0;
+}
+
 // Thread de áudio. buffer: ByteBuffer direto em ordem nativa com floats intercalados.
 JNIEXPORT jfloat JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeProcessFloat(JNIEnv* env, jobject, jlong handle,

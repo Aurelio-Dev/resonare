@@ -1243,6 +1243,46 @@ adb logcat -d -s Resonare AndroidRuntime
 11. Feche e abra o app (ou instale o APK por cima): os prontos continuam lá.
 12. Os presets da aba **EQ** não mudaram: continuam salvando o som inteiro.
 
+## 22. Analisador e visualizador juntos: onda, barras, 3D e ponteiros (app 0.22.0)
+
+Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app que não seja o Spotify
+(YouTube, YouTube Music, Deezer...).
+
+1. **Início:** abaixo da chave geral aparece o cartão **Analisador** com uma mini onda roxa e ciano
+   se mexendo no ritmo da música. No cartão do preset, a curva do EQ agora tem o **espectro ao vivo**
+   atrás dela (área ciano) e a marca "● espectro ao vivo" embaixo do nome do preset.
+2. Toque no cartão **Analisador**. No topo aparecem **Medir (para ajustar)** e
+   **Visualizar (para curtir)**. Em **Medir** estão Espectro, Cascata 3D e Espectrograma, iguais a
+   antes (o ícone de tela cheia não aparece aqui).
+3. Toque em **Visualizar** → **Onda**: o lado esquerdo em roxo, o direito em ciano, cada um com o
+   nível em dB. A onda deve ficar razoavelmente "parada" na tela num som grave e constante, em vez
+   de correr de lado. Teste **Juntas** e **Estéreo X-Y**: numa música bem mono o X-Y vira quase uma
+   linha em pé; num som bem aberto, uma nuvem. Mexa em **Tempo na tela** (10 a 100 ms).
+4. **Som: Antes / Depois do Resonare:** ligue um reforço de graves forte, mude para **Antes** e
+   volte para **Depois do Resonare**: a onda e as barras mudam.
+5. **Barras:** troque entre 24, 48 e 96 barras e entre Barras, Blocos e Linha. Com **Marcar os
+   picos**, um tracinho fica no alto de cada barra e cai devagar. As frequências (30 a 10k) ficam
+   embaixo.
+6. **3D:** o campo de barras em perspectiva, com o som que passou indo para o fundo. Teste a câmera
+   **De frente**, **De cima** e **Girando** (gira sozinha devagar). Arraste para girar e use a
+   pinça para aproximar. Mexa na **Profundidade** (1 a 4 s). Diga se fica fluido no S25.
+7. **Ponteiros:** dois VU (E e D) com a zona laranja no topo, barras de LED e embaixo Pico, Média
+   (RMS) e Correlação. Teste **Ponteiros / Barras / Os dois**, a escala **VU** e **dB**, e
+   **Segurar o pico**.
+8. **Tela cheia:** em qualquer estilo de Visualizar, toque no ícone de expandir (ao lado de
+   Pausar). Somem as barras do sistema e fica só o desenho. Tocar mostra/esconde os controles
+   (eles somem sozinhos em ~3 s). Deslize para os lados para trocar o estilo (no 3D, use as
+   setas, porque arrastar gira a câmera). Voltar (gesto ou seta) sai da tela cheia.
+9. **Manter a tela ligada:** com a opção ligada, a tela não apaga com o analisador aberto. Desligue
+   e confirme que ela apaga no tempo normal do aparelho.
+10. **Pausar** congela o desenho em todos os estilos; **Continuar** volta.
+11. **Sem som:** desligue o modo captura e abra o analisador: no lugar do desenho aparece
+    "Sem som para desenhar" com o botão **Abrir Ajustes**, que fecha o analisador e vai para a aba
+    Ajustes. No Início, o cartão diz "Precisa do modo captura" e a mini onda fica parada.
+12. Feche e abra o app: o analisador volta no último estilo usado, e as opções de cada estilo
+    continuam como você deixou.
+13. **Bateria:** com o app em segundo plano ou a tela apagada, nada disso roda.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

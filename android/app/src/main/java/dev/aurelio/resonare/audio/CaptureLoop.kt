@@ -138,6 +138,12 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
             if (closed) 0 else processor.readSpectrum(out, dtSeconds, releaseDbPerS, reset)
         }
 
+    /** Forma de onda para o visualizador (thread de fundo; ver CaptureProcessor.readWave). */
+    fun readWave(out: FloatArray, frames: Int, after: Boolean): Boolean =
+        synchronized(spectrumLock) {
+            !closed && processor.readWave(out, frames, after)
+        }
+
     /**
      * Troca a IR do convolver (null tira). Prepara no thread que chama: usar
      * um thread de fundo. Devolve 0 (ok) ou o código de erro do núcleo.

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,7 +119,7 @@ fun MainScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (tab) {
-                        Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it })
+                        Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it }, onOpenAnalyzer = { analyzerOpen = true })
                         Tab.EQ -> Unit
                         Tab.EFFECTS -> EffectsTab(onOpenAnalyzer = { analyzerOpen = true }) { sheet = it }
                         Tab.OUTPUT -> OutputTab(onImportCorrection) { sheet = it }
@@ -132,11 +133,19 @@ fun MainScreen(
             }
         }
         sheet?.let { EffectSheet(it, onImportImpulse, onImportSofa) { sheet = null } }
-        if (analyzerOpen) AnalyzerScreen { analyzerOpen = false }
+        if (analyzerOpen) {
+            AnalyzerScreen(onOpenSettings = {
+                analyzerOpen = false
+                tab = Tab.SETTINGS
+            }) { analyzerOpen = false }
+        }
     }
 }
 
 // -------------------------------------------------------------------- Início
+
+/** Amostras da mini onda do Início (~40 ms a 48 kHz; ela mostra 20 ms). */
+private const val MINI_WAVE_FRAMES = 2048
 
 private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
 
@@ -145,7 +154,7 @@ private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + 
     Effect.DIALOGUE + Effect.GAME
 
 @Composable
-private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
+private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenAnalyzer: () -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val presets by ResonareState.presets.collectAsState()
     val capture by ResonareState.capture.collectAsState()
@@ -154,6 +163,12 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
     val mode by ResonareState.contentMode.collectAsState()
     val auto by ResonareState.contentAuto.collectAsState()
     val playing by ResonareState.nowPlaying.collectAsState()
+    // Espectro ao vivo atrás da curva do preset e mini onda do atalho do analisador.
+    val analyzer by ResonareState.analyzer.collectAsState()
+    val running = captureRunning()
+    val spectrum = rememberSpectrum(enabled = running)
+    rememberWaveRequest(MINI_WAVE_FRAMES, after = true, enabled = running)
+    val showSpectrum = analyzer.onEq && running
 
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Resonare", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -212,6 +227,30 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
         }
     }
 
+    // Atalho do analisador (medir e visualizar), com a onda ao vivo.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Rc.surface)
+            .clickable(onClick = onOpenAnalyzer)
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Analisador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (running) "Medir e visualizar ao vivo" else "Precisa do modo captura",
+                style = MaterialTheme.typography.bodySmall,
+                color = Rc.muted,
+                maxLines = 1,
+            )
+        }
+        MiniWave({ spectrum.value }, Modifier.width(140.dp).height(34.dp))
+        Icon(RIcons.Chevron, "Abrir o analisador", tint = Rc.accent, modifier = Modifier.size(20.dp))
+    }
+
     // Preset e curva
     val presetName = rememberPresetName(eq, presets)
     Column(
@@ -227,6 +266,12 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("PRESET", style = MaterialTheme.typography.labelSmall, color = Rc.muted, fontWeight = FontWeight.SemiBold)
                 Text(presetName ?: "Som atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (showSpectrum) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Rc.cyan))
+                        Text("espectro ao vivo", style = MaterialTheme.typography.labelSmall, color = Rc.cyan)
+                    }
+                }
             }
             Text("Abrir EQ", style = MaterialTheme.typography.labelLarge, color = Rc.accent)
             Icon(RIcons.Chevron, null, tint = Rc.accent, modifier = Modifier.size(18.dp))
@@ -238,6 +283,8 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
             onSelect = {},
             height = 72.dp,
             grid = false,
+            spectrum = if (showSpectrum) ({ spectrum.value }) else null,
+            spectrumShow = analyzer.show,
         )
     }
 
