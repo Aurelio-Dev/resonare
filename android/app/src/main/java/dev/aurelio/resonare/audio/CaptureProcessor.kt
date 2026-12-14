@@ -76,6 +76,14 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     fun readSpectrum(out: FloatArray, dtSeconds: Float, releaseDbPerS: Float, reset: Boolean): Int =
         nativeSpectrumRead(handle, out, dtSeconds, releaseDbPerS, reset)
 
+    /**
+     * Forma de onda para o visualizador: as últimas [frames] amostras de cada
+     * lado, de antes ([after] = false) ou de depois do processamento, em
+     * [out] (2 * frames: esquerdo, depois direito). Só com o analisador ligado
+     * ([setSpectrumActive]). Thread de fundo. Devolve false sem dados novos.
+     */
+    fun readWave(out: FloatArray, frames: Int, after: Boolean): Boolean = nativeWaveRead(handle, out, frames, after) != 0
+
     fun processFloat(buffer: ByteBuffer, frames: Int): Float = nativeProcessFloat(handle, buffer, frames)
 
     fun processPcm16(buffer: ByteBuffer, frames: Int): Float = nativeProcessPcm16(handle, buffer, frames)
@@ -103,6 +111,7 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeMeters(handle: Long, out: FloatArray)
     private external fun nativeSpectrumActive(handle: Long, on: Boolean)
     private external fun nativeSpectrumRead(handle: Long, out: FloatArray, dt: Float, releaseDbPerS: Float, reset: Boolean): Int
+    private external fun nativeWaveRead(handle: Long, out: FloatArray, frames: Int, after: Boolean): Int
     private external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, frames: Int): Float
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 

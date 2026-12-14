@@ -1,5 +1,8 @@
 package dev.aurelio.resonare
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -7,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,14 +61,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +84,7 @@ import dev.aurelio.resonare.settings.AnalyzerPrefs
 import dev.aurelio.resonare.settings.AnalyzerShow
 import dev.aurelio.resonare.settings.AnalyzerSpeed
 import dev.aurelio.resonare.settings.AnalyzerView
+import dev.aurelio.resonare.settings.VisualPrefs
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 import kotlin.math.ln
@@ -195,17 +207,30 @@ private const val WATERFALL_LINES = 40
 private const val SPECTROGRAM_ROWS = 180
 
 /**
- * Analisador em tela cheia: espectro com leitura ao tocar, cascata 3D ou
- * espectrograma, medidores de nível e de correlação estéreo.
+ * Analisador em tela cheia, em dois grupos: "Medir" (espectro com leitura ao
+ * tocar, cascata 3D, espectrograma, nível e correlação: para ajustar) e
+ * "Visualizar" (onda, barras, 3D e ponteiros: para ver a música). O botão de
+ * expandir põe o estilo de Visualizar em tela cheia de verdade, sem as
+ * barras do sistema.
  */
 @Composable
-internal fun AnalyzerScreen(onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+internal fun AnalyzerScreen(onOpenSettings: () -> Unit, onClose: () -> Unit) {
     val prefs by ResonareState.analyzer.collectAsState()
+    var immersive by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (immersive) immersive = false else onClose() }
     val running = captureRunning()
     val eq by ResonareState.eq.collectAsState()
     var paused by remember { mutableStateOf(false) }
     val live = rememberSpectrum(enabled = true)
+    val view = prefs.view
+    // A onda e os ponteiros (correlação de antes/depois) precisam das amostras no tempo.
+    var rate by remember { mutableIntStateOf(48_000) }
+    val waveFrames = when (view) {
+        AnalyzerView.WAVE -> waveFramesFor(prefs.visual, rate)
+        AnalyzerView.VU -> VU_WAVE_FRAMES
+        else -> 0
+    }
+    rememberWaveRequest(waveFrames.coerceAtLeast(256), prefs.visual.after, enabled = waveFrames > 0)
     // Quadro mostrado (o último antes de pausar fica parado na tela).
     var shown by remember { mutableStateOf<SpectrumFeed.Frame?>(null) }
     val history = remember { SpectrumHistory() }
@@ -214,12 +239,33 @@ internal fun AnalyzerScreen(onClose: () -> Unit) {
         SpectrumFeed.frame.collect { f ->
             if (paused || f == null) return@collect
             shown = f
+            f.wave?.let { rate = it.sampleRate }
             val p = ResonareState.analyzer.value
             history.push(if (p.show == AnalyzerShow.BEFORE) f.before else f.after, f.serial)
             tick++
         }
     }
     LaunchedEffect(prefs.show) { history.clear() }
+    // Tela acesa enquanto o analisador está aberto (opção).
+    val hostView = LocalView.current
+    DisposableEffect(prefs.visual.keepScreenOn) {
+        hostView.keepScreenOn = prefs.visual.keepScreenOn
+        onDispose { hostView.keepScreenOn = false }
+    }
+    val frameNow: () -> SpectrumFeed.Frame? = { live.value.takeIf { !paused } ?: shown }
+
+    if (immersive && view.visual) {
+        ImmersiveVisual(
+            view = view,
+            frame = frameNow,
+            tick = { tick },
+            prefs = prefs.visual,
+            running = running,
+            onStyle = { v -> updatePrefs { it.withView(v) } },
+            onExit = { immersive = false },
+        )
+        return
+    }
 
     Box(
         Modifier
@@ -242,54 +288,242 @@ internal fun AnalyzerScreen(onClose: () -> Unit) {
                 InfoButton(Infos.ANALYZER)
                 Spacer(Modifier.weight(1f))
                 SmallButton(if (paused) "Continuar" else "Pausar", soft = !paused) { paused = !paused }
+                if (view.visual) {
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(onClick = { immersive = true }) { Icon(RIcons.Expand, "Tela cheia", tint = Rc.text) }
+                }
             }
-            Segmented(AnalyzerView.entries.map { it.label }, prefs.view.ordinal) { i ->
-                updatePrefs { it.copy(view = AnalyzerView.entries[i]) }
-            }
+            GroupSwitch(view.visual) { v -> updatePrefs { it.withGroup(v) } }
+            val styles = if (view.visual) AnalyzerView.visuals else AnalyzerView.measure
+            ChoiceRow(styles.map { it.label }, styles.indexOf(view)) { i -> updatePrefs { it.withView(styles[i]) } }
             RCard(padding = 10.dp, spacing = 6.dp) {
-                Box(Modifier.fillMaxWidth().height(300.dp)) {
-                    when (prefs.view) {
+                Box(Modifier.fillMaxWidth().height(if (view.visual) 340.dp else 300.dp)) {
+                    when (view) {
                         AnalyzerView.SPECTRUM -> FullSpectrum(
-                            frame = { live.value.takeIf { !paused } ?: shown },
+                            frame = frameNow,
                             prefs = prefs,
                             eqBands = if (prefs.eqCurve) eq.correctionBands() + eq.userBands() else emptyList(),
                         )
                         AnalyzerView.WATERFALL -> Waterfall(history) { tick }
                         AnalyzerView.SPECTROGRAM -> Spectrogram(history) { tick }
+                        else -> VisualCanvas(view, frameNow, { tick }, prefs.visual, Rc.surface)
                     }
-                    if (!running) {
-                        Text(
-                            "Sem som para medir: o analisador precisa do modo captura ligado.",
-                            Modifier.align(Alignment.Center).padding(24.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Rc.muted,
-                        )
+                    if (!running) NoSound(Modifier.align(Alignment.Center), onOpenSettings)
+                }
+                if (!view.visual) Legends(prefs)
+            }
+            if (view.visual) {
+                VisualOptions(view, prefs.visual)
+            } else {
+                if (view == AnalyzerView.SPECTRUM) {
+                    Text(
+                        "Toque ou arraste no gráfico para ler a frequência e o nível.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Rc.muted,
+                    )
+                }
+                LevelMeters(frameNow)
+                RCard(padding = 14.dp, spacing = 10.dp) {
+                    Text("Mostrar", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+                    Segmented(AnalyzerShow.entries.map { it.label }, prefs.show.ordinal) { i ->
+                        updatePrefs { it.copy(show = AnalyzerShow.entries[i]) }
+                    }
+                    Text("Velocidade da queda", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+                    Segmented(AnalyzerSpeed.entries.map { it.label }, prefs.speed.ordinal) { i ->
+                        updatePrefs { it.copy(speed = AnalyzerSpeed.entries[i]) }
+                    }
+                    LabeledSwitch("Linha de picos", prefs.peaks) { on -> updatePrefs { it.copy(peaks = on) } }
+                    LabeledSwitch("Curva do EQ por cima (espectro)", prefs.eqCurve) { on -> updatePrefs { it.copy(eqCurve = on) } }
+                    LabeledSwitch("Espectro atrás da curva (aba EQ e Início)", prefs.onEq) { on -> updatePrefs { it.copy(onEq = on) } }
+                    LabeledSwitch("Manter a tela ligada", prefs.visual.keepScreenOn) { on ->
+                        updatePrefs { it.copy(visual = it.visual.copy(keepScreenOn = on)) }
                     }
                 }
-                Legends(prefs)
             }
-            if (prefs.view == AnalyzerView.SPECTRUM) {
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** Seletor dos dois grupos do analisador. */
+@Composable
+private fun GroupSwitch(visual: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for ((v, texts) in listOf(false to ("Medir" to "para ajustar"), true to ("Visualizar" to "para curtir"))) {
+            val sel = v == visual
+            Surface(
+                onClick = { onChange(v) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (sel) Rc.accentSoft else Color.Transparent,
+                modifier = Modifier.weight(1f),
+            ) {
+                Row(
+                    Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        texts.first,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (sel) Rc.accent else Rc.text,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(texts.second, style = MaterialTheme.typography.labelSmall, color = Rc.muted, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Aviso no lugar do desenho quando o modo captura está desligado. */
+@Composable
+private fun NoSound(modifier: Modifier, onOpenSettings: () -> Unit) {
+    Column(
+        modifier
+            .padding(16.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Rc.bg.copy(alpha = 0.92f))
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(RIcons.Info, null, tint = Rc.warn, modifier = Modifier.size(28.dp))
+        Text("Sem som para desenhar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "O analisador precisa do modo captura ligado. No modo sessão (como no Spotify) o Android não entrega o som " +
+                "para o app desenhar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Rc.muted,
+            textAlign = TextAlign.Center,
+        )
+        SmallButton("Abrir Ajustes", soft = true, onClick = onOpenSettings)
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/**
+ * Tela cheia de verdade para os estilos de Visualizar: some com as barras do
+ * sistema; tocar mostra/esconde os controles; deslizar para os lados troca o
+ * estilo (no 3D, arrastar gira a câmera: use as setas).
+ */
+@Composable
+private fun ImmersiveVisual(
+    view: AnalyzerView,
+    frame: () -> SpectrumFeed.Frame?,
+    tick: () -> Int,
+    prefs: VisualPrefs,
+    running: Boolean,
+    onStyle: (AnalyzerView) -> Unit,
+    onExit: () -> Unit,
+) {
+    val hostView = LocalView.current
+    DisposableEffect(Unit) {
+        val window = hostView.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    var controls by remember { mutableStateOf(true) }
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(controls, touches) {
+        if (controls) {
+            kotlinx.coroutines.delay(3500)
+            controls = false
+        }
+    }
+    val styles = AnalyzerView.visuals
+    val index = styles.indexOf(view).coerceAtLeast(0)
+    fun go(step: Int) {
+        onStyle(styles[(index + step + styles.size) % styles.size])
+        touches++
+    }
+    val swipe = if (view == AnalyzerView.BARS_3D) Modifier else Modifier.pointerInput(view) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                val limit = 72.dp.toPx()
+                if (total < -limit) go(1) else if (total > limit) go(-1)
+            },
+        ) { change, amount ->
+            change.consume()
+            total += amount
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Rc.bg)
+            .pointerInput(Unit) { detectTapGestures { controls = !controls } }
+            .then(swipe),
+    ) {
+        VisualCanvas(view, frame, tick, prefs, Rc.bg, Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 56.dp))
+        if (!running) NoSound(Modifier.align(Alignment.Center)) { onExit() }
+        if (controls) {
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onExit) { Icon(RIcons.Back, "Sair da tela cheia", tint = Rc.text) }
+                Text(view.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { go(-1) }) { Icon(RIcons.Back, "Estilo anterior", tint = Rc.text) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        styles.forEachIndexed { i, _ ->
+                            Box(
+                                Modifier
+                                    .height(6.dp)
+                                    .width(if (i == index) 18.dp else 6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (i == index) Rc.accent else Rc.outline),
+                            )
+                        }
+                    }
+                    IconButton(onClick = { go(1) }) { Icon(RIcons.Chevron, "Próximo estilo", tint = Rc.text) }
+                }
                 Text(
-                    "Toque ou arraste no gráfico para ler a frequência e o nível.",
+                    if (view == AnalyzerView.BARS_3D) "Arraste para girar · pinça para aproximar · setas trocam o estilo"
+                    else "Deslize para os lados para trocar o estilo · toque para esconder",
                     style = MaterialTheme.typography.labelSmall,
                     color = Rc.muted,
                 )
+                Text(
+                    if (prefs.after) "Som depois do Resonare" else "Som antes do Resonare (dos apps)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Rc.text.copy(alpha = 0.7f),
+                )
             }
-            LevelMeters { live.value.takeIf { !paused } ?: shown }
-            RCard(padding = 14.dp, spacing = 10.dp) {
-                Text("Mostrar", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-                Segmented(AnalyzerShow.entries.map { it.label }, prefs.show.ordinal) { i ->
-                    updatePrefs { it.copy(show = AnalyzerShow.entries[i]) }
-                }
-                Text("Velocidade da queda", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-                Segmented(AnalyzerSpeed.entries.map { it.label }, prefs.speed.ordinal) { i ->
-                    updatePrefs { it.copy(speed = AnalyzerSpeed.entries[i]) }
-                }
-                LabeledSwitch("Linha de picos", prefs.peaks) { on -> updatePrefs { it.copy(peaks = on) } }
-                LabeledSwitch("Curva do EQ por cima (espectro)", prefs.eqCurve) { on -> updatePrefs { it.copy(eqCurve = on) } }
-                LabeledSwitch("Espectro atrás da curva na aba EQ", prefs.onEq) { on -> updatePrefs { it.copy(onEq = on) } }
-            }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

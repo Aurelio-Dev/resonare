@@ -47,9 +47,11 @@ internal object Infos {
     )
 
     val ANALYZER = InfoContent(
-        title = "Analisador de espectro",
+        title = "Analisador e visualizador",
         icon = RIcons.Spectrum,
-        body = "Mostra em tempo real como o som está distribuído nas frequências, dos graves (esquerda, 20 Hz) aos " +
+        body = "Tem dois grupos. Medir é a ferramenta de ajuste: espectro, cascata 3D e espectrograma. Visualizar é " +
+            "para ver a música enquanto ela toca: onda, barras, 3D e ponteiros.\n\n" +
+            "O espectro mostra em tempo real como o som está distribuído nas frequências, dos graves (esquerda, 20 Hz) aos " +
             "agudos (direita, 20 kHz). Quanto mais alto, mais forte aquela região está.\n\n" +
             "Antes (linha clara) é o som que chega dos apps; depois (área ciano) é o que sai do Resonare, com EQ e " +
             "todos os efeitos. A diferença entre os dois é o que o Resonare está fazendo.\n\n" +
@@ -58,7 +60,13 @@ internal object Infos {
         points = listOf(
             "Na aba EQ" to "O espectro aparece atrás da curva do EQ. A curva usa a escala da esquerda (ganho do EQ); o espectro tem a escala dele, em nível do som. Ao rolar até as bandas, a curva fica presa no topo (menor) para você ver o que está ajustando.",
             "Nos efeitos" to "A janela de cada efeito de tom (graves, clarity, diálogo...) tem um mini analisador; os de dinâmica e espaço mostram nível e correlação. \"Segure para ouvir sem este efeito\" desliga só aquele efeito enquanto o dedo está no botão: você ouve e vê a diferença na hora. O ícone no topo da aba Efeitos abre a tela cheia.",
-            "Tela cheia" to "Toque no ícone de expandir. Espectro (toque ou arraste para ler a frequência, o nível antes/depois e a diferença), Cascata 3D (os últimos segundos em perspectiva) e Espectrograma (o tempo descendo, cor = nível).",
+            "Medir" to "Espectro (toque ou arraste para ler a frequência, o nível antes/depois e a diferença), Cascata 3D (os últimos segundos em perspectiva, para comparar) e Espectrograma (o tempo descendo, cor = nível).",
+            "Onda" to "A forma do som no tempo, como num osciloscópio: esquerdo em roxo, direito em ciano. Separadas, juntas ou Estéreo X-Y (som no meio desenha uma linha em pé; som aberto vira uma nuvem; linha deitada é fase invertida). \"Tempo na tela\" deixa a onda mais apertada ou mais aberta. O tamanho se ajusta sozinho ao volume; o número em dB é o nível de verdade.",
+            "Barras" to "As frequências pulando no ritmo da música (24, 48 ou 96 barras, de 30 Hz a 16 kHz), em barras, blocos ou linha, com a marca de pico.",
+            "3D" to "Um campo de barras em perspectiva: graves à esquerda, agudos à direita, e o som que passou indo para o fundo. Arraste para girar, use a pinça para aproximar. Câmera de frente, de cima ou girando sozinha; a profundidade é quantos segundos de música cabem no campo.",
+            "Ponteiros" to "Dois VU, um por lado, com a inércia de um VU de verdade (0 VU = -18 dBFS; em dB, de -60 a 0), barras de LED, pico, média e correlação.",
+            "Som" to "Nos estilos de Visualizar: \"Depois do Resonare\" mostra o som que sai, com tudo; \"Antes\" mostra o que chega dos apps.",
+            "Tela cheia" to "Nos estilos de Visualizar, o ícone de expandir esconde tudo e deixa só o desenho. Toque para mostrar os controles; deslize para os lados (ou use as setas) para trocar o estilo.",
             "Pausar" to "Congela o desenho para olhar com calma.",
             "Velocidade da queda" to "Rápida mostra cada batida; lenta mostra a média, melhor para ajustar o EQ.",
             "Picos" to "Uma linha fina que segura o ponto mais alto por um tempo e depois desce.",
@@ -67,7 +75,7 @@ internal object Infos {
             Where(Support.YES, "Modo captura", "Mede o som capturado (antes) e o que sai do Resonare (depois)"),
             sessionNo("Não mostra nada: no modo sessão o Android não entrega o áudio ao app"),
         ),
-        tip = "Só roda com a tela do analisador visível (aba EQ ou tela cheia): fechado, não gasta bateria e não pesa no áudio. " +
+        tip = "Só roda com a tela visível (Início, aba EQ ou o analisador): fechado ou com a tela apagada, não gasta bateria e não pesa no áudio. " +
             "Para ajustar o EQ, deixe a velocidade lenta, toque uma música que você conhece e procure o que está sobrando " +
             "(morros) antes de reforçar o que falta.",
     )
