@@ -56,6 +56,8 @@ internal object RIcons {
     val Crossfeed = icon("crossfeed", "M5 8h13l-3-3M19 16H6l3 3")
     // Palco abrindo para os lados a partir do centro.
     val StereoImage = icon("stereoImage", circle(12f, 12f, 1.5f), "M8.5 12H3m3-3-3 3 3 3", "M15.5 12H21m-3-3 3 3-3 3")
+    // Pontos em profundidades diferentes (maior = mais perto) sobre o chão do palco.
+    val SpatialEq = icon("spatialEq", circle(6f, 14f, 2.5f), circle(12f, 7.5f, 1.5f), circle(18f, 11.5f, 2f), "M3 20h18")
     // Alto-falante com "+": grave que aparece sem existir.
     val PsychoBass = icon("psychoBass", "M3 9v6h4l5 4V5L7 9z", "M18 9v6M15 12h6")
     // Sino do EQ com a seta de quem empurra o pico para baixo.

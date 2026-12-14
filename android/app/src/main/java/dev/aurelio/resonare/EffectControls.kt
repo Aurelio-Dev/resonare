@@ -53,6 +53,7 @@ import dev.aurelio.resonare.audio.DynamicBandSettings
 import dev.aurelio.resonare.audio.DynamicBandType
 import dev.aurelio.resonare.audio.DynamicEqSettings
 import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.SpatialEqSettings
 import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.LevelerSettings
@@ -92,6 +93,7 @@ internal enum class Effect(
     SURROUND("Surround virtual", "Surround", RIcons.Surround, true),
     CROSSFEED("Crossfeed", "Crossfeed", RIcons.Crossfeed, true),
     STEREO_IMAGE("Imagem estéreo", "Imagem", RIcons.StereoImage, true),
+    SPATIAL_EQ("EQ espacial", "EQ espacial", RIcons.SpatialEq, true),
     SPEAKER("Otimização de alto-falante", "Alto-falante", RIcons.Phone, false),
     OUTPUT("Volume e balanço", "Volume", RIcons.Volume, false, hasSwitch = false),
     ;
@@ -111,6 +113,7 @@ internal enum class Effect(
         GAME -> eq.gameMode.enabled
         DYNAMIC_EQ -> eq.dynamicEq.enabled
         STEREO_IMAGE -> eq.stereoImage.enabled
+        SPATIAL_EQ -> eq.spatialEq.enabled
         COMPRESSOR -> eq.compressor.enabled
         LEVELER -> eq.leveler.enabled
         LIMITER -> eq.limiter.enabled
@@ -129,6 +132,7 @@ internal enum class Effect(
         GAME -> eq.copy(gameMode = eq.gameMode.copy(enabled = on))
         DYNAMIC_EQ -> eq.copy(dynamicEq = eq.dynamicEq.copy(enabled = on))
         STEREO_IMAGE -> eq.copy(stereoImage = eq.stereoImage.copy(enabled = on))
+        SPATIAL_EQ -> eq.copy(spatialEq = eq.spatialEq.copy(enabled = on))
         COMPRESSOR -> eq.copy(compressor = eq.compressor.copy(enabled = on))
         LEVELER -> eq.copy(leveler = eq.leveler.copy(enabled = on))
         LIMITER -> eq.copy(limiter = eq.limiter.copy(enabled = on))
@@ -148,6 +152,7 @@ internal enum class Effect(
         PSYCHO_BASS -> (eq.psychoBass.preset()?.label ?: "Personalizado") + " · abaixo de ${fmtHz(eq.psychoBass.cutoffHz)}"
         DYNAMIC_EQ -> dynamicSummary(eq.dynamicEq)
         STEREO_IMAGE -> stereoSummary(eq.stereoImage)
+        SPATIAL_EQ -> spatialSummary(eq.spatialEq)
         COMPRESSOR -> "3 bandas · " + (CompressorSettings.PRESETS.firstOrNull { eq.compressor.withPreset(it) == eq.compressor }?.label ?: "Personalizado")
         LEVELER -> "Alvo ${fmtLufs(eq.leveler.targetDb)} · ${eq.leveler.window.label}"
         LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}" + if (eq.limiter.driveDb > 0f) " · ganho ${fmtDb(eq.limiter.driveDb)}" else ""
@@ -177,6 +182,7 @@ internal enum class Effect(
         PSYCHO_BASS -> Infos.PSYCHO_BASS
         DYNAMIC_EQ -> Infos.DYNAMIC_EQ
         STEREO_IMAGE -> Infos.STEREO_IMAGE
+        SPATIAL_EQ -> Infos.SPATIAL_EQ
         COMPRESSOR -> {
             val unsupported by ResonareState.sessionCompressorUnsupported.collectAsState()
             Infos.compressor(unsupported)
@@ -206,6 +212,12 @@ private fun stereoSummary(s: StereoImageSettings): String =
     s.preset()?.label?.let { "$it · ${pct(s.midWidth)}" }
         ?: ("Largura ${pct(s.midWidth)}" + if (s.lowWidth == 0f) " · grave no centro" else " · graves ${pct(s.lowWidth)}")
 
+private fun spatialSummary(s: SpatialEqSettings): String {
+    val n = s.bands.count { it.enabled }
+    val count = if (n == 1) "1 banda" else "$n bandas"
+    return count + " · " + (s.preset()?.label ?: "Personalizado") + " · sala " + s.room.label.lowercase(Locale.ROOT)
+}
+
 private fun dynamicSummary(d: DynamicEqSettings): String {
     val n = d.bands.count { it.enabled }
     val count = if (n == 1) "1 banda" else "$n bandas"
@@ -224,7 +236,7 @@ internal fun balanceLabel(v: Float): String {
     }
 }
 
-private fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
+internal fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
 
 /** Linha da lista de efeitos, ligada ao estado. */
 @Composable
@@ -277,6 +289,7 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
                 Effect.GAME -> GameControls(eq.gameMode, eq.compressor.enabled)
                 Effect.DYNAMIC_EQ -> DynamicEqControls(eq.dynamicEq)
                 Effect.STEREO_IMAGE -> StereoImageControls(eq.stereoImage, eq.surround.enabled || eq.crossfeed.enabled)
+                Effect.SPATIAL_EQ -> SpatialEqControls(eq.spatialEq, eq.surround.enabled)
                 Effect.COMPRESSOR -> CompressorControls(eq.compressor)
                 Effect.LEVELER -> LevelerControls(eq.leveler)
                 Effect.LIMITER -> LimiterControls(eq.limiter)
@@ -291,7 +304,7 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
 }
 
 @Composable
-private fun SubTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
+internal fun SubTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
 
 /** Bloco recolhível "Ajustes avançados". */
 @Composable
@@ -353,7 +366,7 @@ private fun BassControls(bass: BassSettings) {
 
 /** Aviso dos efeitos que só tocam no modo captura (com a captura parada). */
 @Composable
-private fun CaptureOnlyNote(name: String) {
+internal fun CaptureOnlyNote(name: String) {
     val status by ResonareState.capture.collectAsState()
     if (status !is CaptureStatus.Running) {
         Note("$name só toca no modo captura. Ligue a captura em Ajustes para ouvir. No Spotify (modo sessão) fica desligado.", Rc.warn)
@@ -362,7 +375,7 @@ private fun CaptureOnlyNote(name: String) {
 
 /** Controle em escala log (frequência, Q, tempos), no estilo do ValueSlider. */
 @Composable
-private fun LogValueSlider(
+internal fun LogValueSlider(
     label: String,
     value: Float,
     min: Float,

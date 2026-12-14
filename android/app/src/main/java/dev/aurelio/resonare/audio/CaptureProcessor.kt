@@ -48,6 +48,13 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     )
 
     /**
+     * Sala virtual do "longe" do EQ espacial. Monta a IR no thread que chama
+     * (alguns ms): chamar fora do thread principal e do de áudio. Repetir a
+     * mesma sala não refaz nada. Devolve 0 (ok) ou o código de erro do núcleo.
+     */
+    fun setSpatialRoom(room: SpatialRoom): Int = nativeSetSpatialRoom(handle, room.core)
+
+    /**
      * Troca a HRTF medida (o arquivo .sofa inteiro; null tira). Mesmas regras
      * de thread de [setSurroundDesign]. Devolve 0, 10 + erro de leitura do
      * SOFA (ver SofaNames.errorMessage) ou o código negativo do núcleo.
@@ -99,6 +106,7 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
         handle: Long, source: Int, angle: Double, distance: Double, roomSize: Double, reverb: Double,
     ): Int
     private external fun nativeSetSurroundHrtf(handle: Long, sofa: ByteArray?): Int
+    private external fun nativeSetSpatialRoom(handle: Long, room: Int): Int
     private external fun nativeMeters(handle: Long, out: FloatArray)
     private external fun nativeSpectrumActive(handle: Long, on: Boolean)
     private external fun nativeSpectrumRead(handle: Long, out: FloatArray, dt: Float, releaseDbPerS: Float, reset: Boolean): Int
@@ -123,6 +131,9 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
 
         /** Bandas do EQ dinâmico no núcleo (DynamicEq::kMaxBands). */
         const val DYNAMIC_BANDS = 8
+
+        /** Bandas do EQ espacial no núcleo (SpatialEq::kMaxBands). */
+        const val SPATIAL_BANDS = 6
 
         private fun Boolean.d() = if (this) 1.0 else 0.0
 
@@ -179,6 +190,16 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
             out += listOf(dl.enabled.d(), dl.amount.toDouble(), dl.background.toDouble(), dl.adaptive.d())
             val g = s.gameMode
             out += listOf(g.enabled.d(), g.footsteps.toDouble(), g.boom.toDouble(), g.quiet.toDouble(), g.spatial.toDouble())
+            val se = s.spatialEq
+            val sb = se.bands.take(SPATIAL_BANDS)
+            out += listOf(se.enabled.d(), sb.size.toDouble())
+            for (i in 0 until SPATIAL_BANDS) {
+                val b = sb.getOrNull(i) ?: SpatialBandSettings(enabled = false)
+                out += listOf(
+                    b.enabled.d(), b.frequencyHz.toDouble(), b.q.toDouble(), b.gainDb.toDouble(),
+                    b.depth / SpatialBandSettings.MAX_DEPTH.toDouble(),
+                )
+            }
             return out.toDoubleArray()
         }
 

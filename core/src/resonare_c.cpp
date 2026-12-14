@@ -7,6 +7,7 @@
 
 static_assert(RESONARE_COMPRESSOR_BANDS == resonare::MultibandCompressor::kBands, "bandas do compressor");
 static_assert(RESONARE_DYNAMIC_EQ_MAX_BANDS == resonare::DynamicEq::kMaxBands, "bandas do EQ dinâmico");
+static_assert(RESONARE_SPATIAL_EQ_MAX_BANDS == resonare::SpatialEq::kMaxBands, "bandas do EQ espacial");
 
 struct resonare_engine {
     resonare::Engine engine;
@@ -272,6 +273,30 @@ void resonare_set_psycho_bass(resonare_engine* e, int enabled, double cutoff_hz,
     p.harmonics = harmonics;
     p.originalLevel = original_level;
     e->engine.setPsychoBass(p);
+}
+
+void resonare_set_spatial_eq(resonare_engine* e, int enabled, const resonare_spatial_band* bands, size_t count) {
+    if (!e || (count > 0 && !bands)) return;
+    resonare::SpatialEqParams p;
+    p.enabled = enabled != 0;
+    p.bandCount = count < p.bands.size() ? count : p.bands.size();
+    for (size_t i = 0; i < p.bandCount; ++i) {
+        const resonare_spatial_band& b = bands[i];
+        resonare::SpatialBand d;
+        d.enabled = b.enabled != 0;
+        d.frequencyHz = b.frequency_hz;
+        d.q = b.q;
+        d.gainDb = b.gain_db;
+        d.depth = b.depth;
+        p.bands[i] = d;
+    }
+    e->engine.setSpatialEq(p);
+}
+
+int resonare_set_spatial_room(resonare_engine* e, int room) {
+    if (!e) return static_cast<int>(resonare::ImpulseStatus::Invalid);
+    const int r = room < 0 ? 0 : (room > 2 ? 2 : room);
+    return static_cast<int>(e->engine.setSpatialRoom(static_cast<resonare::SpatialRoom>(r)));
 }
 
 void resonare_set_dynamic_eq(resonare_engine* e, int enabled, const resonare_dynamic_band* bands, size_t count) {

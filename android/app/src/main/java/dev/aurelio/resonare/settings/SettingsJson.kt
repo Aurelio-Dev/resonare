@@ -11,6 +11,9 @@ import dev.aurelio.resonare.audio.DynamicBandSettings
 import dev.aurelio.resonare.audio.DynamicBandType
 import dev.aurelio.resonare.audio.DynamicEqSettings
 import dev.aurelio.resonare.audio.PsychoBassSettings
+import dev.aurelio.resonare.audio.SpatialBandSettings
+import dev.aurelio.resonare.audio.SpatialEqSettings
+import dev.aurelio.resonare.audio.SpatialRoom
 import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -107,6 +110,21 @@ object SettingsJson {
             put("highWidth", st.highWidth.toDouble())
             put("lowCrossoverHz", st.lowCrossoverHz.toDouble())
             put("highCrossoverHz", st.highCrossoverHz.toDouble())
+        })
+        put("spatialEq", JSONObject().apply {
+            put("enabled", s.spatialEq.enabled)
+            put("room", s.spatialEq.room.id)
+            put("bands", JSONArray().apply {
+                s.spatialEq.bands.forEach { b ->
+                    put(JSONObject().apply {
+                        put("enabled", b.enabled)
+                        put("frequencyHz", b.frequencyHz.toDouble())
+                        put("q", b.q.toDouble())
+                        put("gainDb", b.gainDb.toDouble())
+                        put("depth", b.depth.toDouble())
+                    })
+                }
+            })
         })
         put("clarity", JSONObject().apply {
             put("enabled", s.clarity.enabled)
@@ -320,6 +338,35 @@ object SettingsJson {
             DynamicEqSettings(enabled = v.bool("enabled", dd.enabled), bands = bands)
         }
 
+        val spatialEq = o.optJSONObject("spatialEq").let { v ->
+            val sd = d.spatialEq
+            val arr = v?.optJSONArray("bands")
+            val bands = if (arr == null) sd.bands else buildList {
+                for (i in 0 until arr.length()) {
+                    if (size >= SpatialEqSettings.MAX_BANDS) break
+                    val b = arr.optJSONObject(i) ?: continue
+                    val bd = SpatialBandSettings()
+                    add(
+                        SpatialBandSettings(
+                            enabled = b.bool("enabled", true),
+                            frequencyHz = b.float("frequencyHz", bd.frequencyHz)
+                                .clamp(SpatialBandSettings.MIN_FREQ_HZ, SpatialBandSettings.MAX_FREQ_HZ),
+                            q = b.float("q", bd.q).clamp(SpatialBandSettings.MIN_Q, SpatialBandSettings.MAX_Q),
+                            gainDb = b.float("gainDb", 0f)
+                                .clamp(-SpatialBandSettings.MAX_GAIN_DB, SpatialBandSettings.MAX_GAIN_DB),
+                            depth = b.float("depth", 0f)
+                                .clamp(-SpatialBandSettings.MAX_DEPTH, SpatialBandSettings.MAX_DEPTH),
+                        ),
+                    )
+                }
+            }
+            SpatialEqSettings(
+                enabled = v.bool("enabled", sd.enabled),
+                room = SpatialRoom.byId(v?.optString("room")) ?: sd.room,
+                bands = bands,
+            )
+        }
+
         val psychoBass = o.optJSONObject("psychoBass").let { v ->
             val pd = d.psychoBass
             PsychoBassSettings(
@@ -509,6 +556,7 @@ object SettingsJson {
             dialogue = dialogue,
             gameMode = gameMode,
             stereoImage = stereoImage,
+            spatialEq = spatialEq,
             convolver = convolver,
             surround = surround,
             crossfeed = crossfeed,

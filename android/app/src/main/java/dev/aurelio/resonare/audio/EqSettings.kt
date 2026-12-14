@@ -3,11 +3,11 @@ package dev.aurelio.resonare.audio
 /**
  * Ajustes do app: equalizador (gráfico ou paramétrico), EQ dinâmico,
  * pré-amplificação, reforço de graves, grave psicoacústico, clarity, realce
- * de diálogo, modo jogo, imagem estéreo, crossfeed, volume uniforme
+ * de diálogo, modo jogo, imagem estéreo, EQ espacial, crossfeed, volume uniforme
  * (nivelador), compressor multibanda, otimização de alto-falante,
  * volume/balanço, convolver, surround virtual e limitador final. A mesma
  * configuração alimenta o modo sessão (DynamicsProcessing) e o modo captura
- * (núcleo C++). EQ dinâmico, grave psicoacústico, imagem estéreo, convolver,
+ * (núcleo C++). EQ dinâmico, grave psicoacústico, imagem estéreo, EQ espacial, convolver,
  * surround, crossfeed, volume uniforme, o brilho do clarity e o grave
  * virtual/proteção do alto-falante só existem no modo captura; realce de
  * diálogo e modo jogo têm no modo sessão só a parte que é EQ fixo.
@@ -28,6 +28,7 @@ data class EqSettings(
     val dialogue: DialogueSettings = DialogueSettings(),
     val gameMode: GameModeSettings = GameModeSettings(),
     val stereoImage: StereoImageSettings = StereoImageSettings(),
+    val spatialEq: SpatialEqSettings = SpatialEqSettings(),
     val convolver: ConvolverSettings = ConvolverSettings(),
     val surround: SurroundSettings = SurroundSettings(),
     val crossfeed: CrossfeedSettings = CrossfeedSettings(),
@@ -434,6 +435,102 @@ data class StereoImageSettings(
             Preset("Amplo", 0f, 140f, 150f),
             Preset("Muito amplo", 0f, 170f, 190f),
             Preset("Mono", 0f, 0f, 0f),
+        )
+    }
+}
+
+/**
+ * Uma banda do EQ espacial: a região do som (frequência central e largura
+ * [q], como um sino), o ganho e a profundidade, de -100 (perto: mais seco e
+ * no centro) a +100 (longe: vai para o fundo de uma sala virtual), 0 = normal.
+ */
+data class SpatialBandSettings(
+    val enabled: Boolean = true,
+    val frequencyHz: Float = 1000f,
+    val q: Float = 1f,
+    val gainDb: Float = 0f,
+    val depth: Float = 0f,
+) {
+    companion object {
+        const val MIN_FREQ_HZ = 20f
+        const val MAX_FREQ_HZ = 20000f
+        const val MIN_Q = 0.3f
+        const val MAX_Q = 6f
+        const val MAX_GAIN_DB = 12f
+        const val MAX_DEPTH = 100f
+    }
+}
+
+/** Tamanho da sala virtual do "longe". [core] é o código no núcleo; [id] vai para o arquivo salvo. */
+enum class SpatialRoom(val id: String, val label: String, val core: Int) {
+    SMALL("small", "Pequena", 0),
+    MEDIUM("medium", "Média", 1),
+    LARGE("large", "Grande", 2),
+    ;
+
+    companion object {
+        fun byId(id: String?): SpatialRoom? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * EQ espacial (inspirado no Spatial EQ da Riverflux, com algoritmo nosso):
+ * até [MAX_BANDS] bandas, cada uma com ganho e profundidade (perto/longe). O
+ * "longe" manda a região para uma sala virtual (cabeça + reflexões, o mesmo
+ * modelo do surround) do tamanho [room]; o "perto" tira os lados (a
+ * reverberação da gravação) só naquela região. Só no modo captura e só em
+ * estéreo.
+ */
+data class SpatialEqSettings(
+    val enabled: Boolean = false,
+    val room: SpatialRoom = SpatialRoom.MEDIUM,
+    val bands: List<SpatialBandSettings> = PRESETS[0].bands,
+) {
+    fun withBand(index: Int, band: SpatialBandSettings) = copy(bands = bands.toMutableList().also { it[index] = band })
+
+    fun removeAt(index: Int) = copy(bands = bands.toMutableList().also { it.removeAt(index) })
+
+    /** Banda nova num lugar livre do mapa (entre as que já existem), normal e sem ganho. */
+    fun added(): SpatialEqSettings {
+        if (bands.size >= MAX_BANDS) return this
+        val used = bands.map { kotlin.math.ln(it.frequencyHz.toDouble()) }.sorted()
+        val lo = kotlin.math.ln(40.0)
+        val hi = kotlin.math.ln(16000.0)
+        val edges = listOf(lo) + used + listOf(hi)
+        val gap = edges.zipWithNext().maxByOrNull { (a, b) -> b - a } ?: (lo to hi)
+        val f = kotlin.math.exp((gap.first + gap.second) / 2).toFloat()
+        return copy(bands = bands + SpatialBandSettings(frequencyHz = roundHz(f)))
+    }
+
+    fun withPreset(p: Preset) = copy(bands = p.bands, room = p.room)
+
+    fun preset(): Preset? = PRESETS.firstOrNull { it.bands == bands && it.room == room }
+
+    data class Preset(val label: String, val room: SpatialRoom, val bands: List<SpatialBandSettings>)
+
+    companion object {
+        const val MAX_BANDS = 6
+
+        /** Arredonda para um valor "limpo" (2 algarismos), como no mapa. */
+        fun roundHz(f: Float): Float {
+            val c = f.coerceIn(SpatialBandSettings.MIN_FREQ_HZ, SpatialBandSettings.MAX_FREQ_HZ)
+            val step = when {
+                c < 100f -> 1f
+                c < 1000f -> 10f
+                c < 10000f -> 100f
+                else -> 1000f
+            }
+            return (kotlin.math.round(c / step) * step)
+        }
+
+        private fun b(f: Float, q: Float, depth: Float, gain: Float = 0f) =
+            SpatialBandSettings(frequencyHz = f, q = q, gainDb = gain, depth = depth)
+
+        val PRESETS = listOf(
+            Preset("Voz à frente", SpatialRoom.MEDIUM, listOf(b(250f, 0.7f, -30f), b(2000f, 0.8f, -80f, 1f), b(8000f, 0.8f, 60f))),
+            Preset("Palco amplo", SpatialRoom.MEDIUM, listOf(b(80f, 0.7f, -60f), b(1000f, 0.7f, 40f), b(6000f, 0.7f, 70f))),
+            Preset("Ao vivo", SpatialRoom.LARGE, listOf(b(150f, 0.7f, 30f), b(1500f, 0.6f, 70f), b(8000f, 0.7f, 80f))),
+            Preset("Grave na cara", SpatialRoom.SMALL, listOf(b(60f, 0.8f, -100f, 2f), b(200f, 1f, -60f), b(5000f, 0.7f, 30f))),
         )
     }
 }
