@@ -1076,6 +1076,96 @@ adb logcat -d -s Resonare AndroidRuntime
 
 Ao ligar o efeito deve aparecer `EQ espacial: sala medium (código 0)`.
 
+## 18. Perfil por teste auditivo (app 0.19.0)
+
+Último item da v2: um teste com bipes em cada ouvido que gera um **EQ para
+cada ouvido**, reforçando só onde você ouve menos. Funciona nos modos
+captura e sessão. Não é exame médico.
+
+Preparação: instale o APK por cima, vá para um lugar **silencioso** e
+conecte o **fone** que você usa (AilyBuds Pro; ANC ligado). Desligue Dolby
+Atmos e Adapt Sound do sistema (Configurações > Sons e vibração > Qualidade
+e efeitos de som). Deixe uma música tocando no Samsung Music ou no YouTube
+para ver se o teste pausa a música.
+
+### Onde fica
+
+1. Aba **Saída**: logo abaixo da correção AutoEQ há o cartão novo **Perfil
+   auditivo**, com ⓘ e o botão **Fazer o teste**.
+2. Toque no ⓘ: diz que **não é exame médico**, explica a medida relativa e
+   a intensidade, e mostra ✓ modo captura e ≈ modo sessão.
+3. Com o som no **alto-falante do celular**, o botão fica desligado e aparece
+   o aviso para conectar o fone.
+
+### O teste
+
+4. **Fazer o teste** abre a tela cheia com as instruções e o quadro **"Não é
+   exame médico"** (tocar abre o texto completo). Se a correção AutoEQ
+   estiver ligada, aparece o aviso de que os bipes já saem corrigidos.
+5. **Começar**: a música pausa sozinha e o volume de mídia vai para 50%
+   (olhe a barra de volume depois). Tocam 3 bipes **só no ouvido
+   esquerdo**: responda **Esquerdo**. Teste também responder Direito, Nos
+   dois e Não ouvi: cada um mostra uma dica. **Tocar de novo** repete.
+6. Os bipes: em cada etapa aparece o ouvido e a frequência, o círculo acende
+   enquanto toca ("Escute…") e só depois os botões **Ouvi** / **Não ouvi**
+   liberam. Nenhum bipe pode estalar, nem ser alto ou desconfortável. Às
+   vezes não toca nada de propósito (responda Não ouvi).
+7. **Pausar** / **Continuar** no meio: repete a mesma etapa.
+8. Mexa no **volume** do celular no meio do teste: aparece o aviso de que a
+   frequência recomeçou, e o volume volta para 50%.
+9. **Sair** no meio pede confirmação; ao sair, o volume volta ao seu e a
+   música pode voltar a tocar.
+10. Desconecte o fone Bluetooth no meio: o teste para com o aviso de que a
+    saída mudou.
+11. O teste inteiro leva uns 5 minutos (o esquerdo, depois o direito; 1 kHz
+    é medido duas vezes em cada ouvido).
+
+### Resultado
+
+12. O gráfico **"Quanto você ouve menos"**: azul ✕ esquerdo, vermelho ○
+    direito; 0 dB em cima = sem diferença, mais para baixo = ouve menos.
+    Embaixo, a **compensação** (curva de EQ de cada ouvido).
+13. **Intensidade** (padrão 50%) muda a curva de compensação na hora.
+14. Avisos: se você disse "Ouvi" nas pausas sem bipe, se as duas medidas de
+    1 kHz ficaram longe, se não ouviu nem no nível mais alto, ou, com
+    diferença grande, a sugestão de procurar um especialista. Sem nada
+    disso aparece "Respostas consistentes".
+15. **Salvar e usar**: o volume volta ao seu, e o cartão mostra a data, o
+    fone, a curva e a intensidade. O Início mostra "Perfil auditivo" no
+    resumo.
+
+### Som
+
+16. **Modo captura**, música conhecida: ligue/desligue a chave do cartão.
+    Com perda nos agudos, eles ficam mais presentes; o ouvido que ouve pior
+    recebe mais. O volume geral cai um pouco (a pré-amplificação desce o
+    mesmo tanto do maior reforço; o cartão mostra quanto). Trocar a
+    intensidade não pode estalar.
+17. **Spotify (modo sessão)**: a mesma coisa, com uma curva para cada
+    ouvido. Se o Spotify perder o EQ depois de salvar o perfil, me mande o
+    log.
+18. Para conferir os lados: ponha a intensidade em 100% e use o **balanço**
+    da aba Saída só num lado de cada vez; o lado com mais reforço deve soar
+    mais brilhante.
+
+### Saídas, presets e salvar
+
+19. O perfil é da saída: troque para o alto-falante. Com "perfis por
+    saída" ligado e o alto-falante já com ajustes próprios, o cartão fica
+    sem perfil; se ele aparecer, vem o aviso de que no alto-falante o perfil
+    fica parado (não muda o som). Volte ao fone: o perfil volta e vale de
+    novo.
+20. Aplique um preset, troque de perfil por conteúdo: o perfil auditivo
+    continua. Exporte um preset: o arquivo não leva o perfil.
+21. Feche e abra o app: perfil, chave e intensidade continuam.
+22. **Refazer teste** troca o perfil ao salvar; **Apagar** pede confirmação.
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -1098,6 +1188,9 @@ Ao ligar o efeito deve aparecer `EQ espacial: sala medium (código 0)`.
   ao importar (qual)? IR longa falhou o som ou esquentou?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
+- Perfil auditivo: o teste ficou confortável (nenhum bipe alto ou
+  estalando)? Quanto tempo levou? O resultado combinou com o que você
+  sente (um ouvido pior, agudos)? Qual intensidade ficou melhor?
 - Analisador: o desenho ajudou a ajustar? A escala ficou boa (nem tudo
   colado no fundo, nem estourando no topo)? Qual visualização você mais usou?
   Pesou, travou ou esquentou?

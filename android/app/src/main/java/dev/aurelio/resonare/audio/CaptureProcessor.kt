@@ -19,14 +19,7 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     }
 
     fun setParams(settings: EqSettings) {
-        val bands = settings.bands()
-        val flat = DoubleArray(bands.size * 4)
-        bands.forEachIndexed { i, b ->
-            flat[i * 4] = b.type.ordinal.toDouble()
-            flat[i * 4 + 1] = b.frequencyHz
-            flat[i * 4 + 2] = b.gainDb
-            flat[i * 4 + 3] = b.q
-        }
+        val flat = EqBand.flatten(settings.bands())
         nativeSetParams(handle, settings.enabled, settings.totalPreampDb().toDouble(), flat, effects(settings))
     }
 

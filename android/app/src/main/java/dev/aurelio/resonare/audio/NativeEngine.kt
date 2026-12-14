@@ -15,14 +15,7 @@ class NativeEngine(sampleRate: Int, channels: Int) : AutoCloseable {
     fun setPreampDb(db: Double) = nativeSetPreamp(handle, db)
 
     fun setBands(bands: List<EqBand>) {
-        val flat = DoubleArray(bands.size * 4)
-        bands.forEachIndexed { i, b ->
-            flat[i * 4] = b.type.ordinal.toDouble()
-            flat[i * 4 + 1] = b.frequencyHz
-            flat[i * 4 + 2] = b.gainDb
-            flat[i * 4 + 3] = b.q
-        }
-        nativeSetBands(handle, flat)
+        nativeSetBands(handle, EqBand.flatten(bands))
     }
 
     /** Processa áudio float intercalado no próprio array. */

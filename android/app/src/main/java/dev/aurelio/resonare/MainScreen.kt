@@ -201,8 +201,11 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
                 }
                 Text(
                     if (!eq.enabled) "Som original, sem efeitos"
-                    else eq.correction?.takeIf { it.enabled }?.let { "Correção AutoEQ · ${contentSummary(mode, auto, playing)}" }
-                        ?: contentSummary(mode, auto, playing),
+                    else listOfNotNull(
+                        "Correção AutoEQ".takeIf { eq.correction?.enabled == true },
+                        "Perfil auditivo".takeIf { eq.hearing?.enabled == true },
+                        contentSummary(mode, auto, playing),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = Rc.muted,
                 )
@@ -350,6 +353,7 @@ private fun OutputTab(onImportCorrection: () -> Unit, onOpen: (Effect) -> Unit) 
         }
     }
     HeadphoneCorrectionCard(onImportCorrection)
+    HearingProfileCard()
     SectionLabel("Ajustes desta saída")
     EffectListRow(Effect.OUTPUT, onOpen)
     EffectListRow(Effect.SPEAKER, onOpen)

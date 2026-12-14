@@ -155,7 +155,8 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
     m.preampDb = preampDb;
     m.smoothingMs = kSmoothingMs;
     m.bandCount = 0;
-    for (jsize i = 0; raw && i + 3 < len && m.bandCount < Engine::kMaxBands; i += 4) {
+    // [tipo, freq, ganho, q, máscara de canais] por banda (EqBand.flatten).
+    for (jsize i = 0; raw && i + 4 < len && m.bandCount < Engine::kMaxBands; i += 5) {
         const int t = static_cast<int>(raw[i]);
         BiquadParams b;
         b.type = (t >= 0 && t <= static_cast<int>(FilterType::HighPass)) ? static_cast<FilterType>(t)
@@ -163,6 +164,7 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         b.frequencyHz = raw[i + 1];
         b.gainDb = raw[i + 2];
         b.q = raw[i + 3];
+        b.channelMask = static_cast<unsigned>(raw[i + 4]);
         m.bands[m.bandCount++] = b;
     }
     if (raw) env->ReleaseDoubleArrayElements(bands, raw, JNI_ABORT);

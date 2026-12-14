@@ -46,6 +46,7 @@ void resonare_set_bands(resonare_engine* e, const resonare_band* bands, size_t c
         p.frequencyHz = bands[i].frequency_hz;
         p.gainDb = bands[i].gain_db;
         p.q = bands[i].q;
+        p.channelMask = bands[i].channel_mask;
         params[i] = p;
     }
     e->engine.setBands(params.data(), count);
@@ -344,6 +345,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.11.0"; }
+const char* resonare_version(void) { return "0.13.0"; }
 
 }  // extern "C"

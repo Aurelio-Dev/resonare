@@ -39,12 +39,36 @@ data class EqSettings(
     val limiter: LimiterSettings = LimiterSettings(),
     /** Correção do fone (AutoEQ ou arquivo do Equalizer APO). null = sem correção. */
     val correction: HeadphoneCorrection? = null,
+    /** Perfil por teste auditivo (uma curva por ouvido). null = sem perfil. */
+    val hearing: HearingProfile? = null,
 ) {
     /**
      * Filtros na ordem em que vão para o núcleo: primeiro a correção do fone
-     * (se ligada), depois o EQ que está valendo.
+     * (se ligada), depois o perfil auditivo (filtros marcados por ouvido) e
+     * por fim o EQ que está valendo.
      */
-    fun bands(): List<EqBand> = correctionBands() + userBands()
+    fun bands(): List<EqBand> = correctionBands() + hearingBands() + userBands()
+
+    /** Filtros que agem no canal [channel] (0 = esquerda, 1 = direita). */
+    fun bandsForChannel(channel: Int): List<EqBand> =
+        bands().filter { it.channelMask == 0 || (it.channelMask shr channel) and 1 == 1 }
+
+    /** Tem filtro só de um lado (o perfil auditivo): o modo sessão manda um EQ por canal. */
+    fun hasPerChannelBands(): Boolean = hearingBands().isNotEmpty()
+
+    fun hearingBands(): List<EqBand> = hearing?.bands().orEmpty()
+
+    /**
+     * Copia de [from] o que é da saída e não do gosto: a correção do fone e o
+     * perfil auditivo (os dois são medidos com o fone que está tocando).
+     */
+    fun withDeviceParts(from: EqSettings): EqSettings = copy(correction = from.correction, hearing = from.hearing)
+
+    /** Sem o que é da saída (para presets). */
+    fun withoutDeviceParts(): EqSettings = copy(correction = null, hearing = null)
+
+    /** Mesma correção do fone e mesmo perfil auditivo. */
+    fun sameDeviceParts(other: EqSettings): Boolean = correction == other.correction && hearing == other.hearing
 
     /** Só o EQ do usuário (gráfico ou paramétrico), sem a correção do fone. */
     fun userBands(): List<EqBand> = when (eqMode) {
@@ -54,15 +78,16 @@ data class EqSettings(
 
     fun correctionBands(): List<EqBand> = correction?.takeIf { it.enabled }?.bands().orEmpty()
 
-    /** Pré-amplificação total: a do usuário mais a da correção do fone (se ligada). */
-    fun totalPreampDb(): Float = preampDb + (correction?.takeIf { it.enabled }?.preampDb ?: 0f)
+    /** Pré-amplificação total: a do usuário mais a da correção do fone e a do perfil auditivo (se ligados). */
+    fun totalPreampDb(): Float =
+        preampDb + (correction?.takeIf { it.enabled }?.preampDb ?: 0f) + (hearing?.preampDb() ?: 0f)
 
     /**
      * Os ajustes que valem na saída atual: com "só no alto-falante" ligado, a
      * otimização de alto-falante fica desligada em fone, Bluetooth etc.; com
      * "só em fones", o surround virtual fica desligado no alto-falante do
-     * celular. [outputIsSpeaker] null = saída ainda desconhecida (vale o que
-     * está salvo).
+     * celular; o perfil auditivo nunca vale no alto-falante.
+     * [outputIsSpeaker] null = saída ainda desconhecida (vale o que está salvo).
      */
     fun forOutput(outputIsSpeaker: Boolean?): EqSettings {
         var e = this
@@ -71,6 +96,11 @@ data class EqSettings(
         }
         if (surround.enabled && surround.onlyHeadphones && outputIsSpeaker == true) {
             e = e.copy(surround = surround.copy(enabled = false))
+        }
+        // O perfil auditivo é medido com fone (um ouvido de cada vez): no
+        // alto-falante do celular ele não vale.
+        if (hearing?.enabled == true && outputIsSpeaker == true) {
+            e = e.copy(hearing = hearing.copy(enabled = false))
         }
         return e
     }

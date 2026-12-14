@@ -389,6 +389,36 @@ internal object Infos {
         tip = "Se o seu fone não está no banco, teste um modelo irmão da mesma marca com cuidado: variações como Pro e Pro+ soam diferente.",
     )
 
+    val HEARING = InfoContent(
+        title = "Perfil auditivo",
+        icon = RIcons.Ear,
+        subtitle = "Não é exame médico",
+        body = "Um teste de uns 5 minutos com bipes em cada ouvido mede em que frequências você ouve menos. " +
+            "O Resonare compara com a curva de audição normal e monta um EQ para cada ouvido, que reforça só onde " +
+            "você ouve menos (o lado que ouve pior recebe mais).\n\n" +
+            "A medida é relativa: o ponto em que você ouve melhor vira o zero. Por isso não importa o volume em que " +
+            "você ouve música depois, e o resultado não diz se a sua audição é \"boa\" ou \"ruim\".\n\n" +
+            "Intensidade: quanto da diferença é compensada. 50% é o ponto de partida usado em aparelhos auditivos; " +
+            "100% costuma soar brilhante demais. O reforço máximo é de +12 dB, e a pré-amplificação desce sozinha " +
+            "para não estourar.\n\n" +
+            "Fica guardado no perfil da saída que estava tocando no teste, junto da correção do fone, e presets não " +
+            "mexem nele. Entra depois da correção do fone e antes do seu EQ. Se a correção (AutoEQ) estiver ligada " +
+            "no teste, os bipes já saem corrigidos: o teste mede o seu ouvido, não o fone.",
+        points = listOf(
+            "Não é exame médico" to "É um ajuste de som. Se o teste mostrar muita diferença, ou um ouvido bem pior " +
+                "que o outro, ou se você tiver zumbido ou dor, procure um otorrino ou fonoaudiólogo.",
+            "Segurança" to "O volume de mídia vai para 50% durante o teste e volta ao seu no fim. O primeiro bipe é " +
+                "baixo, nenhum passa de um teto fixo e todos começam e terminam suavemente, sem estalo.",
+            "Como fazer" to "Lugar silencioso, com o fone que vai usar (ANC ligado, se tiver). Desligue Dolby Atmos e " +
+                "Adapt Sound do sistema durante o teste. Responda \"Ouvi\" só quando tiver certeza.",
+        ),
+        where = listOf(
+            Where(Support.YES, "Modo captura", "Uma curva exata para cada ouvido"),
+            sessionPartial("Uma curva para cada ouvido, em faixas (aproximação bem próxima)"),
+        ),
+        tip = "Refaça o teste se trocar de fone ou se algo parecer estranho: cada fone tem o seu perfil.",
+    )
+
     val OUTPUT_PROFILES = InfoContent(
         title = "Perfis por saída",
         icon = RIcons.Headphones,

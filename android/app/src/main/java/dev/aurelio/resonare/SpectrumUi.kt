@@ -252,7 +252,7 @@ internal fun AnalyzerScreen(onClose: () -> Unit) {
                         AnalyzerView.SPECTRUM -> FullSpectrum(
                             frame = { live.value.takeIf { !paused } ?: shown },
                             prefs = prefs,
-                            eqBands = if (prefs.eqCurve) eq.bands() else emptyList(),
+                            eqBands = if (prefs.eqCurve) eq.correctionBands() + eq.userBands() else emptyList(),
                         )
                         AnalyzerView.WATERFALL -> Waterfall(history) { tick }
                         AnalyzerView.SPECTROGRAM -> Spectrogram(history) { tick }

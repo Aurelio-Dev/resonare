@@ -276,8 +276,8 @@ internal fun OutputProfilesCard() {
                         p.sound(mode)?.let { sound ->
                             TextButton(onClick = {
                                 val cur = ResonareState.eq.value
-                                // A correção do fone é de quem está tocando: fica a atual.
-                                ResonareState.eq.value = sound.copy(enabled = cur.enabled, correction = cur.correction)
+                                // Correção do fone e perfil auditivo são de quem está tocando: ficam os atuais.
+                                ResonareState.eq.value = sound.copy(enabled = cur.enabled).withDeviceParts(cur)
                             }) { Text("Usar aqui") }
                         }
                         TextButton(onClick = {

@@ -33,6 +33,8 @@ typedef struct {
     double frequency_hz;
     double gain_db;
     double q;
+    /* Canais em que o filtro age (bit 0 = esquerda, bit 1 = direita). 0 = todos. */
+    unsigned channel_mask;
 } resonare_band;
 
 /* Retorna NULL se os parâmetros forem inválidos. */
