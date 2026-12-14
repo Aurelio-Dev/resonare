@@ -116,6 +116,9 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
     private external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, frames: Int): Float
 
     companion object {
+        /** Bandas da saturação na curva no núcleo (EqSaturation::kMaxBands). */
+        const val SATURATION_BANDS = 16
+
         /**
          * Medidores: [0] limitador, [1] nivelador, [2..4] compressor (graves,
          * médios, agudos), [5] alto-falante, [6] correlação estéreo, [7..14]
@@ -124,9 +127,15 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
          * [17..19] modo jogo: passos, graves, sons baixos (dB), [20] pico na
          * entrada da válvula (linear), [21] corte detectado pela extensão de
          * espectro (Hz, 0 = nenhum), [22] onde ela começa (Hz), [23..25]
-         * compressor FET: redução (dB), picos de entrada e saída (dBFS).
+         * compressor FET: redução (dB), picos de entrada e saída (dBFS), [26]
+         * pico na entrada do gravador de fita (linear), [27..42] harmônicos
+         * criados por cada banda da saturação na curva (dBFS, -100 = nada; na
+         * ordem de [EqSettings.saturatedBands]).
          */
-        const val METERS = 26
+        const val METERS = 27 + SATURATION_BANDS
+
+        /** Primeiro medidor da saturação na curva. */
+        const val SATURATION_METER = 27
 
         /** Faixas do analisador de espectro (kSpectrumPoints no C++): 1/24 de oitava de 20 Hz a 20 kHz. */
         const val SPECTRUM_POINTS = 240
@@ -220,6 +229,30 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
                 r.enabled.d(), r.roomSize.toDouble(), r.amount.toDouble(), r.damping.toDouble(), r.width.toDouble(),
                 r.preDelayMs.toDouble(), r.dry.toDouble(), r.lowCutHz.toDouble(), r.highCutHz.toDouble(),
             )
+            out += listOf(t.density.toDouble(), t.air.toDouble())
+            val tp = s.tape
+            out += listOf(
+                tp.enabled.d(), tp.drive.toDouble(), tp.speed.ordinal.toDouble(), tp.mix.toDouble(), tp.bump.toDouble(),
+                tp.treble.toDouble(), tp.wow.toDouble(), tp.hiss.toDouble(), tp.autoGain.d(),
+            )
+            val es = s.eqSaturation
+            val sat = s.saturatedBands().take(SATURATION_BANDS)
+            out += listOf(
+                sat.isNotEmpty().d(), sat.size.toDouble(), es.dose.toDouble(), es.mix.toDouble(), es.autoGain.d(),
+                es.oversampling.toDouble(), es.character.toDouble(), es.beforeGain.d(),
+            )
+            for (i in 0 until SATURATION_BANDS) {
+                val b = sat.getOrNull(i)
+                if (b == null) {
+                    out += listOf(0.0, 1000.0, 1.0, 0.0, 0.0, 0.0)
+                } else {
+                    // Corte de 24 dB/oitava: a faixa é a do filtro de 12 (mesma frequência).
+                    out += listOf(
+                        b.type.ordinal.toDouble(), b.frequencyHz.toDouble(), b.q.toDouble(), b.gainDb.toDouble(),
+                        b.saturation.toDouble(), b.saturationKind.ordinal.toDouble(),
+                    )
+                }
+            }
             return out.toDoubleArray()
         }
 

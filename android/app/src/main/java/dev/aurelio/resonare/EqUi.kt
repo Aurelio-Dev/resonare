@@ -70,6 +70,7 @@ import dev.aurelio.resonare.audio.SpectrumFeed
 import dev.aurelio.resonare.settings.AnalyzerShow
 import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqMode
+import dev.aurelio.resonare.audio.EqSaturationSettings
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.audio.FilterType
 import dev.aurelio.resonare.audio.GraphicEq
@@ -108,6 +109,7 @@ internal fun EqTab(
     val sessionBands by ResonareState.sessionEqBands.collectAsState()
     var selected by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    var saturationOpen by remember { mutableStateOf(false) }
     val parametric = eq.eqMode == EqMode.PARAMETRIC
     val analyzer by ResonareState.analyzer.collectAsState()
     val running = captureRunning()
@@ -152,6 +154,7 @@ internal fun EqTab(
                         height = curveHeight,
                         spectrum = if (showSpectrum) ({ spectrum.value }) else null,
                         spectrumShow = analyzer.show,
+                        saturationDose = if (parametric && eq.eqSaturation.enabled) eq.eqSaturation.dose else 0f,
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -191,11 +194,14 @@ internal fun EqTab(
         item {
             RCard(padding = 12.dp, spacing = 8.dp) {
                 if (parametric) {
-                    ParametricEditor(eq.parametric, selected) { selected = it }
+                    ParametricEditor(eq.parametric, eq.eqSaturation, selected) { selected = it }
                 } else {
                     GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
                 }
             }
+        }
+        if (parametric) {
+            item { EqSaturationRow(eq) { saturationOpen = true } }
         }
         item {
             RCard(padding = 14.dp, spacing = 4.dp) {
@@ -211,6 +217,7 @@ internal fun EqTab(
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
+    if (saturationOpen) EqSaturationSheet { saturationOpen = false }
 }
 
 @Composable
@@ -423,7 +430,7 @@ private fun DrawScope.drawLedFader(cx: Float, top: Float, h: Float, zeroY: Float
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -> Unit) {
+private fun ParametricEditor(p: ParametricEq, saturation: EqSaturationSettings, selectedIn: Int, onSelect: (Int) -> Unit) {
     val selected = if (p.bands.isEmpty()) -1 else selectedIn.coerceIn(0, p.bands.size - 1)
     fun setBand(i: Int, b: ParametricBand) = updateEq { cur ->
         if (i < cur.parametric.bands.size) cur.copy(parametric = cur.parametric.withBand(i, b)) else cur
@@ -436,7 +443,8 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
             p.bands.forEachIndexed { i, b ->
                 val text = "${i + 1}: ${GraphicLayout.hzLabel(b.frequencyHz.toDouble())}" +
                     (if (b.steep) " ·24" else "") + if (b.enabled) "" else " (off)"
-                ChipButton(text, i == selected) { onSelect(i) }
+                val saturated = b.saturation > 0f && saturation.enabled && saturation.dose > 0f
+                ChipButton(text, i == selected, dot = if (saturated) Rc.saturation else null) { onSelect(i) }
             }
         }
     }
@@ -478,6 +486,7 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
             format = { String.format(Locale.ROOT, "%.2f", it).replace('.', ',') },
             round = { Math.round(it * 100) / 100f },
         ) { setBand(selected, b.copy(q = it)) }
+        BandSaturationControls(b, saturation) { setBand(selected, it) }
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -565,6 +574,8 @@ internal fun EqCurveView(
     grid: Boolean = true,
     spectrum: (() -> SpectrumFeed.Frame?)? = null,
     spectrumShow: AnalyzerShow = AnalyzerShow.BOTH,
+    /** Dose geral da saturação na curva (0 = não desenha as zonas de saturação). */
+    saturationDose: Float = 0f,
 ) {
     val curve = remember(bands) {
         val fs = EqCurve.logGrid(CURVE_POINTS, CURVE_MIN_HZ, CURVE_MAX_HZ)
@@ -586,6 +597,7 @@ internal fun EqCurveView(
     val gridColor = Rc.outline
     val textColor = Rc.muted
     val offColor = Rc.muted.copy(alpha = 0.5f)
+    val satColor = Rc.saturation
     val measurer = rememberTextMeasurer()
     val select by rememberUpdatedState(onSelect)
     val markerList by rememberUpdatedState(markers)
@@ -649,6 +661,9 @@ internal fun EqCurveView(
             drawPath(cp, Rc.cyan, style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 9f))))
         }
         drawPath(path, lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+        drawSaturationZones(markers, saturationDose, satColor, { xOf(it, w) }) { f ->
+            yOf(EqCurve.totalDb(bands, f).toFloat().coerceIn(-range, range), h)
+        }
         markers.forEachIndexed { i, b ->
             val f = b.frequencyHz.toDouble()
             val x = xOf(f, w)

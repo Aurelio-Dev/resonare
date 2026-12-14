@@ -26,7 +26,7 @@ class ViperPackPresetsTest {
     @Test
     fun valvula() {
         val ps = TubeSettings.PRESETS
-        check(ps.map { it.label }, ps.map { it.group }, ps.map { it.value }, 6)
+        check(ps.map { it.label }, ps.map { it.group }, ps.map { it.value }, 8)
         assertEquals("Quente", TubeSettings().preset()?.label)
         assertEquals("Clássico do Viper", TubeSettings.VIPER_CLASSIC.preset()?.label)
         ps.forEach { p ->

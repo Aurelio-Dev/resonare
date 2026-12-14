@@ -63,6 +63,15 @@ internal object RIcons {
     val StereoImage = icon("stereoImage", circle(12f, 12f, 1.5f), "M8.5 12H3m3-3-3 3 3 3", "M15.5 12H21m-3-3 3 3-3 3")
     // Pontos em profundidades diferentes (maior = mais perto) sobre o chão do palco.
     val Tube = icon("tube", "M8 17V8a4 4 0 0 1 8 0v9", "M6.5 17h11", "M9.5 21v-4M14.5 21v-4", "M10.5 13.5V10l1.5 2 1.5-2v3.5")
+    // Gravador de fita: a caixa, os dois carretéis e a janela da cabeça.
+    val Tape = icon(
+        "tape", "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+        circle(8f, 11.5f, 2f), circle(16f, 11.5f, 2f), "M10 11.5h4", "M7 19l1.5-2.5h7L17 19",
+    )
+    // Saturação: uma onda arredondada nos picos (como passa por uma curva que satura).
+    val Saturation = icon(
+        "saturation", "M2 13C3.5 13 4.2 6 6.5 6H8c2 0 2.5 12 4.5 12H14c2 0 2.5-12 4.5-12H20c1 0 1.6 3 2 5",
+    )
     val Reverb = icon(
         "reverb", circle(5f, 12f, 1.5f), "M9 9a4 4 0 0 1 0 6", "M12.5 6.5a7.5 7.5 0 0 1 0 11", "M16 4a11 11 0 0 1 0 16",
     )

@@ -185,7 +185,7 @@ internal val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR,
 
 /** Os efeitos da aba Efeitos (os do Início mais os de "Espaço" e os da v2). */
 private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE + Effect.SPATIAL_EQ +
-    Effect.DIALOGUE + Effect.GAME + Effect.SPECTRUM_EXTENSION + Effect.TUBE + Effect.FET_COMPRESSOR + Effect.REVERB
+    Effect.DIALOGUE + Effect.GAME + Effect.SPECTRUM_EXTENSION + Effect.TUBE + Effect.TAPE + Effect.FET_COMPRESSOR + Effect.REVERB
 
 internal fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
     OutputKind.BLUETOOTH -> RIcons.Bluetooth
@@ -210,6 +210,7 @@ private fun EffectsTab(onOpenAnalyzer: () -> Unit, onOpen: (Effect) -> Unit) {
     EffectListRow(Effect.CLARITY, onOpen)
     EffectListRow(Effect.SPECTRUM_EXTENSION, onOpen)
     EffectListRow(Effect.TUBE, onOpen)
+    EffectListRow(Effect.TAPE, onOpen)
     SectionLabel("Dinâmica")
     EffectListRow(Effect.DYNAMIC_EQ, onOpen)
     EffectListRow(Effect.COMPRESSOR, onOpen)

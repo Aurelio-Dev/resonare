@@ -317,6 +317,10 @@ class CaptureLoop(context: Context, private val projection: MediaProjection) : T
                 ResonareState.fetReductionDb = meters[23]
                 ResonareState.fetInputDb = meters[24]
                 ResonareState.fetOutputDb = meters[25]
+                ResonareState.tapeInputPeak = meters[26]
+                for (b in 0 until CaptureProcessor.SATURATION_BANDS) {
+                    ResonareState.eqSaturationDb[b] = meters[CaptureProcessor.SATURATION_METER + b]
+                }
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
                 if (low) {
@@ -372,6 +376,8 @@ class CaptureLoop(context: Context, private val projection: MediaProjection) : T
         ResonareState.fetReductionDb = 0f
         ResonareState.fetInputDb = -100f
         ResonareState.fetOutputDb = -100f
+        ResonareState.tapeInputPeak = 0f
+        ResonareState.eqSaturationDb.fill(-100f)
         ResonareState.captureLatencyMs = 0f
         ResonareState.lowLatencyActive = false
     }

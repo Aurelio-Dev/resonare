@@ -56,6 +56,9 @@ Engine::Engine(double sampleRate, std::size_t channels)
     clarity_.prepare(sampleRate_, channels_);
     spectrumExtension_.prepare(sampleRate_, channels_);
     tube_.prepare(sampleRate_, channels_);
+    tape_.prepare(sampleRate_, channels_);
+    eqSaturation_.prepare(sampleRate_, channels_);
+    for (auto& r : eqSaturationDb_) r.store(-100.0f, std::memory_order_relaxed);
     dialogue_.prepare(sampleRate_, channels_);
     gameMode_.prepare(sampleRate_, channels_);
     stereoImage_.prepare(sampleRate_, channels_);
@@ -166,6 +169,18 @@ void Engine::setSpectrumExtension(const SpectrumExtensionParams& spectrumExtensi
 void Engine::setTube(const TubeParams& tube) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.tube = tube;
+    publishLocked();
+}
+
+void Engine::setTape(const TapeParams& tape) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.tape = tape;
+    publishLocked();
+}
+
+void Engine::setEqSaturation(const EqSaturationParams& eqSaturation) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.eqSaturation = eqSaturation;
     publishLocked();
 }
 
@@ -403,6 +418,8 @@ void Engine::applyTarget() {
         clarity_.reset();
         spectrumExtension_.reset();
         tube_.reset();
+        tape_.reset();
+        eqSaturation_.reset();
         dialogue_.reset();
         gameMode_.reset();
         stereoImage_.reset();
@@ -425,6 +442,8 @@ void Engine::applyTarget() {
     clarity_.setTarget(target_.clarity, n);
     spectrumExtension_.setTarget(target_.spectrumExtension, n);
     tube_.setTarget(target_.tube, n);
+    tape_.setTarget(target_.tape, n);
+    eqSaturation_.setTarget(target_.eqSaturation, n);
     dialogue_.setTarget(target_.dialogue, n);
     gameMode_.setTarget(target_.gameMode, n);
     stereoImage_.setTarget(target_.stereoImage, n);
@@ -556,12 +575,14 @@ void Engine::process(float* interleaved, std::size_t frames) {
                 }
                 y[ch] = v;
             }
+            eqSaturation_.tick(y);
             dynamicEq_.tick(y);
             bass_.tick(y);
             psychoBass_.tick(y);
             clarity_.tick(y);
             spectrumExtension_.tick(y);
             tube_.tick(y);
+            tape_.tick(y);
             dialogue_.tick(y);
             gameMode_.tick(y);
             stereoImage_.tick(y);
@@ -632,6 +653,8 @@ void Engine::publishMeters(bool bypassed) {
     const double minGain = limiter_.takeMinGain();
     const auto comp = compressor_.takeReduction();
     const double tubePeak = tube_.takeInputPeak();
+    const double tapePeak = tape_.takeInputPeak();
+    const auto satLevels = eqSaturation_.takeLevels();
     const auto fet = fet_.takeMeters();
     auto toDb = [](double v) { return static_cast<float>(std::max(-100.0, 20.0 * std::log10(std::max(v, 1e-6)))); };
     // Correlação (nos dois casos: com o efeito desligado mede o som original).
@@ -650,6 +673,8 @@ void Engine::publishMeters(bool bypassed) {
         speakerProtectionDb_.store(0.0f, std::memory_order_relaxed);
         for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
         tubeInputPeak_.store(0.0f, std::memory_order_relaxed);
+        tapeInputPeak_.store(0.0f, std::memory_order_relaxed);
+        for (auto& r : eqSaturationDb_) r.store(-100.0f, std::memory_order_relaxed);
         spectrumCutoffHz_.store(0.0f, std::memory_order_relaxed);
         spectrumStartHz_.store(0.0f, std::memory_order_relaxed);
         fetReductionDb_.store(0.0f, std::memory_order_relaxed);
@@ -669,6 +694,12 @@ void Engine::publishMeters(bool bypassed) {
     speakerProtectionDb_.store(static_cast<float>(speaker_.protectionDb() * wet_.current), std::memory_order_relaxed);
     const bool tubeOn = tube_.active();
     tubeInputPeak_.store(static_cast<float>(tubeOn ? tubePeak * wet_.current : 0.0), std::memory_order_relaxed);
+    const bool tapeOn = tape_.active();
+    tapeInputPeak_.store(static_cast<float>(tapeOn ? tapePeak * wet_.current : 0.0), std::memory_order_relaxed);
+    const bool satOn = eqSaturation_.active();
+    for (std::size_t b = 0; b < satLevels.size(); ++b) {
+        eqSaturationDb_[b].store(satOn ? toDb(satLevels[b] * wet_.current) : -100.0f, std::memory_order_relaxed);
+    }
     const bool extOn = spectrumExtension_.active();
     spectrumCutoffHz_.store(static_cast<float>(extOn ? spectrumExtension_.detectedCutoffHz() : 0.0),
                             std::memory_order_relaxed);
@@ -707,6 +738,10 @@ void Engine::reset() {
     spectrumExtension_.setTarget(target_.spectrumExtension, 0);
     tube_.reset();
     tube_.setTarget(target_.tube, 0);
+    tape_.reset();
+    tape_.setTarget(target_.tape, 0);
+    eqSaturation_.reset();
+    eqSaturation_.setTarget(target_.eqSaturation, 0);
     dialogue_.reset();
     dialogue_.setTarget(target_.dialogue, 0);
     gameMode_.reset();

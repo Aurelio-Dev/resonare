@@ -189,7 +189,7 @@ void resonare_set_psycho_bass(resonare_engine* engine, int enabled, double cutof
                               int harmonics, double original_level);
 /*
  * Simulador de válvula. drive: 0 a 1 ("calor", até 24 dB de pré-ganho).
- * character: 0 macio, 1 quente, 2 rasgado. mix: 0 a 1. bias: -1 a +1 (ajuste
+ * character: 0 macio, 1 quente, 2 rasgado, 3 duplo. mix: 0 a 1. bias: -1 a +1 (ajuste
  * fino do viés; + = mais harmônicos pares). tone_db: -6 a +6 (agudos depois
  * da válvula). auto_gain: 1 = volume automático.
  */
@@ -203,6 +203,47 @@ float resonare_tube_input_peak(const resonare_engine* engine);
  * (linear). out recebe 4 valores. Conta pura: qualquer thread.
  */
 void resonare_tube_harmonics(const resonare_engine* engine, double amplitude, float* out);
+/*
+ * Ajustes do caráter Duplo da válvula (character = 3 em resonare_set_tube):
+ * density e air de 0 a 1. Chamar depois de resonare_set_tube.
+ */
+void resonare_set_tube_dual(resonare_engine* engine, double density, double air);
+/*
+ * Gravador de fita. drive: 0 a 1 (saturação, até 20 dB). speed: 0 = 19 cm/s,
+ * 1 = 38 cm/s, 2 = 76 cm/s. mix: 0 a 1. bump: 0 a 2 (inchaço do grave).
+ * treble: -1 a +1 (corte dos agudos uma oitava abaixo/acima). wow: 0 a 1
+ * (oscilação). hiss: 0 a 1 (chiado). auto_gain: 1 = volume automático.
+ */
+void resonare_set_tape(resonare_engine* engine, int enabled, double drive, int speed, double mix, double bump,
+                       double treble, double wow, double hiss, int auto_gain);
+/* Pico de entrada recente do gravador de fita (linear; 0 = desligado). Qualquer thread. */
+float resonare_tape_input_peak(const resonare_engine* engine);
+/*
+ * Medidor da fita para um seno de pico amplitude: out[0] = compressão (dB,
+ * <= 0), out[1] = harmônicos (2ª a 5ª somadas, dB em relação à fundamental).
+ */
+void resonare_tape_meter(const resonare_engine* engine, double amplitude, float* out);
+
+/* Uma banda da saturação do EQ. type = resonare_filter_type; kind: 0 válvula, 1 fita. */
+typedef struct {
+    int type;
+    double frequency_hz;
+    double q;
+    double gain_db;
+    double amount; /* 0 a 1 */
+    int kind;
+} resonare_saturation_band;
+/*
+ * Saturação por banda do EQ (até 16 bandas). dose: 0 a 1,5 (multiplica todas).
+ * mix: 0 a 1. auto_gain: 1 = compensar volume. oversampling: 2 ou 4.
+ * character: -1 (mais ímpares) a +1 (mais pares). before_gain: 1 = a
+ * quantidade vale para o som antes do ganho da banda.
+ */
+void resonare_set_eq_saturation(resonare_engine* engine, int enabled, const resonare_saturation_band* bands,
+                                size_t count, double dose, double mix, int auto_gain, int oversampling,
+                                double character, int before_gain);
+/* Harmônicos criados por uma banda no último bloco (dBFS; -100 = nada). Qualquer thread. */
+float resonare_eq_saturation_db(const resonare_engine* engine, size_t band);
 /*
  * Extensão de espectro: recria os agudos acima de start_hz (2000 a 16000) a
  * partir da oitava de baixo. auto_start = 1 detecta o corte do codec e começa

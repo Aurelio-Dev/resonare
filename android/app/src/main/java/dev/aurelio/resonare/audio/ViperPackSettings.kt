@@ -12,6 +12,8 @@ enum class TubeCharacter(val label: String) {
     SOFT("Macio"),
     WARM("Quente"),
     GRITTY("Rasgado"),
+    /** Dois estágios em série (Calor no 1º, [TubeSettings.density] no 2º) + [TubeSettings.air]. */
+    DUAL("Duplo"),
 }
 
 /**
@@ -20,7 +22,8 @@ enum class TubeCharacter(val label: String) {
  * quente, ímpares = rasgado); [mix] de 0 a 1 mistura com o som original. No
  * avançado: [bias] de -1 a +1 ajusta o viés do caráter (mais ou menos pares),
  * [toneDb] (-6 a +6) mexe nos agudos depois da válvula e [autoGain] mantém o
- * volume.
+ * volume. Só no caráter Duplo: [density] de 0 a 1 é o quanto o 2º estágio
+ * satura e [air] de 0 a 1 é um brilho suave acima de 10 kHz.
  */
 data class TubeSettings(
     val enabled: Boolean = false,
@@ -30,6 +33,8 @@ data class TubeSettings(
     val bias: Float = 0f,
     val toneDb: Float = 0f,
     val autoGain: Boolean = true,
+    val density: Float = 0.4f,
+    val air: Float = 0.3f,
 ) {
     /** Os ajustes de [p], mantendo a chave liga/desliga. */
     fun withPreset(p: Preset) = p.value.copy(enabled = enabled)
@@ -45,6 +50,7 @@ data class TubeSettings(
         private const val MUSIC = "Música"
         private const val VOICE = "Voz"
         private const val VIPER = "Do Viper"
+        private const val DUAL = "Dois estágios"
 
         /** Chave liga/desliga + "Clássico do Viper" (o Tube Simulator do Viper só liga e desliga). */
         val VIPER_CLASSIC = TubeSettings(drive = 0.5f, character = TubeCharacter.WARM)
@@ -54,6 +60,10 @@ data class TubeSettings(
             Preset("Sutil", MUSIC, "Só um toque de calor, quase sem perceber", TubeSettings(drive = 0.25f, character = TubeCharacter.SOFT)),
             Preset("Vinil e jazz", MUSIC, "Médios redondos e agudo mais macio", TubeSettings(drive = 0.4f, mix = 0.8f, toneDb = -2f)),
             Preset("Rock com pegada", MUSIC, "Guitarra e bateria com mais drive", TubeSettings(drive = 0.6f, character = TubeCharacter.GRITTY, mix = 0.7f)),
+            Preset("Duplo suave", DUAL, "Dois estágios de leve: corpo e um pouco de brilho",
+                TubeSettings(drive = 0.3f, character = TubeCharacter.DUAL, density = 0.25f, air = 0.2f)),
+            Preset("Estúdio quente", DUAL, "Mais densidade e um pouco de ar, som de mesa de estúdio",
+                TubeSettings(drive = 0.45f, character = TubeCharacter.DUAL, density = 0.55f, air = 0.4f)),
             Preset("Voz encorpada", VOICE, "Podcast e voz com mais corpo e presença", TubeSettings(drive = 0.35f, mix = 0.7f, bias = 0.3f, toneDb = 1f)),
             Preset("Clássico do Viper", VIPER, "Parecido com o Tube Simulator do ViPER4Android", VIPER_CLASSIC),
         )

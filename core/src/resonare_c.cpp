@@ -1,5 +1,6 @@
 #include "resonare/resonare.h"
 
+#include <algorithm>
 #include <array>
 #include <new>
 
@@ -282,7 +283,7 @@ void resonare_set_tube(resonare_engine* e, int enabled, double drive, int charac
     resonare::TubeParams p;
     p.enabled = enabled != 0;
     p.drive = drive;
-    p.character = (character >= 0 && character <= 2) ? static_cast<resonare::TubeCharacter>(character)
+    p.character = (character >= 0 && character <= 3) ? static_cast<resonare::TubeCharacter>(character)
                                                      : resonare::TubeCharacter::Warm;
     p.mix = mix;
     p.bias = bias;
@@ -299,6 +300,71 @@ void resonare_tube_harmonics(const resonare_engine* e, double amplitude, float* 
     if (e) p = e->engine.params().tube;
     const auto h = resonare::TubeSimulator::harmonicsDb(p, amplitude);
     for (size_t i = 0; i < h.size(); ++i) out[i] = static_cast<float>(h[i]);
+}
+
+void resonare_set_tube_dual(resonare_engine* e, double density, double air) {
+    if (!e) return;
+    resonare::TubeParams p = e->engine.params().tube;
+    p.density = density;
+    p.air = air;
+    e->engine.setTube(p);
+}
+
+void resonare_set_tape(resonare_engine* e, int enabled, double drive, int speed, double mix, double bump,
+                       double treble, double wow, double hiss, int auto_gain) {
+    if (!e) return;
+    resonare::TapeParams p;
+    p.enabled = enabled != 0;
+    p.drive = drive;
+    p.speed = (speed >= 0 && speed <= 2) ? static_cast<resonare::TapeSpeed>(speed) : resonare::TapeSpeed::Medium;
+    p.mix = mix;
+    p.bump = bump;
+    p.treble = treble;
+    p.wow = wow;
+    p.hiss = hiss;
+    p.autoGain = auto_gain != 0;
+    e->engine.setTape(p);
+}
+
+float resonare_tape_input_peak(const resonare_engine* e) { return e ? e->engine.tapeInputPeak() : 0.0f; }
+
+void resonare_tape_meter(const resonare_engine* e, double amplitude, float* out) {
+    if (!out) return;
+    resonare::TapeParams p;
+    if (e) p = e->engine.params().tape;
+    const auto m = resonare::TapeMachine::meter(p, amplitude);
+    out[0] = static_cast<float>(m.compressionDb);
+    out[1] = static_cast<float>(m.harmonicsDb);
+}
+
+void resonare_set_eq_saturation(resonare_engine* e, int enabled, const resonare_saturation_band* bands, size_t count,
+                                double dose, double mix, int auto_gain, int oversampling, double character,
+                                int before_gain) {
+    if (!e) return;
+    resonare::EqSaturationParams p;
+    p.enabled = enabled != 0;
+    p.bandCount = bands ? std::min(count, resonare::EqSaturation::kMaxBands) : 0;
+    for (size_t i = 0; i < p.bandCount; ++i) {
+        const auto& b = bands[i];
+        auto& o = p.bands[i];
+        o.type = (b.type >= 0 && b.type <= 4) ? static_cast<resonare::FilterType>(b.type) : resonare::FilterType::Peaking;
+        o.frequencyHz = b.frequency_hz;
+        o.q = b.q;
+        o.gainDb = b.gain_db;
+        o.amount = b.amount;
+        o.kind = b.kind == 1 ? resonare::SaturationKind::Tape : resonare::SaturationKind::Tube;
+    }
+    p.dose = dose;
+    p.mix = mix;
+    p.autoGain = auto_gain != 0;
+    p.oversampling = oversampling == 4 ? 4 : 2;
+    p.character = character;
+    p.beforeGain = before_gain != 0;
+    e->engine.setEqSaturation(p);
+}
+
+float resonare_eq_saturation_db(const resonare_engine* e, size_t band) {
+    return e ? e->engine.eqSaturationDb(band) : -100.0f;
 }
 
 void resonare_set_spectrum_extension(resonare_engine* e, int enabled, int auto_start, double start_hz,
@@ -429,6 +495,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.14.0"; }
+const char* resonare_version(void) { return "0.15.0"; }
 
 }  // extern "C"

@@ -30,11 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.FetCompressorSettings
 import dev.aurelio.resonare.audio.FetDetection
 import dev.aurelio.resonare.audio.ReverbSettings
 import dev.aurelio.resonare.audio.SpectrumExtensionSettings
 import dev.aurelio.resonare.audio.SpectrumFeed
+import dev.aurelio.resonare.audio.TapeSettings
+import dev.aurelio.resonare.audio.TapeSpeed
 import dev.aurelio.resonare.audio.TubeCharacter
 import dev.aurelio.resonare.audio.TubeMeter
 import dev.aurelio.resonare.audio.TubeSettings
@@ -54,6 +57,9 @@ import kotlin.math.sqrt
 
 internal fun tubeSummary(t: TubeSettings): String =
     (t.preset()?.label ?: "Personalizado") + " · ${t.character.label.lowercase(Locale.ROOT)} · calor ${pct(t.drive * 100f)}"
+
+internal fun tapeSummary(t: TapeSettings): String =
+    (t.preset()?.label ?: "Personalizado") + " · ${t.speed.label} · ${pct(t.drive * 100f)}"
 
 internal fun spectrumExtensionSummary(e: SpectrumExtensionSettings): String =
     (e.preset()?.label ?: "Personalizado") + " · " + (if (e.autoStart) "automático" else "de ${fmtHz(e.startHz)}") +
@@ -92,8 +98,15 @@ internal fun TubeControls(t: TubeSettings) {
             TubeCharacter.SOFT -> "Macio: pouco calor e pouco viés. Encorpa quase sem perceber."
             TubeCharacter.WARM -> "Quente: mais harmônicos pares (a oitava), o som de válvula clássico."
             TubeCharacter.GRITTY -> "Rasgado: joelho duro e mais ímpares (3ª, 5ª), com pegada de guitarra."
+            TubeCharacter.DUAL -> "Duplo: duas válvulas em série. O Calor empurra a 1ª; a Densidade, a 2ª."
         },
     )
+    if (t.character == TubeCharacter.DUAL) {
+        ValueSlider("Densidade", t.density * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(density = it / 100f)) }
+        Hint("Quanto a 2ª válvula satura: mais densidade = som mais cheio e compacto.")
+        ValueSlider("Ar", t.air * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(air = it / 100f)) }
+        Hint("Brilho suave acima de 10 kHz, sem chiar. Só aparece no Duplo.")
+    }
     ValueSlider("Mistura", t.mix * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(mix = it / 100f)) }
     Advanced("Viés · tom · volume automático") {
         ValueSlider("Viés", t.bias * 100f, -100f, 100f, 5f, { v ->
@@ -136,6 +149,129 @@ private fun HarmonicsMeter() {
             }
             Text(
                 "Em relação à nota. Pares (2ª, 4ª) soam quentes; ímpares (3ª, 5ª) soam ásperos.",
+                style = MaterialTheme.typography.labelSmall,
+                color = Rc.muted,
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------ gravador de fita
+
+@Composable
+internal fun TapeControls(t: TapeSettings) {
+    val running = captureRunning()
+    fun update(n: TapeSettings) = updateEq { it.copy(tape = n) }
+    CaptureOnlyNote("O gravador de fita")
+    MyPresetsRow(Effect.TAPE)
+    TapeColorGraph(t)
+    if (running && t.enabled) TapeMeters()
+    ValueSlider("Saturação", t.drive * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(drive = it / 100f)) }
+    Hint("Quanto a fita é empurrada: picos mais redondos e mais harmônicos.")
+    SubTitle("Velocidade")
+    ChoiceRow(TapeSpeed.entries.map { it.label }, t.speed.ordinal) { i -> update(t.copy(speed = TapeSpeed.entries[i])) }
+    Hint(
+        when (t.speed) {
+            TapeSpeed.SLOW -> "19 cm/s: grave mais gordo e agudo mais macio, como num cassete."
+            TapeSpeed.MEDIUM -> "38 cm/s: o meio-termo das fitas de estúdio."
+            TapeSpeed.FAST -> "76 cm/s: mais limpa e aberta, só a cola da fita."
+        },
+    )
+    ValueSlider("Mistura", t.mix * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(mix = it / 100f)) }
+    Advanced("Grave encorpado · agudo · oscilação (wow e flutter) · chiado · volume automático") {
+        ValueSlider("Grave", t.bump * 100f, 0f, TapeSettings.MAX_BUMP * 100f, 5f, { pct(it) }) { update(t.copy(bump = it / 100f)) }
+        Hint("Grave encorpado: o inchaço do grave da fita (${fmtDbPlain(t.bumpDb()).let { if (t.bumpDb() > 0f) "+$it" else it }} perto de ${fmtHz(t.speed.bumpHz)}).")
+        ValueSlider("Agudo", t.treble * 100f, -100f, 100f, 5f, { v ->
+            when {
+                v == 0f -> "Da velocidade"
+                v > 0f -> "+" + pct(v)
+                else -> pct(v)
+            }
+        }) { update(t.copy(treble = it / 100f)) }
+        Hint("Onde os agudos começam a cair: ${fmtHz(t.trebleHz())}.")
+        ValueSlider("Oscilação", t.wow * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(wow = it / 100f)) }
+        Hint("Wow e flutter: a variação de velocidade da fita, que balança a afinação de leve.")
+        ValueSlider("Chiado", t.hiss * 100f, 0f, 100f, 5f, { pct(it) }) { update(t.copy(hiss = it / 100f)) }
+        Hint("Ruído de fita bem baixo, que só aparece com música tocando.")
+        LabeledSwitch("Volume automático", t.autoGain) { update(t.copy(autoGain = it)) }
+        Hint("Mantém o volume com qualquer saturação.")
+    }
+}
+
+/** "Cor da fita": a resposta em frequência da velocidade (inchaço do grave e agudo macio). */
+@Composable
+private fun TapeColorGraph(t: TapeSettings) {
+    val measurer = rememberTextMeasurer()
+    val label = MaterialTheme.typography.labelSmall
+    val muted = Rc.muted
+    val accent = Rc.accent
+    val sat = Rc.saturation
+    val bands = remember(t.speed, t.bump, t.treble) { t.colorBands() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface2)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Cor da fita a ${t.speed.label}", style = MaterialTheme.typography.titleSmall)
+        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+            val lo = ln(20.0)
+            val hi = ln(20000.0)
+            fun x(hz: Double) = ((ln(hz) - lo) / (hi - lo) * size.width).toFloat()
+            // +4 dB em cima, -14 dB embaixo: o inchaço do grave é pequeno, a queda dos agudos é grande.
+            fun y(db: Float) = (4f - db.coerceIn(-14f, 4f)) / 18f * size.height
+            val mid = y(0f)
+            drawLine(muted.copy(alpha = 0.5f), Offset(0f, mid), Offset(size.width, mid), strokeWidth = 1.dp.toPx())
+            val path = Path()
+            val steps = 120
+            for (i in 0..steps) {
+                val hz = exp(lo + (hi - lo) * i / steps)
+                val db = EqCurve.totalDb(bands, hz).toFloat()
+                val px = x(hz)
+                if (i == 0) path.moveTo(px, y(db)) else path.lineTo(px, y(db))
+            }
+            val fill = Path().apply {
+                addPath(path)
+                lineTo(size.width, mid)
+                lineTo(0f, mid)
+                close()
+            }
+            drawPath(fill, sat.copy(alpha = 0.18f))
+            drawPath(path, sat, style = Stroke(2.dp.toPx()))
+            val bump = "grave ${fmtDbPlain(t.bumpDb()).let { if (t.bumpDb() > 0f) "+$it" else it }}"
+            val bl = measurer.measure(bump, label.copy(color = accent))
+            drawText(bl, topLeft = Offset((x(t.speed.bumpHz.toDouble()) + 6.dp.toPx()), mid + 2.dp.toPx()))
+            val tl = measurer.measure("agudo macio", label.copy(color = muted))
+            drawText(tl, topLeft = Offset(size.width - tl.size.width, size.height - tl.size.height))
+        }
+    }
+}
+
+/** Medidores da fita: quanto ela comprime os picos e quanto de harmônico cria agora. */
+@Composable
+private fun TapeMeters() {
+    val eq by ResonareState.eq.collectAsState()
+    val peak = rememberMeter { ResonareState.tapeInputPeak }
+    val m = remember(eq.tape, peak) { TubeMeter.tape(eq, peak) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface2)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("A fita agora", style = MaterialTheme.typography.titleSmall)
+        if (peak < 1e-4f) {
+            Text("Sem som entrando agora.", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        } else {
+            MeterRow("Compressão", (-m[0] / 6f).coerceIn(0f, 1f), fmtDbPlain(m[0]), Rc.accent)
+            val h = m[1]
+            MeterRow("Harmônicos", ((h + 60f) / 60f).coerceIn(0f, 1f), if (h <= -119f) "—" else "${h.roundToInt()} dB".replace("-", "−"), Rc.saturation)
+            Text(
+                "Compressão: quanto os picos são arredondados. Harmônicos: em relação à nota.",
                 style = MaterialTheme.typography.labelSmall,
                 color = Rc.muted,
             )

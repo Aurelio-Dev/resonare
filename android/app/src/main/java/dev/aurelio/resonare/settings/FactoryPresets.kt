@@ -9,6 +9,7 @@ import dev.aurelio.resonare.audio.GraphicEq
 import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
+import dev.aurelio.resonare.audio.SaturationKind
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.floor
 
@@ -30,21 +31,34 @@ data class FactoryPreset(
     val summary: String,
     val group: FactoryPresets.Group,
     val bands: List<EqBand>,
-)
+    /**
+     * Saturação de cada banda (mesma ordem de [bands]; vazio = sem saturação).
+     * Com saturação, a predefinição vale só no EQ paramétrico: aplicar troca
+     * para o paramétrico e liga a "Saturação na curva".
+     */
+    val saturation: List<Pair<Float, SaturationKind>> = emptyList(),
+) {
+    val saturated: Boolean get() = saturation.any { it.first > 0f }
+}
 
 /**
  * As predefinições do app. Mexem só no EQ (bandas e pré-amp): não ligam nem
  * desligam efeitos e não tocam na correção do fone, no perfil auditivo, no
  * volume e no balanço. O modo do EQ (gráfico ou paramétrico) e o número de
- * bandas que o usuário escolheu ficam como estão.
+ * bandas que o usuário escolheu ficam como estão, menos nas do grupo "Com
+ * saturação": a saturação só existe no paramétrico, então elas trocam para
+ * ele e ligam a "Saturação na curva".
  */
 object FactoryPresets {
 
-    enum class Group(val label: String) { GENRES("Gêneros"), TUNING("Ajustes rápidos") }
+    enum class Group(val label: String) { GENRES("Gêneros"), TUNING("Ajustes rápidos"), SATURATION("Com saturação") }
 
     private fun ls(hz: Double, db: Double, q: Double = 0.7071) = EqBand(FilterType.LOW_SHELF, hz, db, q)
     private fun pk(hz: Double, db: Double, q: Double) = EqBand(FilterType.PEAKING, hz, db, q)
     private fun hs(hz: Double, db: Double, q: Double = 0.7071) = EqBand(FilterType.HIGH_SHELF, hz, db, q)
+    private val none = 0f to SaturationKind.TUBE
+    private fun tube(amount: Float) = amount to SaturationKind.TUBE
+    private fun tape(amount: Float) = amount to SaturationKind.TAPE
 
     val ALL: List<FactoryPreset> = listOf(
         FactoryPreset(
@@ -107,6 +121,32 @@ object FactoryPresets {
             "night", "Noturno", "Menos grave que atravessa a parede, voz em destaque", Group.TUNING,
             listOf(ls(120.0, -4.0), pk(2000.0, 2.0, 0.7), hs(8000.0, -2.0)),
         ),
+        // Com saturação (só no paramétrico e no modo captura).
+        FactoryPreset(
+            "sat_tape_bass", "Grave de fita", "Fita só no grave: encorpado e redondo", Group.SATURATION,
+            listOf(ls(90.0, 3.0), pk(1000.0, 0.0, 0.7), hs(12000.0, 1.0)),
+            listOf(tape(0.55f), none, none),
+        ),
+        FactoryPreset(
+            "sat_warm_voice", "Voz quente", "Válvula em 2 a 4 kHz: voz com corpo e presença", Group.SATURATION,
+            listOf(ls(100.0, -2.0), pk(3000.0, 2.0, 0.9), hs(12000.0, 0.5)),
+            listOf(none, tube(0.5f), none),
+        ),
+        FactoryPreset(
+            "sat_analog", "Analógico suave", "Um pouco de fita e válvula em três faixas", Group.SATURATION,
+            listOf(ls(100.0, 1.5), pk(1000.0, 0.0, 0.7), hs(10000.0, 1.5)),
+            listOf(tape(0.3f), tube(0.25f), tube(0.2f)),
+        ),
+        FactoryPreset(
+            "sat_tube_air", "Brilho de válvula", "Válvula nos agudos: brilho sem chiar", Group.SATURATION,
+            listOf(ls(100.0, 0.0), pk(1000.0, 0.0, 0.7), hs(8000.0, 2.5)),
+            listOf(none, none, tube(0.5f)),
+        ),
+        FactoryPreset(
+            "sat_lofi", "Lo-fi quente", "Grave de fita, médio de válvula e agudo abafado", Group.SATURATION,
+            listOf(ls(150.0, 2.0), pk(1500.0, 1.5, 0.7), hs(6000.0, -6.0)),
+            listOf(tape(0.7f), tube(0.5f), none),
+        ),
     )
 
     fun byId(id: String): FactoryPreset? = ALL.firstOrNull { it.id == id }
@@ -134,17 +174,33 @@ object FactoryPresets {
      * Aplica [p] ao EQ de [current], no modo e na disposição que estão em uso.
      * Só mudam as bandas do modo atual e o pré-amp; todo o resto fica.
      */
-    fun apply(p: FactoryPreset, current: EqSettings): EqSettings = when (current.eqMode) {
-        EqMode.PARAMETRIC -> current.copy(
-            parametric = ParametricEq(p.bands.map { ParametricBand(true, it.type, it.frequencyHz.toFloat(), it.gainDb.toFloat(), it.q.toFloat()) }),
+    fun apply(p: FactoryPreset, current: EqSettings): EqSettings = when {
+        p.saturated -> {
+            val es = current.eqSaturation
+            current.copy(
+                eqMode = EqMode.PARAMETRIC,
+                parametric = parametricOf(p),
+                preampDb = headroomPreamp(p.bands, 0.0),
+                eqSaturation = es.copy(enabled = true, dose = if (es.dose == 0f) 1f else es.dose),
+            )
+        }
+        current.eqMode == EqMode.PARAMETRIC -> current.copy(
+            parametric = parametricOf(p),
             preampDb = headroomPreamp(p.bands, 0.0),
         )
-        EqMode.GRAPHIC -> {
+        else -> {
             val layout = current.graphic.layout
             val g = graphic(p, layout)
             current.copy(graphic = GraphicEq(layout, g.gainsDb), preampDb = g.preampDb)
         }
     }
+
+    private fun parametricOf(p: FactoryPreset) = ParametricEq(
+        p.bands.mapIndexed { i, b ->
+            val (amount, kind) = p.saturation.getOrElse(i) { none }
+            ParametricBand(true, b.type, b.frequencyHz.toFloat(), b.gainDb.toFloat(), b.q.toFloat(), saturation = amount, saturationKind = kind)
+        },
+    )
 
     /**
      * A predefinição que bate com o EQ atual, ou null. Só olha o EQ (bandas do
@@ -157,7 +213,7 @@ object FactoryPresets {
         if (current.eqMode == EqMode.GRAPHIC) {
             val layout = current.graphic.layout
             if (current.graphic.isFlat) return null
-            if (!computeMissing && ALL.any { !isReady(it, layout) }) return null
+            if (!computeMissing && ALL.any { !it.saturated && !isReady(it, layout) }) return null
         }
         return ALL.firstOrNull { sameEq(apply(it, current), current) }
     }
@@ -167,7 +223,7 @@ object FactoryPresets {
             if (a.eqMode == EqMode.PARAMETRIC) a.parametric == b.parametric else a.graphic == b.graphic
 
     /** Calcula de antemão todas as predefinições de uma disposição (fora da thread principal). */
-    fun warmUp(layout: GraphicLayout) = ALL.forEach { graphic(it, layout) }
+    fun warmUp(layout: GraphicLayout) = ALL.filter { !it.saturated }.forEach { graphic(it, layout) }
 
     /**
      * Pré-amp que deixa o ponto mais alto da curva em 0 dB (curvas que só

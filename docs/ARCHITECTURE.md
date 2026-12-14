@@ -183,6 +183,28 @@ interno e mantém a ABI estável.
     automático (metade da redução parada com pico em 0 dBFS), "evitar
     estouro" (saturação suave acima de 0,9) e mistura paralela.
   - Os quatro só existem no modo captura.
+- Saturação harmônica (núcleo 0.15.0): a ordem fica ... EQ → **saturação na
+  curva** → EQ dinâmico ... válvula → **gravador de fita** → realce de diálogo ...
+  - Saturação na curva (`eq_saturation.hpp`): cada banda do EQ paramétrico pode
+    saturar só a faixa dela. Sobreamostragem 2x ou 4x (Butterworth de 6ª ordem);
+    um filtro isola a faixa (sino → passa-faixa com o mesmo Q, prateleira grave/
+    passa-baixa → passa-baixa, prateleira aguda/passa-alta → passa-alta), que
+    passa por uma tanh com viés (Válvula: viés alto, pares; Fita: quase
+    simétrica, ímpares e compressão suave) com ADAA. Soma-se só a diferença
+    (saturado − faixa), então o resto do som não muda. "Dose geral" multiplica
+    todas as bandas (0 a 150%), volume compensado referido a -20 dBFS na faixa.
+    Só no paramétrico; as bandas vão para o núcleo à parte dos filtros
+    (`resonare_set_eq_saturation`), e os filtros do EQ não mudam.
+  - Gravador de fita (`tape.hpp`): pré-ênfase +6 dB em 3 kHz → tanh em 2x com
+    ADAA → de-ênfase; inchaço do grave (40/55/90 Hz conforme 19/38/76 cm/s,
+    com um vale pequeno acima), passa-baixa de 2ª ordem (11/16/20 kHz),
+    mistura, chiado (ruído só com música tocando) e oscilação (wow e flutter
+    por atraso modulado; em 0 não há atraso). `resonare_tape_meter` dá a
+    compressão e os harmônicos para a tela.
+  - Válvula, caráter "Duplo": dois estágios em série (Calor no 1º, Densidade
+    no 2º, cada um com ADAA) e "Ar" (prateleira em 10 kHz na taxa
+    sobreamostrada).
+  - Os três só existem no modo captura.
 - Planejado (provisório): o grave psicoacústico completo (para fone) fica para a
   v2; o do alto-falante é uma versão leve.
 - Medidores (qualquer thread, atômicos): redução do limitador, ganho do

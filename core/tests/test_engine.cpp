@@ -1642,7 +1642,14 @@ void testSpectrum() {
         std::atomic<bool> stop{false};
         std::thread audio([&] {
             std::vector<float> b(256 * 2, 0.1f);
-            while (!stop.load()) tap.push(b.data(), 256, 2);
+            // No ritmo do áudio de verdade (256 quadros a cada ~5 ms), só que 5x
+            // mais rápido. Sem pausa nenhuma, com o ThreadSanitizer deixando a
+            // cópia lenta, o áudio dava a volta no anel durante toda leitura e
+            // todas eram descartadas (o comportamento certo do tap).
+            while (!stop.load()) {
+                tap.push(b.data(), 256, 2);
+                std::this_thread::sleep_for(std::chrono::microseconds(1000));
+            }
         });
         int reads = 0;
         for (int k = 0; k < 200; ++k) reads += an.analyze(tap, out.data()) ? 1 : 0;
@@ -2004,6 +2011,293 @@ void testViperPack() {
         check(resonare_tube_input_peak(h) > 0.4f && hd[0] > -60.0f && resonare_fet_reduction_db(h) < -1.0f &&
                   resonare_spectrum_start_hz(h) > 0.0f && std::isfinite(buf[0]),
               "API C: válvula, extensão, FET e reverb");
+        resonare_destroy(h);
+    }
+}
+
+// Saturação por banda do EQ, gravador de fita e válvula Duplo (núcleo 0.15.0).
+void testSaturation() {
+    auto satBand = [](double f, double amount, resonare::SaturationKind kind,
+                      resonare::FilterType type = resonare::FilterType::Peaking, double q = 0.9) {
+        resonare::EqSaturationBand b;
+        b.type = type;
+        b.frequencyHz = f;
+        b.q = q;
+        b.amount = amount;
+        b.kind = kind;
+        return b;
+    };
+    auto satParams = [](std::initializer_list<resonare::EqSaturationBand> bands, double dose = 1.0) {
+        resonare::EqSaturationParams p;
+        p.enabled = true;
+        p.dose = dose;
+        for (const auto& b : bands) p.bands[p.bandCount++] = b;
+        return p;
+    };
+    using SK = resonare::SaturationKind;
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setEqSaturation(satParams({satBand(120, 0.6, SK::Tube)}));
+        const auto buf = runSine(e, 100, 0.5, 0.5);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 100);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 200);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 300);
+        std::printf("        saturação válvula 60%% em 120 Hz (100 Hz a -6 dBFS): fundamental %.3f, 2ª %.4f, 3ª %.4f\n",
+                    f1, h2, h3);
+        check(std::fabs(toDb(f1 / 0.5)) < 3.0, "saturação na curva: grave forte (-6 dBFS) só arredonda um pouco");
+        check(h2 / f1 > 0.01, "saturação na curva (válvula): gera a 2ª harmônica");
+        const float meter = e.eqSaturationDb(0);
+        std::printf("        medidor da banda: %.1f dBFS\n", meter);
+        check(meter > -40.0f && e.eqSaturationDb(1) <= -99.0f, "saturação na curva: medidor por banda");
+
+        auto fPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& f = *fPtr;
+        f.setEqSaturation(satParams({satBand(120, 0.6, SK::Tape)}));
+        const auto bt = runSine(f, 100, 0.5, 0.5);
+        const double t1 = toneAmp(bt, 2, 0, 24000, 48000, 100);
+        const double t2 = toneAmp(bt, 2, 0, 24000, 48000, 200);
+        const double t3 = toneAmp(bt, 2, 0, 24000, 48000, 300);
+        std::printf("        saturação fita 60%%: fundamental %.3f, 2ª %.4f, 3ª %.4f\n", t1, t2, t3);
+        check(t3 / t1 > t2 / t1 && t2 / t1 < h2 / f1, "saturação na curva (fita): mais ímpares, menos pares");
+
+        // Longe da banda: um agudo forte passa limpo.
+        auto gPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& g = *gPtr;
+        g.setEqSaturation(satParams({satBand(120, 1.0, SK::Tube)}));
+        const auto bf = runSine(g, 3000, 0.5, 0.5);
+        const double a1 = toneAmp(bf, 2, 0, 24000, 48000, 3000);
+        const double a2 = toDb(toneAmp(bf, 2, 0, 24000, 48000, 6000) / a1);
+        std::printf("        3 kHz com a banda de 120 Hz no máximo: 2ª em %.1f dB\n", a2);
+        check(a2 < -50.0 && std::fabs(toDb(a1 / 0.5)) < 0.3, "saturação na curva: só a faixa da banda é saturada");
+
+        // Sinal baixo: praticamente transparente.
+        auto lPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& l = *lPtr;
+        l.setEqSaturation(satParams({satBand(120, 0.5, SK::Tube)}));
+        const auto bl = runSine(l, 100, 0.01, 0.01);
+        const double l1 = toneAmp(bl, 2, 0, 24000, 48000, 100);
+        const double l2 = toDb(toneAmp(bl, 2, 0, 24000, 48000, 200) / l1);
+        std::printf("        som baixo (100 Hz a -40 dBFS): nível %+.2f dB, 2ª %.1f dB\n", toDb(l1 / 0.01), l2);
+        // Viés gera um pouco de 2ª proporcional ao nível: a -40 dBFS fica abaixo de -80 dBFS.
+        check(l2 < -40.0 && std::fabs(toDb(l1 / 0.01)) < 1.0, "saturação na curva: som baixo passa limpo");
+
+        // Dose 0: nada.
+        auto dPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& d = *dPtr;
+        d.setEqSaturation(satParams({satBand(120, 0.8, SK::Tube)}, 0.0));
+        const auto bd = runSine(d, 100, 0.5, 0.5);
+        check(toDb(toneAmp(bd, 2, 0, 24000, 48000, 200) / toneAmp(bd, 2, 0, 24000, 48000, 100)) < -80.0,
+              "saturação na curva: dose geral 0% desliga");
+
+        // Dose maior = mais harmônicos.
+        auto mPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& m = *mPtr;
+        m.setEqSaturation(satParams({satBand(120, 0.6, SK::Tube)}, 1.5));
+        const auto bm = runSine(m, 100, 0.5, 0.5);
+        const double m1 = toneAmp(bm, 2, 0, 24000, 48000, 100);
+        std::printf("        dose 150%%: harmônicos %.4f (dose 100%%: %.4f)\n",
+                    std::hypot(toneAmp(bm, 2, 0, 24000, 48000, 200), toneAmp(bm, 2, 0, 24000, 48000, 300)) / m1,
+                    std::hypot(h2, h3) / f1);
+        check(std::hypot(toneAmp(bm, 2, 0, 24000, 48000, 200), toneAmp(bm, 2, 0, 24000, 48000, 300)) / m1 >
+                  1.1 * std::hypot(h2, h3) / f1,
+              "saturação na curva: dose 150% satura mais");
+
+        // Aliasing: prateleira aguda saturada no máximo com 9 kHz forte, em 4x.
+        auto aPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& a = *aPtr;
+        auto pa = satParams({satBand(6000, 1.0, SK::Tape, resonare::FilterType::HighShelf)}, 1.5);
+        pa.oversampling = 4;
+        a.setEqSaturation(pa);
+        const auto ba = runSine(a, 9000, 0.5, 0.5);
+        const double b1 = toneAmp(ba, 2, 0, 24000, 48000, 9000);
+        const double al3 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 3000) / b1);
+        const double al21 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 21000) / b1);
+        std::printf("        saturação no agudo (4x), 9 kHz: aliasing em 3 kHz %.1f dB, 21 kHz %.1f dB\n", al3, al21);
+        check(al3 < -45.0, "saturação na curva: sobreamostragem segura o aliasing");
+
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        const double on = clickPeak(c, [&](resonare::Engine& en) {
+            en.setEqSaturation(satParams({satBand(500, 0.5, SK::Tube)}));
+        });
+        std::printf("        ligar a saturação na curva: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a saturação na curva sem estalo");
+    }
+
+    // ---------------------------------------------------------- gravador de fita
+    auto tape = [](double drive, resonare::TapeSpeed speed, double mix = 1.0) {
+        resonare::TapeParams p;
+        p.enabled = true;
+        p.drive = drive;
+        p.speed = speed;
+        p.mix = mix;
+        return p;
+    };
+    using TS = resonare::TapeSpeed;
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        e.setTape(tape(0.6, TS::Medium));
+        const auto buf = runSine(e, 1000, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 1000);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 2000);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 3000);
+        std::printf("        fita 60%% (1 kHz a -12 dBFS): fundamental %.3f, 2ª %.5f, 3ª %.4f\n", f1, h2, h3);
+        check(std::fabs(toDb(f1 / 0.25)) < 2.0, "fita: volume automático mantém o nível");
+        check(h3 / f1 > 0.003 && h3 > h2, "fita: gera harmônicos, mais ímpares que pares");
+        const auto m = resonare::TapeMachine::meter(tape(0.6, TS::Medium), 0.25);
+        std::printf("        medidor da fita: compressão %.2f dB, harmônicos %.1f dB (som: %.1f dB)\n", m.compressionDb,
+                    m.harmonicsDb, toDb(h3 / f1));
+        check(m.compressionDb < -0.1 && std::fabs(m.harmonicsDb - toDb(std::hypot(h2, h3) / f1)) < 6.0,
+              "fita: medidor de compressão e harmônicos");
+        check(resonare::TapeMachine::meter(tape(0.6, TS::Medium), 0.0).harmonicsDb <= -119.0,
+              "fita: medidor sem som mostra nada");
+
+        auto bPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& b = *bPtr;
+        b.setTape(tape(0.0, TS::Slow));
+        const auto bb = runSine(b, 40, 0.02, 0.02);
+        const double bump = toDb(toneAmp(bb, 2, 0, 24000, 48000, 40) / 0.02);
+        auto hPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& hi = *hPtr;
+        hi.setTape(tape(0.0, TS::Slow));
+        const auto bh = runSine(hi, 15000, 0.02, 0.02);
+        const double soft = toDb(toneAmp(bh, 2, 0, 24000, 48000, 15000) / 0.02);
+        std::printf("        fita 19 cm/s: grave em 40 Hz %+.2f dB, agudo em 15 kHz %+.2f dB\n", bump, soft);
+        check(std::fabs(bump - resonare::TapeMachine::bumpDb(TS::Slow)) < 0.6, "fita: inchaço do grave na velocidade");
+        check(soft < -3.0, "fita lenta: agudo mais macio");
+
+        // Chiado só com música; oscilação mantém o volume.
+        auto sPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& sil = *sPtr;
+        auto ph = tape(0.4, TS::Medium);
+        ph.hiss = 1.0;
+        ph.wow = 1.0;
+        sil.setTape(ph);
+        std::vector<float> zero(48000 * 2, 0.0f);
+        for (std::size_t d = 0; d < 48000; d += 480) sil.process(zero.data() + 2 * d, 480);
+        double zmax = 0;
+        for (float v : zero) zmax = std::max(zmax, double(std::fabs(v)));
+        const auto bw = runSine(sil, 1000, 0.25, 0.25);
+        double rms = 0;
+        for (std::size_t i = 24000; i < 48000; ++i) rms += double(bw[2 * i]) * bw[2 * i];
+        rms = std::sqrt(rms / 24000) * std::sqrt(2.0);
+        std::printf("        fita com chiado e oscilação: silêncio %.2e, nível com música %+.2f dB\n", zmax, toDb(rms / 0.25));
+        check(zmax < 1e-6, "fita: chiado não aparece no silêncio");
+        check(std::fabs(toDb(rms / 0.25)) < 2.0, "fita: oscilação mantém o volume");
+
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& c = *cPtr;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setTape(tape(0.3, TS::Medium)); });
+        std::printf("        ligar a fita: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a fita sem estalo");
+    }
+
+    // ------------------------------------------------------------ válvula Duplo
+    {
+        auto tube = [](resonare::TubeCharacter c, double density, double air) {
+            resonare::TubeParams p;
+            p.enabled = true;
+            p.drive = 0.45;
+            p.character = c;
+            p.density = density;
+            p.air = air;
+            return p;
+        };
+        using TC = resonare::TubeCharacter;
+        auto wPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        auto dPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        wPtr->setTube(tube(TC::Warm, 0.6, 0.0));
+        dPtr->setTube(tube(TC::Dual, 0.6, 0.0));
+        const auto bw = runSine(*wPtr, 1000, 0.25, 0.25);
+        const auto bd = runSine(*dPtr, 1000, 0.25, 0.25);
+        const double w1 = toneAmp(bw, 2, 0, 24000, 48000, 1000), w2 = toneAmp(bw, 2, 0, 24000, 48000, 2000);
+        const double d1 = toneAmp(bd, 2, 0, 24000, 48000, 1000), d2 = toneAmp(bd, 2, 0, 24000, 48000, 2000);
+        const double d3 = toneAmp(bd, 2, 0, 24000, 48000, 3000), w3 = toneAmp(bw, 2, 0, 24000, 48000, 3000);
+        std::printf("        válvula Duplo (densidade 60%%): 2ª %.4f, 3ª %.4f (quente: %.4f, %.4f)\n", d2 / d1, d3 / d1,
+                    w2 / w1, w3 / w1);
+        check(std::fabs(toDb(d1 / 0.25)) < 2.0, "válvula Duplo: volume automático");
+        check(std::hypot(d2, d3) / d1 > std::hypot(w2, w3) / w1, "válvula Duplo: a 2ª válvula soma harmônicos");
+        const auto hd = resonare::TubeSimulator::harmonicsDb(tube(TC::Dual, 0.6, 0.0), 0.25);
+        check(std::fabs(hd[0] - toDb(d2 / d1)) < 3.0, "válvula Duplo: medidor bate com o som");
+        auto aPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        aPtr->setTube(tube(TC::Dual, 0.0, 1.0));
+        auto t = tube(TC::Dual, 0.0, 1.0);
+        t.drive = 0.0;
+        aPtr->setTube(t);
+        const auto ba = runSine(*aPtr, 16000, 0.01, 0.01);
+        const double air = toDb(toneAmp(ba, 2, 0, 24000, 48000, 16000) / 0.01);
+        std::printf("        válvula Duplo, Ar 100%%: 16 kHz %+.2f dB\n", air);
+        check(air > 2.0 && air < 7.0, "válvula Duplo: Ar abre os agudos");
+        auto cPtr = std::make_unique<resonare::Engine>(kRate, 2);
+        cPtr->setTube(tube(TC::Warm, 0.4, 0.3));
+        const double sw = clickPeak(*cPtr, [&](resonare::Engine& en) { en.setTube(tube(TC::Dual, 0.4, 0.3)); });
+        std::printf("        trocar Quente -> Duplo: estalo %.2e\n", sw);
+        check(sw < 5e-3, "válvula: trocar para Duplo sem estalo");
+    }
+
+    // ----------------------------------------------- tudo junto, sem alocar
+    {
+        auto ePtr = std::make_unique<resonare::Engine>(kRate, 2);
+        resonare::Engine& e = *ePtr;
+        auto many = satParams({satBand(80, 0.4, SK::Tape, resonare::FilterType::LowShelf),
+                               satBand(120, 0.55, SK::Tape), satBand(3000, 0.3, SK::Tube, resonare::FilterType::Peaking, 1.4),
+                               satBand(10000, 0.2, SK::Tube, resonare::FilterType::HighShelf)});
+        e.setEqSaturation(many);
+        e.setTape(tape(0.4, TS::Slow));
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(9);
+        std::uniform_real_distribution<float> u(-0.4f, 0.4f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {
+            if (k % 10 == 0) {
+                many.dose = 0.1 * (k / 10);
+                many.bands[1].frequencyHz = 100 + 5 * k;
+                many.bands[0].kind = k % 20 == 0 ? SK::Tube : SK::Tape;
+                many.oversampling = k == 50 ? 4 : many.oversampling;
+                e.setEqSaturation(many);
+                auto tp = tape(0.05 * (k / 10), static_cast<TS>(k / 10 % 3));
+                tp.wow = 0.3;
+                tp.hiss = 0.5;
+                e.setTape(tp);
+                resonare::TubeParams tb;
+                tb.enabled = true;
+                tb.character = resonare::TubeCharacter::Dual;
+                tb.density = 0.05 * k;
+                e.setTube(tb);
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        saturação (4 bandas, até 4x) + fita + válvula Duplo: 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "saturação e fita: process() e set*() não alocam");
+#ifdef NDEBUG
+        check(secs < 0.25, "saturação e fita rodam em tempo real com folga");
+#endif
+        bool finite = true;
+        for (float v : buf) finite = finite && std::isfinite(v);
+        check(finite, "saturação e fita: saída finita");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_saturation_band b{RESONARE_FILTER_PEAKING, 440.0, 1.0, 3.0, 0.7, 0};
+        resonare_set_eq_saturation(h, 1, &b, 1, 1.0, 1.0, 1, 2, 0.0, 0);
+        resonare_set_tape(h, 1, 0.5, 1, 1.0, 1.0, 0.0, 0.0, 0.0, 1);
+        resonare_set_tube(h, 1, 0.4, 3, 1.0, 0.0, 0.0, 1);
+        resonare_set_tube_dual(h, 0.5, 0.2);
+        std::vector<float> buf(4800 * 2);
+        for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.5 * std::sin(2 * kPi * 440 * i / kRate));
+        resonare_process(h, buf.data(), 4800);
+        float tm[2] = {};
+        resonare_tape_meter(h, resonare_tape_input_peak(h), tm);
+        std::printf("        API C: saturação %.1f dBFS, fita %.2f dB / %.1f dB\n", resonare_eq_saturation_db(h, 0), tm[0], tm[1]);
+        check(resonare_eq_saturation_db(h, 0) > -60.0f && tm[1] > -80.0f && std::isfinite(buf[0]),
+              "API C: saturação na curva, fita e válvula Duplo");
         resonare_destroy(h);
     }
 }
@@ -3001,6 +3295,7 @@ int main() {
     testSpectrum();
     testSpatialEq();
     testViperPack();
+    testSaturation();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;
