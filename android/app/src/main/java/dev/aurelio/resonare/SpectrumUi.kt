@@ -304,8 +304,8 @@ internal fun AnalyzerScreen(onOpenSettings: () -> Unit, onClose: () -> Unit) {
                             prefs = prefs,
                             eqBands = if (prefs.eqCurve) eq.correctionBands() + eq.userBands() else emptyList(),
                         )
-                        AnalyzerView.WATERFALL -> Waterfall(history) { tick }
-                        AnalyzerView.SPECTROGRAM -> Spectrogram(history) { tick }
+                        AnalyzerView.WATERFALL -> Waterfall(history, { tick })
+                        AnalyzerView.SPECTROGRAM -> Spectrogram(history, { tick })
                         else -> VisualCanvas(view, frameNow, { tick }, prefs.visual, Rc.surface)
                     }
                     if (!running) NoSound(Modifier.align(Alignment.Center), onOpenSettings)
