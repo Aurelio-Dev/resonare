@@ -35,6 +35,10 @@ enum class TubeCharacter {
     Soft = 0,    // Macio: pouco calor, pouco viés
     Warm = 1,    // Quente: viés maior, mais 2ª harmônica
     Gritty = 2,  // Rasgado: joelho duro, mais 3ª e 5ª
+    // Duplo: duas válvulas em série (como os processadores valvulados de
+    // estúdio). A 1ª é a Quente (Calor); a 2ª, com viés menor, dá densidade;
+    // e o Ar abre os agudos (prateleira em 10 kHz).
+    Dual = 3,
 };
 
 struct TubeParams {
@@ -45,12 +49,16 @@ struct TubeParams {
     double bias = 0.0;    // -1 a +1: ajuste fino do viés do caráter (+ = mais pares)
     double toneDb = 0.0;  // -6 a +6: prateleira de agudos depois da válvula
     bool autoGain = true; // volume automático
+    double density = 0.4; // 0 a 1: calor da 2ª válvula (só no Duplo)
+    double air = 0.3;     // 0 a 1: até +6 dB em 10 kHz (só no Duplo)
 };
 
 class TubeSimulator {
 public:
     static constexpr std::size_t kMaxChannels = 8;
     static constexpr double kMaxDriveDb = 24.0;
+    static constexpr double kMaxDensityDb = 18.0;
+    static constexpr double kMaxAirDb = 6.0;
     // Harmônicos que o medidor mostra: 2ª a 5ª.
     static constexpr std::size_t kMeterHarmonics = 4;
 
@@ -85,7 +93,9 @@ private:
     static double slopeAtZero(double bias, double hardness);
     static double shapeIntegral(double u, double bias, double hardness);
 
-    double processOversampled(std::size_t ch, double x, double g, double makeup, double b, double h, double mix);
+    static double densityGain(const TubeParams& p);
+    double processOversampled(std::size_t ch, double x, double g, double makeup, double b, double h, double mix,
+                              double g2, double makeup2, double dual);
 
     double sampleRate_ = 48000.0;
     std::size_t channels_ = 2;
@@ -94,12 +104,18 @@ private:
     double toneDb_ = 0.0;
     BiquadCoeffRamp tone_;
     std::size_t toneLeft_ = 0;
+    // Duplo: peso da 2ª válvula (0/1 com rampa), pré-ganho e saída dela, Ar.
+    Ramp dual_, gain2_, makeup2_;
+    double airDb_ = 0.0;
+    BiquadCoeffRamp air_;
+    std::size_t airLeft_ = 0;
     std::array<BiquadCoeffs, 3> aa_{};  // anti-imagem / anti-aliasing (2x)
     struct ChannelState {
         std::array<BiquadState, 3> up, down;
         BiquadState tone;
         double dcX = 0.0, dcY = 0.0;
-        double lastU = 0.0;
+        double lastU = 0.0, lastU2 = 0.0;
+        BiquadState air;
     };
     std::array<ChannelState, kMaxChannels> state_{};
     double dcCoef_ = 0.999;

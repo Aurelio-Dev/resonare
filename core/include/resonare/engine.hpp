@@ -15,6 +15,7 @@
 #include "resonare/crossfeed.hpp"
 #include "resonare/dialogue.hpp"
 #include "resonare/dynamic_eq.hpp"
+#include "resonare/eq_saturation.hpp"
 #include "resonare/fet_compressor.hpp"
 #include "resonare/game_mode.hpp"
 #include "resonare/leveler.hpp"
@@ -27,6 +28,7 @@
 #include "resonare/spectrum_extension.hpp"
 #include "resonare/stereo_image.hpp"
 #include "resonare/surround.hpp"
+#include "resonare/tape.hpp"
 #include "resonare/triple_buffer.hpp"
 #include "resonare/tube.hpp"
 
@@ -51,12 +53,14 @@ struct EngineParams {
     double smoothingMs = 20.0;
     std::size_t bandCount = 0;
     std::array<BiquadParams, kMaxBands> bands{};
+    EqSaturationParams eqSaturation{};
     DynamicEqParams dynamicEq{};
     BassParams bass{};
     PsychoBassParams psychoBass{};
     ClarityParams clarity{};
     SpectrumExtensionParams spectrumExtension{};
     TubeParams tube{};
+    TapeParams tape{};
     DialogueParams dialogue{};
     GameModeParams gameMode{};
     StereoImageParams stereoImage{};
@@ -73,9 +77,10 @@ struct EngineParams {
     LimiterParams limiter{};
 };
 
-// Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> EQ dinâmico
+// Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> saturação
+// por banda do EQ -> EQ dinâmico
 // -> reforço de graves -> grave psicoacústico -> clarity -> extensão de
-// espectro -> simulador de válvula -> realce de diálogo
+// espectro -> simulador de válvula -> gravador de fita -> realce de diálogo
 // -> modo jogo -> imagem estéreo -> EQ espacial ->
 // convolver -> surround virtual -> reverberação -> crossfeed -> nivelador de
 // volume -> compressor FET -> compressor multibanda -> otimização de
@@ -125,6 +130,8 @@ public:
     void setClarity(const ClarityParams& clarity);
     void setSpectrumExtension(const SpectrumExtensionParams& spectrumExtension);
     void setTube(const TubeParams& tube);
+    void setTape(const TapeParams& tape);
+    void setEqSaturation(const EqSaturationParams& eqSaturation);
     void setReverb(const ReverbParams& reverb);
     void setFetCompressor(const FetCompressorParams& fetCompressor);
     void setDialogue(const DialogueParams& dialogue);
@@ -189,6 +196,13 @@ public:
 
     // Simulador de válvula: pico de entrada recente (linear, 0 = desligado).
     float tubeInputPeak() const { return tubeInputPeak_.load(std::memory_order_relaxed); }
+    // Gravador de fita: pico de entrada recente (linear, 0 = desligado).
+    float tapeInputPeak() const { return tapeInputPeak_.load(std::memory_order_relaxed); }
+    // Saturação por banda do EQ: pico dos harmônicos criados por uma banda no
+    // último bloco (dBFS; -100 = nada ou desligado).
+    float eqSaturationDb(std::size_t band) const {
+        return band < EqSaturation::kMaxBands ? eqSaturationDb_[band].load(std::memory_order_relaxed) : -100.0f;
+    }
     // Extensão de espectro: corte detectado na música (Hz; 0 = sem corte ou
     // ainda medindo) e onde os agudos recriados começam agora (Hz).
     float spectrumCutoffHz() const { return spectrumCutoffHz_.load(std::memory_order_relaxed); }
@@ -271,6 +285,8 @@ private:
     Clarity clarity_;
     SpectrumExtension spectrumExtension_;
     TubeSimulator tube_;
+    TapeMachine tape_;
+    EqSaturation eqSaturation_;
     DialogueEnhancer dialogue_;
     GameMode gameMode_;
     StereoImage stereoImage_;
@@ -307,6 +323,8 @@ private:
     std::atomic<float> gameQuietDb_{0.0f};
     std::atomic<float> speakerProtectionDb_{0.0f};
     std::atomic<float> tubeInputPeak_{0.0f};
+    std::atomic<float> tapeInputPeak_{0.0f};
+    std::array<std::atomic<float>, EqSaturation::kMaxBands> eqSaturationDb_{};
     std::atomic<float> spectrumCutoffHz_{0.0f};
     std::atomic<float> spectrumStartHz_{0.0f};
     std::atomic<float> fetReductionDb_{0.0f};
