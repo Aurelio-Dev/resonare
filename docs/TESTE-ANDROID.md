@@ -1178,6 +1178,10 @@ adb logcat -d -s Resonare AndroidRuntime
 5. Abra outros efeitos (Reforço de graves, Limitador, Surround) e, na aba **Saída**, Volume e
    Otimização: todas as janelas abrem na mesma altura, com uma faixa da lista à mostra em cima.
 6. Arrastar a janela para baixo ainda fecha.
+7. Janelas de informação: toque no ⓘ dentro do **EQ espacial** (texto longo). A janela para na
+   mesma altura das janelas de efeito, sem subir até a barra de status; o resto do texto rola.
+   Um ⓘ de texto curto (ex.: um item da aba Ajustes) abre só do tamanho do texto.
+8. Aba **EQ** → lista de **Presets**: também para nessa altura quando há muitos presets.
 
 ## O que me mandar de volta
 

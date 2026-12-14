@@ -255,9 +255,6 @@ internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
     )
 }
 
-/** Fração da altura disponível que toda janela de efeito ocupa (deixa uma faixa da lista à mostra). */
-private const val EFFECT_SHEET_HEIGHT = 0.88f
-
 /** Janela de ajuste de um efeito: cabeçalho com ⓘ e chave, controles principais, avançado recolhido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,7 +266,7 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
         // banda não muda o tamanho da janela; o que não cabe rola aqui dentro, para baixo.
         Column(
             Modifier
-                .fillMaxHeight(EFFECT_SHEET_HEIGHT)
+                .fillMaxHeight(SHEET_HEIGHT)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
