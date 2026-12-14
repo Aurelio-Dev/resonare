@@ -1337,8 +1337,10 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
    Ponteiros, Nível e Só o nome (com música no modo captura, o cartão muda na hora, atrás da janela). **Som**: Depois do
    Resonare / Antes. **Tamanho**: Meia / Faixa / Grande. **Ao tocar, abre**: Onde parei / Medir /
    Visualizar (confira depois, fora da edição, tocando no cartão).
-7. **Cartão Preset e curva:** toque no Preset no modo de edição. **Atrás da curva**: Espectro ao
-   vivo / Nada. **O espectro mostra**: Antes / Depois / Os dois. **Desenho da curva**: Linha /
+7. **Cartão Preset e curva:** toque no Preset no modo de edição. **Atrás da curva**: Espectro /
+   Cascata 3D / Espectrograma / Nada (com música no modo captura, a cascata e o espectrograma
+   correm atrás da curva). **O espectro mostra**: Antes / Depois / Os dois (na cascata e no
+   espectrograma: Depois do Resonare / Antes). **Desenho da curva**: Linha /
    Blocos de LED (agora é essa opção que escolhe os blocos, nos dois temas). **Aviso**: Pisca e
    some / Sempre / Nunca. **Tamanho**: Meia / Médio / Alto.
 8. **Pronto e Voltar:** toque em **Pronto** (ou no Voltar do celular) para sair. Feche e abra o

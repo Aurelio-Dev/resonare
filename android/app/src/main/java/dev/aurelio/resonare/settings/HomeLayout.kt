@@ -76,6 +76,17 @@ enum class AnalyzerOpens(val id: String, val label: String) {
 }
 
 /** Desenho da curva no cartão do preset. */
+/** O que fica atrás da curva do cartão do preset (com "Espectro ao vivo" ligado). */
+enum class PresetBackdrop(val id: String, val label: String, val visual: HomeVisual) {
+    SPECTRUM("spectrum", "Espectro", HomeVisual.SPECTRUM),
+    WATERFALL("waterfall", "Cascata 3D", HomeVisual.WATERFALL),
+    SPECTROGRAM("spectrogram", "Espectrograma", HomeVisual.SPECTROGRAM);
+
+    companion object {
+        fun byId(id: String?): PresetBackdrop? = entries.firstOrNull { it.id == id }
+    }
+}
+
 enum class CurveStyle(val id: String, val label: String) {
     LINE("line", "Linha"),
     BLOCKS("blocks", "Blocos de LED");
@@ -110,6 +121,8 @@ data class HomeLayout(
     val analyzerOpens: AnalyzerOpens = AnalyzerOpens.LAST,
     /** Espectro ao vivo atrás da curva do preset. */
     val presetSpectrum: Boolean = true,
+    /** Desenho atrás da curva quando [presetSpectrum] está ligado. */
+    val presetBackdrop: PresetBackdrop = PresetBackdrop.SPECTRUM,
     val presetShow: AnalyzerShow = AnalyzerShow.BOTH,
     val curveStyle: CurveStyle = CurveStyle.LINE,
     val liveBadge: LiveBadge = LiveBadge.PULSE,
@@ -214,6 +227,7 @@ data class HomeLayout(
         put("analyzerAfter", analyzerAfter)
         put("analyzerOpens", analyzerOpens.id)
         put("presetSpectrum", presetSpectrum)
+        put("presetBackdrop", presetBackdrop.id)
         put("presetShow", presetShow.id)
         put("curveStyle", curveStyle.id)
         put("liveBadge", liveBadge.id)
@@ -241,6 +255,7 @@ data class HomeLayout(
                 analyzerAfter = o.optBoolean("analyzerAfter", d.analyzerAfter),
                 analyzerOpens = AnalyzerOpens.byId(o.optString("analyzerOpens")) ?: d.analyzerOpens,
                 presetSpectrum = o.optBoolean("presetSpectrum", d.presetSpectrum),
+                presetBackdrop = PresetBackdrop.byId(o.optString("presetBackdrop")) ?: d.presetBackdrop,
                 presetShow = AnalyzerShow.byId(o.optString("presetShow")) ?: d.presetShow,
                 curveStyle = CurveStyle.byId(o.optString("curveStyle")) ?: d.curveStyle,
                 liveBadge = LiveBadge.byId(o.optString("liveBadge")) ?: d.liveBadge,

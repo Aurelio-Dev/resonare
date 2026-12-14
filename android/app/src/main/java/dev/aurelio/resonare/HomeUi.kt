@@ -103,6 +103,7 @@ import dev.aurelio.resonare.settings.HomeCard
 import dev.aurelio.resonare.settings.HomeLayout
 import dev.aurelio.resonare.settings.HomeVisual
 import dev.aurelio.resonare.settings.LiveBadge
+import dev.aurelio.resonare.settings.PresetBackdrop
 import kotlinx.coroutines.flow.update
 import kotlin.math.PI
 import kotlin.math.cos
@@ -160,20 +161,12 @@ internal fun HomeTab(
     val spectrum = rememberSpectrum(enabled = running && needsFeed)
     rememberWaveRequest(MINI_WAVE_FRAMES, after = layout.analyzerAfter, enabled = running && layout.analyzerVisual == HomeVisual.WAVE)
     val frame: () -> SpectrumFeed.Frame? = { spectrum.value }
-    // Cascata 3D e espectrograma precisam dos últimos espectros.
-    val feed = remember { HistoryFeed() }
-    val wantsHistory = running && layout.analyzerVisual.history
-    LaunchedEffect(wantsHistory, layout.analyzerAfter) {
-        feed.history.clear()
-        feed.tick++
-        if (!wantsHistory) return@LaunchedEffect
-        val after = layout.analyzerAfter
-        SpectrumFeed.frame.collect { f ->
-            if (f == null) return@collect
-            feed.history.push(if (after) f.after else f.before, f.serial)
-            feed.tick++
-        }
-    }
+    // Cascata 3D e espectrograma precisam dos últimos espectros (um histórico por cartão).
+    val feed = rememberHistoryFeed(running && layout.analyzerVisual.history, layout.analyzerAfter)
+    val presetFeed = rememberHistoryFeed(
+        running && layout.presetSpectrum && layout.presetBackdrop.visual.history,
+        layout.presetShow != AnalyzerShow.BEFORE,
+    )
     val drag = remember { HomeDrag() }
     val haptic = LocalHapticFeedback.current
     var customizing by remember { mutableStateOf<HomeCard?>(null) }
@@ -264,7 +257,7 @@ internal fun HomeTab(
                         }
                         onOpenAnalyzer()
                     }
-                    HomeCard.PRESET -> PresetCard(layout, eq, running, frame, editing, visit) { onGo(Tab.EQ) }
+                    HomeCard.PRESET -> PresetCard(layout, eq, running, frame, presetFeed, editing, visit) { onGo(Tab.EQ) }
                     HomeCard.PROFILE -> Column(if (editing) Modifier.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 12.dp) else Modifier) {
                         ContentProfileChips()
                     }
@@ -813,6 +806,7 @@ private fun PresetCard(
     eq: EqSettings,
     running: Boolean,
     frame: () -> SpectrumFeed.Frame?,
+    feed: HistoryFeed,
     editing: Boolean,
     visit: Int,
     onOpen: () -> Unit,
@@ -823,19 +817,35 @@ private fun PresetCard(
     val half = layout.presetSize.half
     val bands = eq.userBands()
 
+    // Cascata 3D ou espectrograma ficam desenhados atrás da curva.
+    val backdrop = layout.presetBackdrop.takeIf { showSpectrum && it.visual.history }
+
     @Composable
     fun curve(height: Dp) {
-        if (layout.curveStyle == CurveStyle.BLOCKS) EqBlocks(bands, height = height)
-        else EqCurveView(
-            bands = bands,
-            markers = emptyList(),
-            selected = -1,
-            onSelect = {},
-            height = height,
-            grid = false,
-            spectrum = if (showSpectrum) frame else null,
-            spectrumShow = layout.presetShow,
-        )
+        Box(Modifier.fillMaxWidth().height(height)) {
+            when (backdrop) {
+                PresetBackdrop.WATERFALL -> Waterfall(
+                    feed.history, { feed.tick }, Modifier.fillMaxSize().graphicsLayer { alpha = 0.75f },
+                    labels = false, bg = Rc.surface, maxLines = if (height > 100.dp) 24 else 14,
+                )
+                PresetBackdrop.SPECTROGRAM -> Spectrogram(
+                    feed.history, { feed.tick }, Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).graphicsLayer { alpha = 0.7f },
+                    labels = false,
+                )
+                else -> Unit
+            }
+            if (layout.curveStyle == CurveStyle.BLOCKS) EqBlocks(bands, height = height)
+            else EqCurveView(
+                bands = bands,
+                markers = emptyList(),
+                selected = -1,
+                onSelect = {},
+                height = height,
+                grid = false,
+                spectrum = if (showSpectrum && backdrop == null) frame else null,
+                spectrumShow = layout.presetShow,
+            )
+        }
     }
 
     Column(
@@ -966,10 +976,27 @@ private fun EffectTile(e: Effect, eq: EqSettings, modifier: Modifier, onClick: (
 
 // ------------------------------------------------- desenhos do Analisador
 
-/** Últimos espectros do cartão do Analisador (cascata 3D e espectrograma). */
+/** Últimos espectros de um cartão (cascata 3D e espectrograma). */
 private class HistoryFeed {
     val history = SpectrumHistory()
     var tick by mutableIntStateOf(0)
+}
+
+/** Guarda os espectros que chegam enquanto [enabled] (som depois do Resonare se [after]). */
+@Composable
+private fun rememberHistoryFeed(enabled: Boolean, after: Boolean): HistoryFeed {
+    val feed = remember { HistoryFeed() }
+    LaunchedEffect(enabled, after) {
+        feed.history.clear()
+        feed.tick++
+        if (!enabled) return@LaunchedEffect
+        SpectrumFeed.frame.collect { f ->
+            if (f == null) return@collect
+            feed.history.push(if (after) f.after else f.before, f.serial)
+            feed.tick++
+        }
+    }
+    return feed
 }
 
 /** O som desenhado no cartão do Analisador, no estilo escolhido. */
@@ -1179,10 +1206,29 @@ private fun HomeCardSheet(card: HomeCard, onDismiss: () -> Unit) {
                 )
             } else {
                 SheetLabel("ATRÁS DA CURVA")
-                Pick(listOf("Espectro ao vivo", "Nada"), if (layout.presetSpectrum) 0 else 1) { i -> set { it.copy(presetSpectrum = i == 0) } }
+                val backdrops: List<PresetBackdrop?> = PresetBackdrop.entries + null
+                backdrops.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { b ->
+                            val sel = if (b == null) !layout.presetSpectrum else layout.presetSpectrum && layout.presetBackdrop == b
+                            VisualTile(b?.visual, sel, Modifier.weight(1f), label = b?.label ?: "Nada") {
+                                set { if (b == null) it.copy(presetSpectrum = false) else it.copy(presetSpectrum = true, presetBackdrop = b) }
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
                 if (layout.presetSpectrum) {
                     SheetLabel("O ESPECTRO MOSTRA")
-                    Pick(AnalyzerShow.entries.map { it.label }, layout.presetShow.ordinal) { i -> set { it.copy(presetShow = AnalyzerShow.entries[i]) } }
+                    if (layout.presetBackdrop.visual.history) {
+                        // Cascata e espectrograma desenham um som só.
+                        val opts = listOf(AnalyzerShow.AFTER, AnalyzerShow.BEFORE)
+                        Pick(listOf("Depois do Resonare", "Antes"), if (layout.presetShow == AnalyzerShow.BEFORE) 1 else 0) { i ->
+                            set { it.copy(presetShow = opts[i]) }
+                        }
+                    } else {
+                        Pick(AnalyzerShow.entries.map { it.label }, layout.presetShow.ordinal) { i -> set { it.copy(presetShow = AnalyzerShow.entries[i]) } }
+                    }
                 }
                 SheetLabel("DESENHO DA CURVA")
                 Pick(CurveStyle.entries.map { it.label }, layout.curveStyle.ordinal) { i -> set { it.copy(curveStyle = CurveStyle.entries[i]) } }
@@ -1250,7 +1296,7 @@ internal fun Pick(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
 
 /** Um estilo do Analisador, com um desenho parado de exemplo. */
 @Composable
-private fun VisualTile(v: HomeVisual, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun VisualTile(v: HomeVisual?, selected: Boolean, modifier: Modifier, label: String = v?.label ?: "", onClick: () -> Unit) {
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -1262,13 +1308,15 @@ private fun VisualTile(v: HomeVisual, selected: Boolean, modifier: Modifier, onC
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
-            if (v == HomeVisual.NAME) {
-                Text("Analisador", style = MaterialTheme.typography.labelMedium, color = Rc.muted)
-            } else Canvas(Modifier.fillMaxSize()) { drawPreview(v) }
+            when (v) {
+                null -> Text("—", style = MaterialTheme.typography.titleMedium, color = Rc.muted)
+                HomeVisual.NAME -> Text("Analisador", style = MaterialTheme.typography.labelMedium, color = Rc.muted)
+                else -> Canvas(Modifier.fillMaxSize()) { drawPreview(v) }
+            }
         }
         Text(
-            v.label,
-            style = if (v.label.length > 10) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            label,
+            style = if (label.length > 10) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
             color = if (selected) Rc.accent else Rc.text,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
