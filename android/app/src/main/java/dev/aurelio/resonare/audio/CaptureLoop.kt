@@ -11,10 +11,14 @@ import android.media.AudioTrack
 import android.media.projection.MediaProjection
 import android.os.Process
 import android.util.Log
+import android.content.pm.PackageManager
 import dev.aurelio.resonare.ResonareState
+import dev.aurelio.resonare.settings.CaptureApps
+import dev.aurelio.resonare.settings.CaptureAppsMode
 import dev.aurelio.resonare.settings.Impulse
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Captura o áudio dos outros apps (AudioPlaybackCapture), passa pelo núcleo
@@ -24,13 +28,17 @@ import java.nio.ByteOrder
  * ByteBuffer direto, processa em C++ no próprio buffer e escreve no AudioTrack.
  */
 @SuppressLint("MissingPermission") // RECORD_AUDIO é verificado pela tela antes de iniciar
-class CaptureLoop(context: Context, projection: MediaProjection) : Thread("ResonareCapture") {
+class CaptureLoop(context: Context, private val projection: MediaProjection) : Thread("ResonareCapture") {
+
+    private val packageManager = context.packageManager
 
     val sampleRate: Int
     val isFloat: Boolean
     val blockFrames: Int
     private val lowBlockFrames: Int
-    private val record: AudioRecord
+    /** Trocado pelo próprio laço quando muda a escolha de apps ([setApps]). */
+    @Volatile private var record: AudioRecord
+    private val nextRecord = AtomicReference<AudioRecord?>(null)
     private val track: AudioTrack
     private val processor: CaptureProcessor
     private val meters = FloatArray(CaptureProcessor.METERS)
@@ -48,13 +56,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         blockFrames = sampleRate * BLOCK_MS / 1000
         lowBlockFrames = sampleRate * LOW_BLOCK_MS / 1000
 
-        val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            // Nunca capturar o próprio Resonare (viraria microfonia).
-            .excludeUid(Process.myUid())
-            .build()
+        val captureConfig = captureConfig(ResonareState.captureApps.value)
 
         // Tenta float (melhor para o DSP); se o aparelho não aceitar, cai para 16 bits.
         var pair = runCatching { build(AudioFormat.ENCODING_PCM_FLOAT, captureConfig) }.getOrNull()
@@ -68,7 +70,36 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         buffer = ByteBuffer.allocateDirect(blockFrames * frameBytes).order(ByteOrder.nativeOrder())
     }
 
-    private fun build(encoding: Int, captureConfig: AudioPlaybackCaptureConfiguration): Pair<AudioRecord, AudioTrack> {
+    /** Quais sons capturar: mídia, jogo e desconhecido, dos apps escolhidos. */
+    private fun captureConfig(apps: CaptureApps): AudioPlaybackCaptureConfiguration {
+        val b = AudioPlaybackCaptureConfiguration.Builder(projection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+        val me = Process.myUid()
+        val uids = apps.marked.mapNotNull(::uidOf).filter { it != me }.toSet()
+        when (apps.mode) {
+            CaptureAppsMode.ONLY -> {
+                // Sem nenhum app marcado: casa só com o próprio Resonare, que não
+                // deixa capturar a saída dele, ou seja, não captura nada.
+                if (uids.isEmpty()) b.addMatchingUid(me) else uids.forEach { b.addMatchingUid(it) }
+            }
+            else -> {
+                // Nunca capturar o próprio Resonare (viraria microfonia).
+                b.excludeUid(me)
+                if (apps.mode == CaptureAppsMode.EXCEPT) uids.forEach { b.excludeUid(it) }
+            }
+        }
+        return b.build()
+    }
+
+    private fun uidOf(pkg: String): Int? = try {
+        packageManager.getApplicationInfo(pkg, 0).uid
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private fun buildRecord(encoding: Int, captureConfig: AudioPlaybackCaptureConfiguration): AudioRecord {
         val bytesPerFrame = CHANNELS * if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
         val inFormat = AudioFormat.Builder()
             .setEncoding(encoding)
@@ -85,7 +116,12 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
             rec.release()
             error("AudioRecord não inicializou (encoding $encoding)")
         }
+        return rec
+    }
 
+    private fun build(encoding: Int, captureConfig: AudioPlaybackCaptureConfiguration): Pair<AudioRecord, AudioTrack> {
+        val bytesPerFrame = CHANNELS * if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
+        val rec = buildRecord(encoding, captureConfig)
         val outFormat = AudioFormat.Builder()
             .setEncoding(encoding)
             .setSampleRate(sampleRate)
@@ -116,6 +152,40 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
             error("AudioTrack não inicializou (encoding $encoding)")
         }
         return rec to trk
+    }
+
+    /**
+     * Troca os apps capturados sem parar o resto (efeitos, IR, surround ficam
+     * carregados). Monta a captura nova aqui (thread de fundo) e o laço troca
+     * na próxima volta. Devolve false se o Android recusou.
+     */
+    fun setApps(apps: CaptureApps): Boolean {
+        val rec = try {
+            buildRecord(if (isFloat) AudioFormat.ENCODING_PCM_FLOAT else AudioFormat.ENCODING_PCM_16BIT, captureConfig(apps))
+        } catch (e: Exception) {
+            Log.e(TAG, "Não consegui trocar os apps da captura", e)
+            return false
+        }
+        if (!running) {
+            rec.release()
+            return false
+        }
+        nextRecord.getAndSet(rec)?.release()
+        Log.i(TAG, "Apps da captura: ${apps.mode.id} ${apps.marked.sorted()}")
+        return true
+    }
+
+    /** No thread de áudio: passa a ler da captura nova. */
+    private fun swapRecord(rec: AudioRecord) {
+        val old = record
+        runCatching { old.stop() }
+        old.release()
+        record = rec
+        try {
+            rec.startRecording()
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "A captura nova não começou", e)
+        }
     }
 
     fun updateEq(settings: EqSettings) {
@@ -213,6 +283,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
             track.play()
             publishLatency()
             while (running) {
+                nextRecord.getAndSet(null)?.let(::swapRecord)
                 if (lowLatencyWanted != low) setLowLatency(lowLatencyWanted)
                 val bytes = (if (low) lowBlockFrames else blockFrames) * frameBytes
                 buffer.clear()
@@ -266,6 +337,7 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         runCatching { record.stop() } // destrava o read() bloqueante
         runCatching { track.pause(); track.flush() }
         join(1000)
+        nextRecord.getAndSet(null)?.release()
         record.release()
         track.release()
         synchronized(impulseLock) {

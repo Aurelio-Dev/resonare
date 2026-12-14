@@ -51,10 +51,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.aurelio.resonare.ResonareState.CaptureStatus
 import dev.aurelio.resonare.audio.ContentWatcher
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.CaptureAppsMode
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputKind
 import dev.aurelio.resonare.settings.UserPreset
@@ -365,6 +367,31 @@ private fun CaptureCard(onStart: () -> Unit, onStop: () -> Unit) {
         }
         if (running) SoftButton("Parar captura", Modifier.fillMaxWidth(), onClick = onStop)
         else PrimaryButton("Iniciar captura", Modifier.fillMaxWidth(), onClick = onStart)
+        val apps by ResonareState.captureApps.collectAsState()
+        var choosingApps by remember { mutableStateOf(false) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { choosingApps = true }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Apps na captura", style = MaterialTheme.typography.bodyMedium)
+                Text(captureAppsDetail(apps), style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                captureAppsSummary(apps),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (apps.mode == CaptureAppsMode.ALL) Rc.muted else Rc.accent,
+                maxLines = 1,
+            )
+            Icon(RIcons.Chevron, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
+        }
+        if (choosingApps) CaptureAppsSheet { choosingApps = false }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Silenciar o som original", style = MaterialTheme.typography.bodyMedium)
             InfoButton(Infos.MUTE, size = 15.dp)

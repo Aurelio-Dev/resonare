@@ -27,6 +27,8 @@ data class SavedState(
     val theme: String = "padrao",
     /** Ordem, tamanhos e o que os cartões do Início mostram. Só aparência. */
     val home: HomeLayout = HomeLayout(),
+    /** Quais apps o modo captura processa. */
+    val captureApps: CaptureApps = CaptureApps(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -65,6 +67,7 @@ data class SavedState(
         })
         put("analyzer", analyzer.toJson())
         put("home", home.toJson())
+        put("captureApps", captureApps.toJson())
     }
 
     companion object {
@@ -145,6 +148,7 @@ data class SavedState(
                 analyzer = AnalyzerPrefs.fromJson(o.optJSONObject("analyzer")),
                 theme = o.optString("theme", d.theme),
                 home = HomeLayout.fromJson(o.optJSONObject("home")),
+                captureApps = CaptureApps.fromJson(o.optJSONObject("captureApps")),
             )
         }
     }

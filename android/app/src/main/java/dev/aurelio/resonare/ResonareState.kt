@@ -4,6 +4,7 @@ import dev.aurelio.resonare.audio.CaptureLoop
 import dev.aurelio.resonare.audio.EqAb
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.settings.AnalyzerPrefs
+import dev.aurelio.resonare.settings.CaptureApps
 import dev.aurelio.resonare.settings.ContentDetection
 import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
@@ -235,6 +236,18 @@ object ResonareState {
     val muteOriginal = MutableStateFlow(true)
 
     data class MuteStatus(val message: String, val mutedPackages: List<String> = emptyList())
+
+    /** Quais apps o modo captura processa (salvo). */
+    val captureApps = MutableStateFlow(CaptureApps())
+
+    /**
+     * Apps vistos tocando (mídia/jogo) desde que o app abriu: pacote → última vez (ms).
+     * Vem da leitura das sessões (precisa de DUMP). Não é salvo.
+     */
+    val seenPlayers = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** Apps tocando agora (última leitura das sessões). */
+    val playingNow = MutableStateFlow<Set<String>>(emptySet())
 
     val mute = MutableStateFlow(MuteStatus("Captura desligada"))
 }

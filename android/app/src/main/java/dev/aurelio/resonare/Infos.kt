@@ -494,7 +494,9 @@ internal object Infos {
         title = "Modo captura",
         icon = RIcons.Wave,
         body = "Captura o som dos outros apps, processa no núcleo C++ do Resonare e toca de novo. Tem todos os efeitos " +
-            "e a curva exata. Spotify e Chrome bloqueiam a captura e ficam de fora (o Spotify usa o modo sessão).",
+            "e a curva exata. Spotify e Chrome bloqueiam a captura e ficam de fora (o Spotify usa o modo sessão). " +
+            "Em \"Apps na captura\" você escolhe quais apps passam pelo Resonare: todos, só alguns ou todos menos " +
+            "alguns. Os que ficam de fora tocam normal, sem efeito e sem som duplicado.",
         tip = "Com a permissão PROJECT_MEDIA o Android para de perguntar \"Iniciar gravação?\" toda vez.",
     )
 

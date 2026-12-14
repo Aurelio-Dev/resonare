@@ -1355,6 +1355,21 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
     **"Nome" apagado · Desfazer** por 6 s. Toque em **Desfazer**: volta no mesmo lugar. O botão
     "Gerenciar" saiu. As predefinições do app (Rock, Pop...) não têm opções e não se apagam.
 11. Repita os itens 2 a 7 no tema **Retrô** (Ajustes › Aparência › Tema).
+12. **Apps na captura:** em **Ajustes › Modo captura**, toque em **Apps na captura**. Abre a
+    janela com **Todos** / **Só estes** / **Menos estes**. Com a captura ligada e um app tocando,
+    ele aparece em **Tocando agora** ("● tocando agora"; precisa da permissão DUMP). Spotify e
+    Chrome ficam em **Não deixam capturar**, sem caixa de marcar.
+13. **Só estes:** toque música em dois apps (ex.: YouTube Music e Samsung Music, ou um vídeo no
+    YouTube). Marque só um deles: em cerca de meio segundo o outro passa a tocar sem efeito
+    (sem eco nem som duplicado) e o marcado segue com o Resonare. Mexa no EQ para conferir.
+    Desmarque tudo: aparece o aviso "Marque pelo menos um app". Volte para **Todos**: tudo
+    passa pelo Resonare de novo, sem pedir a permissão "Iniciar gravação?".
+14. **Menos estes:** marque um app (ex.: um jogo) e confira que só ele fica sem efeito. Troque
+    entre Só estes e Menos estes: cada um guarda as próprias marcas. Feche e abra o app (e pare
+    e inicie a captura): a escolha continua.
+15. **Atalho no Início:** com a captura ligada, a chave geral mostra **Captura: todos os apps ›**
+    (ou "só 2 apps", "menos Free Fire"...). Tocar abre a mesma janela. Com a captura parada, a
+    linha some. No Retrô ela aparece em maiúsculas.
 
 ## O que me mandar de volta
 

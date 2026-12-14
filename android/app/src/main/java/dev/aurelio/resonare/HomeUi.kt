@@ -93,6 +93,7 @@ import dev.aurelio.resonare.audio.Needle
 import dev.aurelio.resonare.audio.PeakHold
 import dev.aurelio.resonare.audio.SpectrumFeed
 import dev.aurelio.resonare.audio.VisualMath
+import dev.aurelio.resonare.settings.CaptureAppsMode
 import dev.aurelio.resonare.settings.AnalyzerOpens
 import dev.aurelio.resonare.settings.AnalyzerShow
 import dev.aurelio.resonare.settings.CardEdge
@@ -640,6 +641,9 @@ private fun MasterCard(eq: EqSettings) {
     val mode by ResonareState.contentMode.collectAsState()
     val auto by ResonareState.contentAuto.collectAsState()
     val playing by ResonareState.nowPlaying.collectAsState()
+    val apps by ResonareState.captureApps.collectAsState()
+    val captureOn = captureRunning()
+    var choosingApps by remember { mutableStateOf(false) }
     RCard(padding = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             PowerButton(eq.enabled) { on ->
@@ -672,9 +676,34 @@ private fun MasterCard(eq: EqSettings) {
                     style = MaterialTheme.typography.bodySmall,
                     color = Rc.muted,
                 )
+                // Atalho: quais apps a captura processa (só com a captura ligada).
+                if (captureOn) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { choosingApps = true }
+                            .padding(top = 4.dp, bottom = 2.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val text = "Captura: " + captureAppsSummary(apps).replaceFirstChar { it.lowercase() }
+                            .let { if (apps.mode == CaptureAppsMode.ALL || apps.marked.isEmpty() && apps.mode == CaptureAppsMode.EXCEPT) "todos os apps" else it }
+                        Text(
+                            if (Rc.retro) text.uppercase() else text,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = Rc.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(RIcons.Chevron, null, tint = Rc.accent, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
     }
+    if (choosingApps) CaptureAppsSheet { choosingApps = false }
 }
 
 @Composable
@@ -1174,7 +1203,7 @@ private fun HomeCardSheet(card: HomeCard, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SheetLabel(text: String) {
+internal fun SheetLabel(text: String) {
     Text(
         text,
         Modifier.padding(top = 6.dp),
@@ -1187,7 +1216,7 @@ private fun SheetLabel(text: String) {
 
 /** Escolha de uma opção, com a escolhida acesa. */
 @Composable
-private fun Pick(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun Pick(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

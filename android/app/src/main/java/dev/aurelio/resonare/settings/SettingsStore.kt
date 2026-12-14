@@ -52,6 +52,7 @@ object SettingsStore {
         ResonareState.appRules.value = state.appRules
         ResonareState.analyzer.value = state.analyzer
         ResonareState.home.value = state.home
+        ResonareState.captureApps.value = state.captureApps
         Rc.theme = AppTheme.byId(state.theme)
     }
 
@@ -71,6 +72,7 @@ object SettingsStore {
         analyzer = ResonareState.analyzer.value,
         theme = Rc.theme.id,
         home = ResonareState.home.value,
+        captureApps = ResonareState.captureApps.value,
     )
 
     /** Grava agora (fora do thread principal). */
@@ -109,6 +111,7 @@ object SettingsStore {
                 ResonareState.appRules,
                 ResonareState.analyzer,
                 ResonareState.home,
+                ResonareState.captureApps,
                 snapshotFlow { Rc.theme },
             )
                 .map { snapshot() }
