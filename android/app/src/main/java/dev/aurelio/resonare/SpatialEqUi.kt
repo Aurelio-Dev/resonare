@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -105,11 +106,8 @@ internal fun SpatialEqControls(se: SpatialEqSettings, surroundOn: Boolean) {
     CaptureOnlyNote("O EQ espacial")
     SpatialMap(se, selected = open, onSelect = { open = it })
     Note("Arraste os pontos: para os lados muda a frequência; para cima vai para longe, para baixo vem para perto.")
-    SubTitle("Pronto para")
-    ChoiceRow(SpatialEqSettings.PRESETS.map { it.label }, se.preset()?.let { SpatialEqSettings.PRESETS.indexOf(it) } ?: -1) { i ->
-        open = -1
-        update(se.withPreset(SpatialEqSettings.PRESETS[i]))
-    }
+    // Um pronto (da lista "Prontos") pode trazer menos bandas: a aberta some junto.
+    LaunchedEffect(se.bands.size) { if (open >= se.bands.size) open = -1 }
     MyPresetsRow(Effect.SPATIAL_EQ)
     SubTitle("Sala do \"longe\"")
     ChoiceRow(SpatialRoom.entries.map { it.label }, SpatialRoom.entries.indexOf(se.room)) { i ->
@@ -126,7 +124,7 @@ internal fun SpatialEqControls(se: SpatialEqSettings, surroundOn: Boolean) {
             open = se.bands.size
         }
     }
-    if (se.bands.isEmpty()) Note("Nenhuma banda. Escolha um pronto acima ou adicione uma banda.")
+    if (se.bands.isEmpty()) Note("Nenhuma banda. Escolha um em \"Prontos\" acima ou adicione uma banda.")
     se.bands.forEachIndexed { i, band ->
         key(i) {
             SpatialBandCard(

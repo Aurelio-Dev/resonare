@@ -1373,6 +1373,41 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
     (ou "só 2 apps", "menos Free Fire"...). Tocar abre a mesma janela. Com a captura parada, a
     linha some. No Retrô ela aparece em maiúsculas.
 
+## 25. Prontos do app no EQ dinâmico e no EQ espacial (app 0.25.0)
+
+Os dois efeitos só funcionam no **modo captura**, com música tocando (de preferência num fone).
+
+1. **Linha "Prontos":** na aba **Efeitos**, abra o **EQ dinâmico**. Os botões "Pronto para" saíram;
+   no lugar fica a linha **Prontos**, com o pronto em uso em roxo e "12 do app" (ou "12 do app,
+   2 seus", se você já tinha prontos seus). O ⓘ ao lado explica a lista.
+2. **Lista única:** toque na linha. Abre a janela **Prontos** na altura padrão, com a busca no
+   topo, **SEUS** em cima (com ⋮) e os do app embaixo em **DO APP · CORRIGIR**, **DO APP · REALÇAR**
+   e **DO APP · SITUAÇÕES**, cada um com uma frase de para que serve. Sem prontos seus, aparece o
+   quadro tracejado "Os prontos que você salvar aparecem aqui em cima". Os do app não têm ⋮, e
+   segurar não faz nada.
+3. **Usar:** toque em **Fone cansativo**: ganha o ✓, as bandas da janela viram 3 (3,2 kHz,
+   6,5 kHz e agudos de 10 kHz) e, com a música, o medidor de cada banda mexe. Teste também
+   **Pratos e chimbal** numa música de rock, **Caixinha sem estourar** no alto-falante do celular
+   bem alto, **Bumbo com pegada** numa eletrônica e **Filmes e séries** num vídeo.
+4. **Seus têm prioridade:** com um pronto do app em uso, salve-o como seu (botão de salvar). Na
+   lista, o ✓ passa para o seu e o do app fica sem ✓. Ajuste uma banda: nenhum fica com ✓ e o
+   resumo na aba Efeitos volta a "Personalizado".
+5. **Busca:** digite "fone": aparecem só os que têm "fone" no nome (dos seus e dos do app); o
+   grupo SEUS some se nenhum seu bater. Digite algo que não existe: "Nenhum pronto com ... no nome".
+6. **Resumo:** feche a janela. Na aba Efeitos e no bloco do Início, o EQ dinâmico mostra
+   "3 bandas · Fone cansativo" (ou o nome do pronto em uso).
+7. **EQ espacial:** abra o **EQ espacial** e repita 1 a 6. Grupos: **DO APP · MÚSICA** (Palco
+   amplo, Ao vivo, Sala de concerto, Pista, Voz e violão, Grave na cara) e **DO APP · VOZ, FONE E
+   FILMES** (Voz à frente, Fora da cabeça, Cinema, Sem eco). Ao usar um pronto, o mapa e a
+   **Sala** mudam junto (ex.: Sala de concerto e Cinema = grande; Pista e Sem eco = pequena).
+   Em **Fora da cabeça** (no fone), o som deve sair um pouco de dentro da cabeça; em **Sem eco**,
+   ficar mais seco e mais no centro.
+8. **Banda aberta:** no EQ espacial, abra a 4ª banda de "Sala de concerto" e troque para "Palco
+   amplo" (3 bandas): a janela não trava e nenhuma banda fica aberta.
+9. **Outros efeitos:** abra o Compressor ou o Grave: a linha continua **Meus prontos**, igual
+   antes (só seus).
+10. Feche e abra o app: o pronto em uso continua marcado. Repita 1 e 2 no tema **Retrô**.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
