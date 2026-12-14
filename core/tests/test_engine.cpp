@@ -1597,6 +1597,332 @@ void testSpectrum() {
     }
 }
 
+// Pacote Viper: simulador de válvula, extensão de espectro, compressor FET e
+// reverberação.
+void testViperPack() {
+    // ----------------------------------------------------- simulador de válvula
+    auto tube = [](double drive, resonare::TubeCharacter c, double mix = 1.0) {
+        resonare::TubeParams p;
+        p.enabled = true;
+        p.drive = drive;
+        p.character = c;
+        p.mix = mix;
+        return p;
+    };
+    using TC = resonare::TubeCharacter;
+    {
+        resonare::Engine e(kRate, 2);
+        e.setTube(tube(0.8, TC::Warm, 0.0));
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.1, "válvula com mistura 0%: volume igual ao original");
+        resonare::Engine w(kRate, 2);
+        w.setTube(tube(0.6, TC::Warm));
+        const auto buf = runSine(w, 1000, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 1000);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 2000);
+        const double h3 = toneAmp(buf, 2, 0, 24000, 48000, 3000);
+        std::printf("        válvula quente 60%% (1 kHz a -12 dBFS): fundamental %.3f, 2ª %.4f, 3ª %.4f\n", f1, h2, h3);
+        check(std::fabs(toDb(f1 / 0.25)) < 1.5, "válvula: volume automático mantém o nível de referência");
+        check(h2 / f1 > 0.01, "válvula quente: gera a 2ª harmônica (pares)");
+        resonare::Engine g(kRate, 2);
+        g.setTube(tube(0.6, TC::Gritty));
+        const auto bg = runSine(g, 1000, 0.25, 0.25);
+        const double g1 = toneAmp(bg, 2, 0, 24000, 48000, 1000);
+        const double g2 = toneAmp(bg, 2, 0, 24000, 48000, 2000);
+        const double g3 = toneAmp(bg, 2, 0, 24000, 48000, 3000);
+        std::printf("        válvula rasgada 60%%: fundamental %.3f, 2ª %.4f, 3ª %.4f\n", g1, g2, g3);
+        check(g3 / g1 > h3 / f1 && g2 / g1 < h2 / f1, "válvula: rasgado tem mais ímpares e menos pares que quente");
+        // Aliasing: 9 kHz forte; a 3ª (27 kHz) voltaria em 21 kHz e a 5ª (45 kHz) em 3 kHz.
+        resonare::Engine a(kRate, 2);
+        a.setTube(tube(1.0, TC::Gritty));
+        const auto ba = runSine(a, 9000, 0.5, 0.5);
+        const double a1 = toneAmp(ba, 2, 0, 24000, 48000, 9000);
+        // A 3ª (27 kHz) volta em 21 kHz, a 5ª (45 kHz) em 3 kHz, a 7ª (63 kHz) em 15 kHz.
+        const double al3 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 3000) / a1);
+        const double al15 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 15000) / a1);
+        const double al21 = toDb(toneAmp(ba, 2, 0, 24000, 48000, 21000) / a1);
+        std::printf("        válvula no máximo, 9 kHz: aliasing em 3 kHz %.1f dB, 15 kHz %.1f dB, 21 kHz %.1f dB\n", al3,
+                    al15, al21);
+        // Caso extremo (agudo forte com o rasgado no máximo, curva quase quadrada).
+        check(al3 < -40.0 && al15 < -30.0, "válvula: sobreamostragem + ADAA seguram o aliasing");
+        const auto hd = resonare::TubeSimulator::harmonicsDb(tube(0.6, TC::Warm), 0.25);
+        std::printf("        medidor de harmônicos (quente 60%%): 2ª %.1f, 3ª %.1f, 4ª %.1f, 5ª %.1f dB\n", hd[0], hd[1],
+                    hd[2], hd[3]);
+        check(std::fabs(hd[0] - toDb(h2 / f1)) < 3.0, "válvula: medidor de harmônicos bate com o som");
+        const auto silent = resonare::TubeSimulator::harmonicsDb(tube(0.6, TC::Warm), 0.0);
+        check(silent[0] <= -119.0, "válvula: medidor sem som mostra nada");
+        resonare::Engine c(kRate, 2);
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setTube(tube(0.3, TC::Soft)); });
+        std::printf("        ligar a válvula: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a válvula sem estalo");
+    }
+
+    // ---------------------------------------------------- extensão de espectro
+    auto ext = [](bool autoStart, double start, double intensity) {
+        resonare::SpectrumExtensionParams p;
+        p.enabled = true;
+        p.autoStart = autoStart;
+        p.startHz = start;
+        p.intensity = intensity;
+        p.harmonics = 2;
+        p.smooth = 0.0;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setSpectrumExtension(ext(false, 8000, 1.0));
+        const auto buf = runSine(e, 6000, 0.25, 0.25);
+        const double f1 = toneAmp(buf, 2, 0, 24000, 48000, 6000);
+        const double h2 = toneAmp(buf, 2, 0, 24000, 48000, 12000);
+        std::printf("        extensão (início 8 kHz): 6 kHz %.3f gera 12 kHz %.4f\n", f1, h2);
+        check(std::fabs(f1 - 0.25) < 0.01 && h2 > 0.02, "extensão de espectro: recria agudo acima do início");
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.05, "extensão de espectro: médios intactos");
+        resonare::Engine z(kRate, 2);
+        z.setSpectrumExtension(ext(false, 8000, 0.0));
+        const auto bz = runSine(z, 6000, 0.25, 0.25);
+        check(toneAmp(bz, 2, 0, 24000, 48000, 12000) < 1e-4, "extensão de espectro: intensidade 0 não muda nada");
+    }
+    {
+        // "Música" de ruído (300 senos de fase aleatória) que acaba em 15,5 kHz,
+        // como um MP3 (acima do corte não sobra nada), e outra até 21 kHz.
+        auto noiseRun = [](resonare::Engine& e, bool cut) {
+            std::mt19937 rng(11);
+            const double top = cut ? 15500.0 : 21000.0;
+            std::uniform_real_distribution<double> fr(50.0, top), ph(0.0, 2 * kPi);
+            constexpr int kSines = 300;
+            std::vector<double> c(kSines), s(kSines), re(kSines * 2), im(kSines * 2);
+            for (int k = 0; k < kSines; ++k) {
+                const double w = 2 * kPi * fr(rng) / kRate;
+                c[k] = std::cos(w);
+                s[k] = std::sin(w);
+                for (int ch = 0; ch < 2; ++ch) {
+                    const double p0 = ph(rng);
+                    re[2 * k + ch] = std::cos(p0);
+                    im[2 * k + ch] = std::sin(p0);
+                }
+            }
+            std::vector<float> buf(480 * 2);
+            for (int b = 0; b < 600; ++b) {  // 6 s
+                for (std::size_t i = 0; i < 480; ++i) {
+                    double out[2] = {0.0, 0.0};
+                    for (int k = 0; k < kSines; ++k) {
+                        for (int ch = 0; ch < 2; ++ch) {
+                            double& r = re[2 * k + ch];
+                            double& m = im[2 * k + ch];
+                            const double nr = r * c[k] - m * s[k];
+                            m = r * s[k] + m * c[k];
+                            r = nr;
+                            out[ch] += m;
+                        }
+                    }
+                    buf[2 * i] = static_cast<float>(out[0] * 0.01);
+                    buf[2 * i + 1] = static_cast<float>(out[1] * 0.01);
+                }
+                e.process(buf.data(), 480);
+            }
+        };
+        resonare::Engine e(kRate, 2);
+        e.setSpectrumExtension(ext(true, 7600, 0.3));
+        noiseRun(e, true);
+        const float cutoff = e.spectrumCutoffHz();
+        const float start = e.spectrumStartHz();
+        std::printf("        extensão automática, ruído cortado em 15,5 kHz: corte %.0f Hz, início %.0f Hz\n", cutoff, start);
+        check(cutoff > 14500.0f && cutoff < 17500.0f, "extensão de espectro: detecta o corte do codec");
+        check(std::fabs(start - cutoff / 2.0f) < 300.0f, "extensão de espectro: automático começa em corte/2");
+        resonare::Engine f(kRate, 2);
+        f.setSpectrumExtension(ext(true, 7600, 0.3));
+        noiseRun(f, false);
+        std::printf("        ruído completo: corte %.0f Hz, início %.0f Hz\n", f.spectrumCutoffHz(), f.spectrumStartHz());
+        check(f.spectrumCutoffHz() == 0.0f && std::fabs(f.spectrumStartHz() - 7600.0f) < 1.0f,
+              "extensão de espectro: sem corte, começa no manual");
+        resonare::Engine c(kRate, 2);
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setSpectrumExtension(ext(false, 8000, 0.5)); });
+        std::printf("        ligar a extensão de espectro: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar a extensão de espectro sem estalo");
+    }
+
+    // ----------------------------------------------------------- compressor FET
+    auto fet = [](double thr, double ratio) {
+        resonare::FetCompressorParams p;
+        p.enabled = true;
+        p.thresholdDb = thr;
+        p.ratio = ratio;
+        p.autoKnee = false;
+        p.kneeDb = 0.0;
+        p.attackMs = 0.1;
+        p.autoAttack = false;
+        p.releaseMs = 100.0;
+        p.autoRelease = false;
+        p.autoGain = false;
+        p.makeupDb = 0.0;
+        p.detection = resonare::FetDetection::Peak;
+        p.noClip = false;
+        p.mix = 1.0;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setFetCompressor(fet(-20.0, 4.0));
+        // Seno de pico -6 dBFS: 14 dB acima do limiar, 4:1 -> -10,5 dB.
+        const auto [l, r] = stereoPeak(e, 100, 0.5, 0.5);
+        std::printf("        FET -20 dB 4:1, seno -6 dBFS: saída %.4f (%.2f dB), medidor %.2f dB\n", l,
+                    toDb(l / 0.5), e.fetReductionDb());
+        check(std::fabs(toDb(l / 0.5) + 10.5) < 0.6, "FET: redução de ganho segue limiar e razão");
+        check(std::fabs(e.fetReductionDb() + 10.5f) < 0.6f, "FET: medidor de redução");
+        check(std::fabs(e.fetInputDb() + 6.0f) < 0.2f, "FET: medidor de entrada");
+        const auto [ql, qr] = stereoPeak(e, 100, 0.05, 0.05);
+        check(std::fabs(toDb(ql / 0.05)) < 0.1, "FET: abaixo do limiar não mexe");
+        auto par = fet(-20.0, 4.0);
+        par.mix = 0.5;
+        e.setFetCompressor(par);
+        const auto [pl, pr] = stereoPeak(e, 100, 0.5, 0.5);
+        const double expect = 0.5 * (0.5 + 0.5 * std::pow(10.0, -10.5 / 20.0));
+        std::printf("        mistura 50%%: %.4f (esperado %.4f)\n", pl, expect);
+        check(std::fabs(pl - expect) < 0.01, "FET: compressão paralela (mistura)");
+        check(std::fabs(resonare::FetCompressor::autoMakeupDb(-20.0, 4.0, 4.5) - 7.5) < 1e-9,
+              "FET: ganho automático devolve metade da redução em 0 dBFS");
+        auto all = fet(-20.0, 4.0);
+        all.allButtons = true;
+        e.setFetCompressor(all);
+        const auto [al, ar] = stereoPeak(e, 100, 0.5, 0.5);
+        std::printf("        \"Tudo\": %.4f (%.2f dB)\n", al, toDb(al / 0.5));
+        check(toDb(al / 0.5) < -12.0, "FET: \"Tudo\" comprime mais que 4:1");
+        resonare::Engine c(kRate, 2);
+        auto soft = fet(-20.0, 2.0);
+        soft.attackMs = 5.0;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setFetCompressor(soft); });
+        std::printf("        ligar o compressor FET: estalo %.2e\n", on);
+        check(on < 1e-3, "ligar o compressor FET sem estalo");
+    }
+
+    // ----------------------------------------------------------- reverberação
+    auto verb = [](double room, double amount, double dry, double width, double pre) {
+        resonare::ReverbParams p;
+        p.enabled = true;
+        p.roomSize = room;
+        p.amount = amount;
+        p.dry = dry;
+        p.width = width;
+        p.preDelayMs = pre;
+        return p;
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setReverb(verb(0.55, 0.0, 1.0, 1.0, 12));
+        check(std::fabs(toDb(rmsAfter(e, 1000))) < 0.05, "reverb com quantidade 0: só o som original");
+
+        // Resposta ao impulso (só a cauda: som original em 0).
+        resonare::Engine r(kRate, 2);
+        r.setReverb(verb(0.55, 0.5, 0.0, 1.0, 20));
+        std::vector<float> silence(480 * 2, 0.0f);
+        r.process(silence.data(), 480);
+        const std::size_t len = 48000 * 2;
+        std::vector<float> ir(len * 2, 0.0f);
+        ir[0] = 1.0f;
+        ir[1] = 1.0f;
+        for (std::size_t done = 0; done < len; done += 480) r.process(ir.data() + 2 * done, 480);
+        std::size_t first = 0;
+        while (first < len && std::fabs(ir[2 * first]) < 1e-7f) ++first;
+        const std::size_t latency = r.latencyFrames();
+        std::printf("        reverb: primeira amostra da cauda em %zu (pré-atraso 20 ms = 960 + latência %zu)\n", first,
+                    latency);
+        check(first >= 960 + latency, "reverb: pré-atraso");
+        auto energy = [&](double t0, double t1) {
+            double s = 0.0;
+            for (std::size_t i = static_cast<std::size_t>(t0 * kRate); i < static_cast<std::size_t>(t1 * kRate); ++i)
+                s += double(ir[2 * i]) * ir[2 * i];
+            return s;
+        };
+        const double early = energy(0.1, 0.2), late = energy(0.6, 0.7);
+        const double dropDb = 10.0 * std::log10(early / std::max(late, 1e-30));
+        const double rt = 0.5 * 60.0 / dropDb;  // queda em 0,5 s, extrapolada para 60 dB
+        std::printf("        reverb tamanho 55%%: queda %.1f dB em 0,5 s -> RT60 ~%.2f s (fórmula %.2f s)\n", dropDb, rt,
+                    resonare::Reverb::decaySeconds(0.55));
+        check(early > 1e-6 && dropDb > 3.0, "reverb: cauda existe e decai");
+        check(rt > 0.5 * resonare::Reverb::decaySeconds(0.55) && rt < 1.6 * resonare::Reverb::decaySeconds(0.55),
+              "reverb: tempo de reverberação perto da fórmula do gráfico");
+        bool finite = true;
+        for (float v : ir) finite = finite && std::isfinite(v) && std::fabs(v) < 4.0f;
+        check(finite, "reverb: cauda estável");
+
+        // Largura 0: a cauda sai igual nos dois lados, mesmo com impulso só na esquerda.
+        resonare::Engine m(kRate, 2);
+        m.setReverb(verb(0.5, 0.5, 0.0, 0.0, 0));
+        std::vector<float> imp(48000 * 2, 0.0f);
+        imp[0] = 1.0f;
+        for (std::size_t done = 0; done < 48000; done += 480) m.process(imp.data() + 2 * done, 480);
+        double diff = 0.0, sum = 0.0;
+        for (std::size_t i = 0; i < 48000; ++i) {
+            diff += std::fabs(imp[2 * i] - imp[2 * i + 1]);
+            sum += std::fabs(imp[2 * i]);
+        }
+        check(sum > 1e-3 && diff < 1e-3 * sum, "reverb: largura 0 deixa a cauda no centro");
+
+        resonare::Engine c(kRate, 2);
+        auto subtle = verb(0.3, 0.05, 1.0, 1.0, 0);
+        subtle.highCutHz = 3000.0;
+        const double on = clickPeak(c, [&](resonare::Engine& en) { en.setReverb(subtle); });
+        std::printf("        ligar a reverb: estalo %.2e\n", on);
+        check(on < 2e-3, "ligar a reverb sem estalo");
+    }
+
+    // --------------------------------------------- os quatro juntos, API C
+    {
+        resonare::Engine e(kRate, 2);
+        e.setTube(tube(0.5, TC::Warm));
+        e.setSpectrumExtension(ext(true, 7600, 0.4));
+        e.setFetCompressor(fet(-24.0, 8.0));
+        e.setReverb(verb(0.7, 0.3, 1.0, 1.0, 30));
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(5);
+        std::uniform_real_distribution<float> u(-0.3f, 0.3f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {  // 1 s de áudio
+            if (k % 10 == 0) {
+                e.setTube(tube(0.1 * (k / 10), k % 20 == 0 ? TC::Gritty : TC::Soft, 0.8));
+                e.setSpectrumExtension(ext(k % 20 == 0, 6000 + 100 * k, 0.5));
+                auto f = fet(-30.0 + k * 0.1, 2.0 + k * 0.1);
+                f.autoAttack = f.autoRelease = f.autoGain = f.autoKnee = (k % 20 == 0);
+                f.detection = static_cast<resonare::FetDetection>(k % 3);
+                e.setFetCompressor(f);
+                e.setReverb(verb(0.01 * k, 0.3, 0.9, 0.5, k));
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        pacote Viper (4 efeitos): 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "pacote Viper: process() e set*() não alocam");
+#ifdef NDEBUG
+        check(secs < 0.25, "pacote Viper roda em tempo real com folga");
+#endif
+        bool finite = true;
+        for (float v : buf) finite = finite && std::isfinite(v);
+        check(finite, "pacote Viper: saída finita");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_set_tube(h, 1, 0.5, 1, 1.0, 0.0, 0.0, 1);
+        resonare_set_spectrum_extension(h, 1, 1, 7600.0, 0.3, 3, 0.3);
+        resonare_fet_compressor f{1, -30.0, 4.0, 0, 6.0, 1, 0.8, 0, 120.0, 1, 0.0, 1, 1, 1, 1.0};
+        resonare_set_fet_compressor(h, &f);
+        resonare_set_reverb(h, 1, 0.5, 0.2, 0.4, 1.0, 10.0, 1.0, 80.0, 12000.0);
+        std::vector<float> buf(4800 * 2);
+        for (std::size_t i = 0; i < 4800; ++i) buf[2 * i] = buf[2 * i + 1] = static_cast<float>(0.5 * std::sin(2 * kPi * 440 * i / kRate));
+        resonare_process(h, buf.data(), 4800);
+        float hd[4] = {};
+        resonare_tube_harmonics(h, resonare_tube_input_peak(h), hd);
+        std::printf("        API C: pico na válvula %.2f, 2ª %.1f dB, FET %.1f dB, início %.0f Hz\n",
+                    resonare_tube_input_peak(h), hd[0], resonare_fet_reduction_db(h), resonare_spectrum_start_hz(h));
+        check(resonare_tube_input_peak(h) > 0.4f && hd[0] > -60.0f && resonare_fet_reduction_db(h) < -1.0f &&
+                  resonare_spectrum_start_hz(h) > 0.0f && std::isfinite(buf[0]),
+              "API C: válvula, extensão, FET e reverb");
+        resonare_destroy(h);
+    }
+}
+
 int main() {
     {
         resonare::Engine e(kRate, 2);
@@ -2536,6 +2862,7 @@ int main() {
     testLoudnessDialogueGame();
     testSpectrum();
     testSpatialEq();
+    testViperPack();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

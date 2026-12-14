@@ -54,6 +54,8 @@ Engine::Engine(double sampleRate, std::size_t channels)
     bass_.prepare(sampleRate_, channels_);
     psychoBass_.prepare(sampleRate_, channels_);
     clarity_.prepare(sampleRate_, channels_);
+    spectrumExtension_.prepare(sampleRate_, channels_);
+    tube_.prepare(sampleRate_, channels_);
     dialogue_.prepare(sampleRate_, channels_);
     gameMode_.prepare(sampleRate_, channels_);
     stereoImage_.prepare(sampleRate_, channels_);
@@ -62,8 +64,10 @@ Engine::Engine(double sampleRate, std::size_t channels)
     surround_.prepare(sampleRate_, channels_);
     speaker_.prepare(sampleRate_, channels_);
     for (auto& g : outGain_) g.snap(1.0);
+    reverb_.prepare(sampleRate_, channels_);
     crossfeed_.prepare(sampleRate_, channels_);
     leveler_.prepare(sampleRate_, channels_);
+    fet_.prepare(sampleRate_, channels_);
     compressor_.prepare(sampleRate_, channels_);
     for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
     // MSVC (C++17) não zera arrays de std::atomic: zerar à mão.
@@ -150,6 +154,30 @@ void Engine::setStereoImage(const StereoImageParams& stereoImage) {
 void Engine::setClarity(const ClarityParams& clarity) {
     std::lock_guard<std::mutex> lock(controlMutex_);
     control_.clarity = clarity;
+    publishLocked();
+}
+
+void Engine::setSpectrumExtension(const SpectrumExtensionParams& spectrumExtension) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.spectrumExtension = spectrumExtension;
+    publishLocked();
+}
+
+void Engine::setTube(const TubeParams& tube) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.tube = tube;
+    publishLocked();
+}
+
+void Engine::setReverb(const ReverbParams& reverb) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.reverb = reverb;
+    publishLocked();
+}
+
+void Engine::setFetCompressor(const FetCompressorParams& fetCompressor) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.fetCompressor = fetCompressor;
     publishLocked();
 }
 
@@ -373,14 +401,18 @@ void Engine::applyTarget() {
         bass_.reset();
         psychoBass_.reset();
         clarity_.reset();
+        spectrumExtension_.reset();
+        tube_.reset();
         dialogue_.reset();
         gameMode_.reset();
         stereoImage_.reset();
         spatialEq_.reset();
         convolver_.reset();
         surround_.reset();
+        reverb_.reset();
         crossfeed_.reset();
         leveler_.reset();
+        fet_.reset();
         compressor_.reset();
         speaker_.reset();
     }
@@ -391,14 +423,18 @@ void Engine::applyTarget() {
     bass_.setTarget(target_.bass, n);
     psychoBass_.setTarget(target_.psychoBass, n);
     clarity_.setTarget(target_.clarity, n);
+    spectrumExtension_.setTarget(target_.spectrumExtension, n);
+    tube_.setTarget(target_.tube, n);
     dialogue_.setTarget(target_.dialogue, n);
     gameMode_.setTarget(target_.gameMode, n);
     stereoImage_.setTarget(target_.stereoImage, n);
     spatialEq_.setTarget(target_.spatialEq, n);
     convolver_.setTarget(target_.convolver, n);
     surround_.setTarget(surroundStage(target_.surround), n);
+    reverb_.setTarget(target_.reverb, n);
     crossfeed_.setTarget(target_.crossfeed, n);
     leveler_.setTarget(target_.leveler, n);
+    fet_.setTarget(target_.fetCompressor, n);
     compressor_.setTarget(target_.compressor, n);
     speaker_.setTarget(target_.speaker, n);
     setOutputTarget(n);
@@ -486,6 +522,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         bass_.beginBlock(chunk);
         psychoBass_.beginBlock(chunk);
         clarity_.beginBlock(chunk);
+        spectrumExtension_.beginBlock(chunk);
         stereoImage_.beginBlock(chunk);
         spatialEq_.beginBlock(chunk);
         convolver_.beginBlock();
@@ -523,14 +560,18 @@ void Engine::process(float* interleaved, std::size_t frames) {
             bass_.tick(y);
             psychoBass_.tick(y);
             clarity_.tick(y);
+            spectrumExtension_.tick(y);
+            tube_.tick(y);
             dialogue_.tick(y);
             gameMode_.tick(y);
             stereoImage_.tick(y);
             spatialEq_.tick(y);
             convolver_.tick(y);
             surround_.tick(y);
+            reverb_.tick(y);
             crossfeed_.tick(y);
             leveler_.tick(y);
+            fet_.tick(y);
             compressor_.tick(y);
             speaker_.tick(y);
             for (std::size_t ch = 0; ch < nch; ++ch) {
@@ -544,6 +585,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         bass_.endBlock();
         psychoBass_.endBlock();
         clarity_.endBlock();
+        spectrumExtension_.endBlock();
         stereoImage_.endBlock();
         spatialEq_.endBlock();
         crossfeed_.endBlock();
@@ -589,6 +631,9 @@ void Engine::measureCorrelation(const float* interleaved, std::size_t frames) {
 void Engine::publishMeters(bool bypassed) {
     const double minGain = limiter_.takeMinGain();
     const auto comp = compressor_.takeReduction();
+    const double tubePeak = tube_.takeInputPeak();
+    const auto fet = fet_.takeMeters();
+    auto toDb = [](double v) { return static_cast<float>(std::max(-100.0, 20.0 * std::log10(std::max(v, 1e-6)))); };
     // Correlação (nos dois casos: com o efeito desligado mede o som original).
     const double energy = std::sqrt(corrLL_ * corrRR_);
     const double corr = energy > 1e-9 ? std::clamp(corrLR_ / energy, -1.0, 1.0) : 1.0;
@@ -604,6 +649,12 @@ void Engine::publishMeters(bool bypassed) {
         gameQuietDb_.store(0.0f, std::memory_order_relaxed);
         speakerProtectionDb_.store(0.0f, std::memory_order_relaxed);
         for (auto& r : compressorReductionDb_) r.store(0.0f, std::memory_order_relaxed);
+        tubeInputPeak_.store(0.0f, std::memory_order_relaxed);
+        spectrumCutoffHz_.store(0.0f, std::memory_order_relaxed);
+        spectrumStartHz_.store(0.0f, std::memory_order_relaxed);
+        fetReductionDb_.store(0.0f, std::memory_order_relaxed);
+        fetInputDb_.store(-100.0f, std::memory_order_relaxed);
+        fetOutputDb_.store(-100.0f, std::memory_order_relaxed);
         return;
     }
     gainReductionDb_.store(static_cast<float>(20.0 * std::log10(std::max(minGain, 1e-6))),
@@ -616,6 +667,16 @@ void Engine::publishMeters(bool bypassed) {
     gameBoomDb_.store(static_cast<float>(gameMode_.boomDb() * wet_.current), std::memory_order_relaxed);
     gameQuietDb_.store(static_cast<float>(gameMode_.quietDb() * wet_.current), std::memory_order_relaxed);
     speakerProtectionDb_.store(static_cast<float>(speaker_.protectionDb() * wet_.current), std::memory_order_relaxed);
+    const bool tubeOn = tube_.active();
+    tubeInputPeak_.store(static_cast<float>(tubeOn ? tubePeak * wet_.current : 0.0), std::memory_order_relaxed);
+    const bool extOn = spectrumExtension_.active();
+    spectrumCutoffHz_.store(static_cast<float>(extOn ? spectrumExtension_.detectedCutoffHz() : 0.0),
+                            std::memory_order_relaxed);
+    spectrumStartHz_.store(static_cast<float>(extOn ? spectrumExtension_.startHz() : 0.0), std::memory_order_relaxed);
+    const bool fetOn = fet_.active();
+    fetReductionDb_.store(static_cast<float>(fetOn ? fet.reductionDb * wet_.current : 0.0), std::memory_order_relaxed);
+    fetInputDb_.store(fetOn ? toDb(fet.inputPeak) : -100.0f, std::memory_order_relaxed);
+    fetOutputDb_.store(fetOn ? toDb(fet.outputPeak) : -100.0f, std::memory_order_relaxed);
     for (std::size_t b = 0; b < comp.size(); ++b) {
         compressorReductionDb_[b].store(static_cast<float>(comp[b]), std::memory_order_relaxed);
     }
@@ -642,6 +703,10 @@ void Engine::reset() {
     psychoBass_.setTarget(target_.psychoBass, 0);
     clarity_.reset();
     clarity_.setTarget(target_.clarity, 0);
+    spectrumExtension_.reset();
+    spectrumExtension_.setTarget(target_.spectrumExtension, 0);
+    tube_.reset();
+    tube_.setTarget(target_.tube, 0);
     dialogue_.reset();
     dialogue_.setTarget(target_.dialogue, 0);
     gameMode_.reset();
@@ -660,10 +725,14 @@ void Engine::reset() {
     speaker_.reset();
     speaker_.setTarget(target_.speaker, 0);
     setOutputTarget(0);
+    reverb_.reset();
+    reverb_.setTarget(target_.reverb, 0);
     crossfeed_.reset();
     crossfeed_.setTarget(target_.crossfeed, 0);
     leveler_.reset();
     leveler_.setTarget(target_.leveler, 0);
+    fet_.reset();
+    fet_.setTarget(target_.fetCompressor, 0);
     compressor_.reset();
     compressor_.setTarget(target_.compressor, 0);
     limiter_.reset();

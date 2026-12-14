@@ -276,6 +276,90 @@ void resonare_set_psycho_bass(resonare_engine* e, int enabled, double cutoff_hz,
     e->engine.setPsychoBass(p);
 }
 
+void resonare_set_tube(resonare_engine* e, int enabled, double drive, int character, double mix, double bias,
+                       double tone_db, int auto_gain) {
+    if (!e) return;
+    resonare::TubeParams p;
+    p.enabled = enabled != 0;
+    p.drive = drive;
+    p.character = (character >= 0 && character <= 2) ? static_cast<resonare::TubeCharacter>(character)
+                                                     : resonare::TubeCharacter::Warm;
+    p.mix = mix;
+    p.bias = bias;
+    p.toneDb = tone_db;
+    p.autoGain = auto_gain != 0;
+    e->engine.setTube(p);
+}
+
+float resonare_tube_input_peak(const resonare_engine* e) { return e ? e->engine.tubeInputPeak() : 0.0f; }
+
+void resonare_tube_harmonics(const resonare_engine* e, double amplitude, float* out) {
+    if (!out) return;
+    resonare::TubeParams p;
+    if (e) p = e->engine.params().tube;
+    const auto h = resonare::TubeSimulator::harmonicsDb(p, amplitude);
+    for (size_t i = 0; i < h.size(); ++i) out[i] = static_cast<float>(h[i]);
+}
+
+void resonare_set_spectrum_extension(resonare_engine* e, int enabled, int auto_start, double start_hz,
+                                     double intensity, int harmonics, double smooth) {
+    if (!e) return;
+    resonare::SpectrumExtensionParams p;
+    p.enabled = enabled != 0;
+    p.autoStart = auto_start != 0;
+    p.startHz = start_hz;
+    p.intensity = intensity;
+    p.harmonics = harmonics;
+    p.smooth = smooth;
+    e->engine.setSpectrumExtension(p);
+}
+
+float resonare_spectrum_cutoff_hz(const resonare_engine* e) { return e ? e->engine.spectrumCutoffHz() : 0.0f; }
+
+float resonare_spectrum_start_hz(const resonare_engine* e) { return e ? e->engine.spectrumStartHz() : 0.0f; }
+
+void resonare_set_fet_compressor(resonare_engine* e, const resonare_fet_compressor* f) {
+    if (!e || !f) return;
+    resonare::FetCompressorParams p;
+    p.enabled = f->enabled != 0;
+    p.thresholdDb = f->threshold_db;
+    p.ratio = f->ratio;
+    p.allButtons = f->all_buttons != 0;
+    p.kneeDb = f->knee_db;
+    p.autoKnee = f->auto_knee != 0;
+    p.attackMs = f->attack_ms;
+    p.autoAttack = f->auto_attack != 0;
+    p.releaseMs = f->release_ms;
+    p.autoRelease = f->auto_release != 0;
+    p.makeupDb = f->makeup_db;
+    p.autoGain = f->auto_gain != 0;
+    p.detection = (f->detection >= 0 && f->detection <= 2) ? static_cast<resonare::FetDetection>(f->detection)
+                                                           : resonare::FetDetection::Balanced;
+    p.noClip = f->no_clip != 0;
+    p.mix = f->mix;
+    e->engine.setFetCompressor(p);
+}
+
+float resonare_fet_reduction_db(const resonare_engine* e) { return e ? e->engine.fetReductionDb() : 0.0f; }
+float resonare_fet_input_db(const resonare_engine* e) { return e ? e->engine.fetInputDb() : -100.0f; }
+float resonare_fet_output_db(const resonare_engine* e) { return e ? e->engine.fetOutputDb() : -100.0f; }
+
+void resonare_set_reverb(resonare_engine* e, int enabled, double room_size, double amount, double damping,
+                         double width, double pre_delay_ms, double dry, double low_cut_hz, double high_cut_hz) {
+    if (!e) return;
+    resonare::ReverbParams p;
+    p.enabled = enabled != 0;
+    p.roomSize = room_size;
+    p.amount = amount;
+    p.damping = damping;
+    p.width = width;
+    p.preDelayMs = pre_delay_ms;
+    p.dry = dry;
+    p.lowCutHz = low_cut_hz;
+    p.highCutHz = high_cut_hz;
+    e->engine.setReverb(p);
+}
+
 void resonare_set_spatial_eq(resonare_engine* e, int enabled, const resonare_spatial_band* bands, size_t count) {
     if (!e || (count > 0 && !bands)) return;
     resonare::SpatialEqParams p;
@@ -345,6 +429,6 @@ void resonare_reset(resonare_engine* e) {
     if (e) e->engine.reset();
 }
 
-const char* resonare_version(void) { return "0.13.0"; }
+const char* resonare_version(void) { return "0.14.0"; }
 
 }  // extern "C"

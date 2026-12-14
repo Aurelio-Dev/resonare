@@ -187,6 +187,65 @@ float resonare_stereo_correlation(const resonare_engine* engine);
  */
 void resonare_set_psycho_bass(resonare_engine* engine, int enabled, double cutoff_hz, double intensity,
                               int harmonics, double original_level);
+/*
+ * Simulador de válvula. drive: 0 a 1 ("calor", até 24 dB de pré-ganho).
+ * character: 0 macio, 1 quente, 2 rasgado. mix: 0 a 1. bias: -1 a +1 (ajuste
+ * fino do viés; + = mais harmônicos pares). tone_db: -6 a +6 (agudos depois
+ * da válvula). auto_gain: 1 = volume automático.
+ */
+void resonare_set_tube(resonare_engine* engine, int enabled, double drive, int character, double mix, double bias,
+                       double tone_db, int auto_gain);
+/* Pico de entrada recente do simulador de válvula (linear; 0 = desligado). Qualquer thread. */
+float resonare_tube_input_peak(const resonare_engine* engine);
+/*
+ * Nível da 2ª, 3ª, 4ª e 5ª harmônicas em relação à fundamental (dB; -120 =
+ * nada), com os ajustes atuais da válvula, para um seno de pico amplitude
+ * (linear). out recebe 4 valores. Conta pura: qualquer thread.
+ */
+void resonare_tube_harmonics(const resonare_engine* engine, double amplitude, float* out);
+/*
+ * Extensão de espectro: recria os agudos acima de start_hz (2000 a 16000) a
+ * partir da oitava de baixo. auto_start = 1 detecta o corte do codec e começa
+ * em corte/2 (sem corte, usa start_hz). intensity: 0 a 1. harmonics: 2 a 4.
+ * smooth: 0 a 1 (passa-baixa que suaviza o chiado).
+ */
+void resonare_set_spectrum_extension(resonare_engine* engine, int enabled, int auto_start, double start_hz,
+                                     double intensity, int harmonics, double smooth);
+/* Corte detectado na música, em Hz (0 = sem corte ou medindo). Qualquer thread. */
+float resonare_spectrum_cutoff_hz(const resonare_engine* engine);
+/* Onde os agudos recriados começam agora, em Hz (0 = desligado). Qualquer thread. */
+float resonare_spectrum_start_hz(const resonare_engine* engine);
+/* Compressor FET (uma banda). */
+typedef struct {
+    int enabled;
+    double threshold_db; /* -60 a 0 */
+    double ratio;        /* 1 a 20 */
+    int all_buttons;     /* 1 = "Tudo" (20:1, joelho largo, saturação) */
+    double knee_db;      /* 0 a 24 */
+    int auto_knee;
+    double attack_ms;    /* 0,02 a 80 */
+    int auto_attack;
+    double release_ms;   /* 20 a 1500 */
+    int auto_release;
+    double makeup_db;    /* 0 a 24 */
+    int auto_gain;
+    int detection;       /* 0 pico, 1 equilibrado, 2 média (RMS) */
+    int no_clip;
+    double mix;          /* 0 a 1 (compressão paralela) */
+} resonare_fet_compressor;
+void resonare_set_fet_compressor(resonare_engine* engine, const resonare_fet_compressor* params);
+/* Maior redução do compressor FET no último bloco, em dB (<= 0). Qualquer thread. */
+float resonare_fet_reduction_db(const resonare_engine* engine);
+/* Picos de entrada e saída do compressor FET, em dBFS (-100 = silêncio ou desligado). */
+float resonare_fet_input_db(const resonare_engine* engine);
+float resonare_fet_output_db(const resonare_engine* engine);
+/*
+ * Reverberação algorítmica. room_size, amount, damping, width, dry: 0 a 1.
+ * pre_delay_ms: 0 a 100. low_cut_hz: 20 a 500 e high_cut_hz: 2000 a 20000
+ * (cortes só na reverb). Só estéreo de verdade com 2 canais.
+ */
+void resonare_set_reverb(resonare_engine* engine, int enabled, double room_size, double amount, double damping,
+                         double width, double pre_delay_ms, double dry, double low_cut_hz, double high_cut_hz);
 /* Uma banda do EQ dinâmico. */
 typedef struct {
     int enabled;
