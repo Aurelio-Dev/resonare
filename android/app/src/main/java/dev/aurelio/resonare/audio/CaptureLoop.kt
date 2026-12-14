@@ -311,6 +311,12 @@ class CaptureLoop(context: Context, private val projection: MediaProjection) : T
                 ResonareState.gameFootstepDb = meters[17]
                 ResonareState.gameBoomDb = meters[18]
                 ResonareState.gameQuietDb = meters[19]
+                ResonareState.tubeInputPeak = meters[20]
+                ResonareState.spectrumCutoffHz = meters[21]
+                ResonareState.spectrumStartHz = meters[22]
+                ResonareState.fetReductionDb = meters[23]
+                ResonareState.fetInputDb = meters[24]
+                ResonareState.fetOutputDb = meters[25]
                 // read() não mexe na posição; write() consome a partir dela.
                 buffer.position(0)
                 if (low) {
@@ -360,6 +366,12 @@ class CaptureLoop(context: Context, private val projection: MediaProjection) : T
         ResonareState.gameFootstepDb = 0f
         ResonareState.gameBoomDb = 0f
         ResonareState.gameQuietDb = 0f
+        ResonareState.tubeInputPeak = 0f
+        ResonareState.spectrumCutoffHz = 0f
+        ResonareState.spectrumStartHz = 0f
+        ResonareState.fetReductionDb = 0f
+        ResonareState.fetInputDb = -100f
+        ResonareState.fetOutputDb = -100f
         ResonareState.captureLatencyMs = 0f
         ResonareState.lowLatencyActive = false
     }

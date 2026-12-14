@@ -62,6 +62,12 @@ internal object RIcons {
     // Palco abrindo para os lados a partir do centro.
     val StereoImage = icon("stereoImage", circle(12f, 12f, 1.5f), "M8.5 12H3m3-3-3 3 3 3", "M15.5 12H21m-3-3 3 3-3 3")
     // Pontos em profundidades diferentes (maior = mais perto) sobre o chão do palco.
+    val Tube = icon("tube", "M8 17V8a4 4 0 0 1 8 0v9", "M6.5 17h11", "M9.5 21v-4M14.5 21v-4", "M10.5 13.5V10l1.5 2 1.5-2v3.5")
+    val Reverb = icon(
+        "reverb", circle(5f, 12f, 1.5f), "M9 9a4 4 0 0 1 0 6", "M12.5 6.5a7.5 7.5 0 0 1 0 11", "M16 4a11 11 0 0 1 0 16",
+    )
+    val Fet = icon("fet", "M4 17a8 8 0 0 1 16 0", "M12 17l3.5-5.5", "M4 20.5h16")
+    val SpectrumExt = icon("spectrumExt", "M4 20v-7M8 20v-10M12 20v-6M16 20v-3", "M18.5 3l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z")
     val SpatialEq = icon("spatialEq", circle(6f, 14f, 2.5f), circle(12f, 7.5f, 1.5f), circle(18f, 11.5f, 2f), "M3 20h18")
     // Alto-falante com "+": grave que aparece sem existir.
     val PsychoBass = icon("psychoBass", "M3 9v6h4l5 4V5L7 9z", "M18 9v6M15 12h6")

@@ -21,6 +21,12 @@ import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.HeadphoneCorrection
 import dev.aurelio.resonare.audio.ParametricBand
 import dev.aurelio.resonare.audio.ParametricEq
+import dev.aurelio.resonare.audio.FetCompressorSettings
+import dev.aurelio.resonare.audio.FetDetection
+import dev.aurelio.resonare.audio.ReverbSettings
+import dev.aurelio.resonare.audio.SpectrumExtensionSettings
+import dev.aurelio.resonare.audio.TubeCharacter
+import dev.aurelio.resonare.audio.TubeSettings
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +53,12 @@ class SettingsJsonTest {
             ),
             stereoImage = StereoImageSettings(true, 20f, 130f, 165f, 150f, 6000f),
             psychoBass = PsychoBassSettings(true, 140f, 0.65f, 5, 0.25f),
+            tube = TubeSettings(true, 0.7f, TubeCharacter.GRITTY, 0.6f, -0.3f, 2.5f, false),
+            spectrumExtension = SpectrumExtensionSettings(true, false, 9000f, 0.45f, 4, 0.2f),
+            fetCompressor = FetCompressorSettings(
+                true, -27f, 8f, true, 4f, false, 0.3f, true, 300f, false, 2.5f, false, FetDetection.RMS, false, 0.6f,
+            ),
+            reverb = ReverbSettings(true, 0.8f, 0.3f, 0.2f, 0.7f, 35f, 0.9f, 150f, 9000f),
             dynamicEq = DynamicEqSettings(
                 enabled = true,
                 bands = listOf(
@@ -211,6 +223,36 @@ class SettingsJsonTest {
         assertEquals(ClaritySettings(), old.clarity)
         assertEquals(SpeakerSettings(), old.speaker)
         assertEquals(OutputSettings(), old.output)
+        assertEquals(TubeSettings(), old.tube)
+        assertEquals(SpectrumExtensionSettings(), old.spectrumExtension)
+        assertEquals(FetCompressorSettings(), old.fetCompressor)
+        assertEquals(ReverbSettings(), old.reverb)
+    }
+
+    @Test
+    fun viperPackClampedAndUnknownNames() {
+        val bad = JSONObject(
+            """{"tube": {"enabled": true, "drive": 3, "character": "laser", "toneDb": 40},
+               "spectrumExtension": {"enabled": true, "startHz": 50000, "harmonics": 9, "intensity": -1},
+               "fetCompressor": {"enabled": true, "thresholdDb": -200, "ratio": 0.2, "attackMs": 0, "releaseMs": 99999, "detection": "x"},
+               "reverb": {"enabled": true, "roomSize": 5, "preDelayMs": 500, "lowCutHz": 1, "highCutHz": 1}}""",
+        )
+        val b = SettingsJson.fromJson(bad)
+        assertEquals(1f, b.tube.drive)
+        assertEquals(TubeCharacter.WARM, b.tube.character)
+        assertEquals(TubeSettings.MAX_TONE_DB, b.tube.toneDb)
+        assertEquals(SpectrumExtensionSettings.MAX_START_HZ, b.spectrumExtension.startHz)
+        assertEquals(SpectrumExtensionSettings.MAX_HARMONICS, b.spectrumExtension.harmonics)
+        assertEquals(0f, b.spectrumExtension.intensity)
+        assertEquals(FetCompressorSettings.MIN_THRESHOLD_DB, b.fetCompressor.thresholdDb)
+        assertEquals(1f, b.fetCompressor.ratio)
+        assertEquals(FetCompressorSettings.MIN_ATTACK_MS, b.fetCompressor.attackMs)
+        assertEquals(FetCompressorSettings.MAX_RELEASE_MS, b.fetCompressor.releaseMs)
+        assertEquals(FetDetection.BALANCED, b.fetCompressor.detection)
+        assertEquals(1f, b.reverb.roomSize)
+        assertEquals(ReverbSettings.MAX_PRE_DELAY_MS, b.reverb.preDelayMs)
+        assertEquals(ReverbSettings.MIN_LOW_CUT_HZ, b.reverb.lowCutHz)
+        assertEquals(ReverbSettings.MIN_HIGH_CUT_HZ, b.reverb.highCutHz)
     }
 
     @Test

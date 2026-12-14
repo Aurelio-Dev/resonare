@@ -10,6 +10,7 @@ import dev.aurelio.resonare.audio.PsychoBassSettings
 import dev.aurelio.resonare.audio.StereoImageSettings
 import dev.aurelio.resonare.audio.SurroundSettings
 import dev.aurelio.resonare.audio.SurroundSource
+import dev.aurelio.resonare.audio.TubeSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -471,5 +472,122 @@ class ViperImportTest {
         // Desligado no Viper: fica desligado.
         val e = ok(PresetFile.read("e.json", """{"masterEnabled":true,"vheEnabled":false,"vheQuality":3}""".toByteArray()))
         assertFalse(e.settings.surround.enabled)
+    }
+
+    @Test
+    fun viperPackLegacy() {
+        // 2.5: tube, vse e reverb (tudo em %; som original 50 = sem mudança).
+        val legacy = legacyXml.replace(
+            "<boolean name=\"viper4android.headphonefx.reverb.enable\" value=\"false\" />",
+            "<boolean name=\"viper4android.headphonefx.reverb.enable\" value=\"true\" />",
+        ).replace(
+            "</map>",
+            """<boolean name="viper4android.headphonefx.tube.enable" value="true" />
+               <boolean name="viper4android.headphonefx.vse.enable" value="true" />
+               <string name="viper4android.headphonefx.vse.ref_bark">7600</string>
+               <string name="viper4android.headphonefx.vse.bark_cons">10</string>
+               <string name="viper4android.headphonefx.reverb.roomsize">70</string>
+               <string name="viper4android.headphonefx.reverb.roomwidth">80</string>
+               <string name="viper4android.headphonefx.reverb.damp">30</string>
+               <string name="viper4android.headphonefx.reverb.wet">25</string>
+               <string name="viper4android.headphonefx.reverb.dry">50</string>
+               </map>""",
+        )
+        val p = ok(PresetFile.read("pack.xml", legacy.toByteArray()))
+        val s = p.settings
+        assertEquals(TubeSettings.VIPER_CLASSIC.copy(enabled = true), s.tube)
+        assertEquals("Clássico do Viper", s.tube.preset()?.label)
+        assertTrue(p.has(ImportNote.Kind.OK, "Tube Simulator"))
+        // Igual ao pronto "Padrão do Viper" da extensão.
+        assertTrue(s.spectrumExtension.enabled)
+        assertFalse(s.spectrumExtension.autoStart)
+        assertEquals("Padrão do Viper", s.spectrumExtension.preset()?.label)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "7,6 kHz"))
+        val r = s.reverb
+        assertTrue(r.enabled)
+        assertEquals(0.7f, r.roomSize)
+        assertEquals(0.8f, r.width)
+        assertEquals(0.3f, r.damping)
+        assertEquals(0.25f, r.amount)
+        assertEquals(1f, r.dry)
+        assertEquals(0f, r.preDelayMs)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Reverberação"))
+        // Nada disso aparece mais como ignorado.
+        assertFalse(p.notes.any { it.kind == ImportNote.Kind.IGNORED && (it.text.contains("Tube") || it.text.contains("Spectrum") || it.text.contains("Reverb")) })
+    }
+
+    @Test
+    fun viperPackNumericXml() {
+        // 2.7: FET em % (limiar 70 = -18 dB, razão 75 = 4:1, ataque e liberação automáticos).
+        val extra = """<boolean name="65583" value="true"/>
+            <boolean name="65610" value="true"/><int name="65611" value="70"/><int name="65612" value="75"/>
+            <int name="65613" value="0"/><boolean name="65614" value="true"/><int name="65615" value="0"/>
+            <boolean name="65616" value="true"/><int name="65617" value="20"/><boolean name="65618" value="true"/>
+            <int name="65619" value="50"/><boolean name="65620" value="false"/><boolean name="65626" value="true"/>
+            <boolean name="65597" value="true"/><int name="65560" value="100"/><int name="65563" value="200"/>
+            <boolean name="65548" value="true"/><int name="65549" value="25000"/><int name="65550" value="40"/>"""
+        val p = ok(PresetFile.read("fet.xml", numericXml(extra).toByteArray()))
+        val s = p.settings
+        assertTrue(s.tube.enabled)
+        val f = s.fetCompressor
+        assertTrue(f.enabled)
+        assertEquals(-18f, f.thresholdDb, 0.05f)
+        assertEquals(4f, f.ratio)
+        assertTrue(f.autoAttack)
+        assertFalse(f.autoRelease)
+        // 50% na escala log de 20 a 1500 ms = raiz(20 x 1500) ~ 173 ms.
+        assertEquals(173f, f.releaseMs, 1f)
+        assertTrue(f.noClip)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "Compressor FET"))
+        // Id antigo da reverb (65597) e valores fora da faixa ficam no limite.
+        assertTrue(s.reverb.enabled)
+        assertEquals(1f, s.reverb.roomSize)
+        assertEquals(1f, s.reverb.amount)
+        assertEquals(16000f, s.spectrumExtension.startHz)
+        assertEquals(0.4f, s.spectrumExtension.intensity)
+        assertTrue(p.has(ImportNote.Kind.APPROX, "no Viper era 25000 Hz"))
+        assertFalse(p.notes.any { it.kind == ImportNote.Kind.IGNORED && it.text.contains("FET") })
+    }
+
+    @Test
+    fun viperPackJson() {
+        // Agrupado, esquema 2.1: FET em unidades reais, reverb de 0 a 1.
+        val grouped = """
+            {"schemaVersion": 2.1,
+             "fetCompressor": {"enable": true, "threshold": -30, "ratio": 10, "knee": 6, "autoKnee": false,
+               "gain": 3, "autoGain": false, "attack": 2, "autoAttack": false, "release": 300, "autoRelease": false, "noClip": false},
+             "reverb": {"enable": true, "roomSize": 0.4, "width": 0.5, "dampening": 0.6, "wet": 0.1, "dry": 0.5},
+             "tubeSimulator": {"enable": true},
+             "spectrumExtension": {"enable": false}}
+        """.trimIndent()
+        val g = ok(PresetFile.read("g.json", grouped.toByteArray())).settings
+        val f = g.fetCompressor
+        assertEquals(-30f, f.thresholdDb)
+        assertEquals(8f, f.ratio) // 10:1 vai para o botão mais perto
+        assertEquals(6f, f.kneeDb)
+        assertFalse(f.autoKnee)
+        assertEquals(3f, f.makeupDb)
+        assertEquals(2f, f.attackMs)
+        assertEquals(300f, f.releaseMs)
+        assertFalse(f.noClip)
+        assertEquals(0.4f, g.reverb.roomSize)
+        assertEquals(0.1f, g.reverb.amount)
+        assertEquals(1f, g.reverb.dry)
+        assertTrue(g.tube.enabled)
+        assertFalse(g.spectrumExtension.enabled)
+
+        // Plano.
+        val flat = """{"masterEnabled": true, "fetEnabled": true, "fetThreshold": 100, "fetRatio": 100,
+            "reverbEnabled": true, "reverbRoomSize": 50, "reverbWet": 33, "vseEnabled": true, "vseStrength": 60,
+            "tubeSimulatorEnabled": true}"""
+        val q = ok(PresetFile.read("f.json", flat.toByteArray()))
+        assertEquals(0f, q.settings.fetCompressor.thresholdDb)
+        assertEquals(20f, q.settings.fetCompressor.ratio)
+        assertEquals(0.5f, q.settings.reverb.roomSize)
+        assertEquals(0.33f, q.settings.reverb.amount)
+        assertEquals(7600f, q.settings.spectrumExtension.startHz)
+        assertEquals(0.6f, q.settings.spectrumExtension.intensity)
+        assertTrue(q.settings.tube.enabled)
+        assertFalse(q.notes.any { it.kind == ImportNote.Kind.IGNORED })
     }
 }

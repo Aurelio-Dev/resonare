@@ -121,9 +121,12 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
          * médios, agudos), [5] alto-falante, [6] correlação estéreo, [7..14]
          * ganho de cada banda do EQ dinâmico, [15] volume medido pelo
          * nivelador (LUFS), [16] atividade do realce de diálogo (0 a 1),
-         * [17..19] modo jogo: passos, graves, sons baixos (dB).
+         * [17..19] modo jogo: passos, graves, sons baixos (dB), [20] pico na
+         * entrada da válvula (linear), [21] corte detectado pela extensão de
+         * espectro (Hz, 0 = nenhum), [22] onde ela começa (Hz), [23..25]
+         * compressor FET: redução (dB), picos de entrada e saída (dBFS).
          */
-        const val METERS = 20
+        const val METERS = 26
 
         /** Faixas do analisador de espectro (kSpectrumPoints no C++): 1/24 de oitava de 20 Hz a 20 kHz. */
         const val SPECTRUM_POINTS = 240
@@ -202,6 +205,21 @@ class CaptureProcessor(sampleRate: Int, channels: Int, maxFrames: Int) : AutoClo
                     b.depth / SpatialBandSettings.MAX_DEPTH.toDouble(),
                 )
             }
+            val t = s.tube
+            out += listOf(t.enabled.d(), t.drive.toDouble(), t.character.ordinal.toDouble(), t.mix.toDouble(), t.bias.toDouble(), t.toneDb.toDouble(), t.autoGain.d())
+            val e = s.spectrumExtension
+            out += listOf(e.enabled.d(), e.autoStart.d(), e.startHz.toDouble(), e.intensity.toDouble(), e.harmonics.toDouble(), e.smooth.toDouble())
+            val f = s.fetCompressor
+            out += listOf(
+                f.enabled.d(), f.thresholdDb.toDouble(), f.ratio.toDouble(), f.allButtons.d(), f.kneeDb.toDouble(), f.autoKnee.d(),
+                f.attackMs.toDouble(), f.autoAttack.d(), f.releaseMs.toDouble(), f.autoRelease.d(), f.makeupDb.toDouble(), f.autoGain.d(),
+                f.detection.ordinal.toDouble(), f.noClip.d(), f.mix.toDouble(),
+            )
+            val r = s.reverb
+            out += listOf(
+                r.enabled.d(), r.roomSize.toDouble(), r.amount.toDouble(), r.damping.toDouble(), r.width.toDouble(),
+                r.preDelayMs.toDouble(), r.dry.toDouble(), r.lowCutHz.toDouble(), r.highCutHz.toDouble(),
+            )
             return out.toDoubleArray()
         }
 

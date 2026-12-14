@@ -84,14 +84,18 @@ internal enum class Effect(
     BASS("Reforço de graves", "Graves", RIcons.Bass, false),
     PSYCHO_BASS("Grave psicoacústico", "Grave virtual", RIcons.PsychoBass, true),
     CLARITY("Clarity", "Clarity", RIcons.Clarity, false),
+    SPECTRUM_EXTENSION("Extensão de espectro", "Extensão", RIcons.SpectrumExt, true),
+    TUBE("Simulador de válvula", "Válvula", RIcons.Tube, true),
     DIALOGUE("Realce de diálogo", "Diálogo", RIcons.Dialogue, false),
     GAME("Modo jogo", "Jogo", RIcons.Game, false),
     DYNAMIC_EQ("EQ dinâmico", "EQ dinâmico", RIcons.DynamicEq, true),
-    COMPRESSOR("Compressor", "Compressor", RIcons.Compressor, false),
+    COMPRESSOR("Compressor multibanda", "Compressor", RIcons.Compressor, false),
+    FET_COMPRESSOR("Compressor FET", "FET", RIcons.Fet, true),
     LEVELER("Volume uniforme", "Vol. uniforme", RIcons.Leveler, true),
     LIMITER("Limitador", "Limitador", RIcons.Limiter, false),
     CONVOLVER("Convolver", "Convolver", RIcons.Convolver, true),
     SURROUND("Surround virtual", "Surround", RIcons.Surround, true),
+    REVERB("Reverberação", "Reverb", RIcons.Reverb, true),
     CROSSFEED("Crossfeed", "Crossfeed", RIcons.Crossfeed, true),
     STEREO_IMAGE("Imagem estéreo", "Imagem", RIcons.StereoImage, true),
     SPATIAL_EQ("EQ espacial", "EQ espacial", RIcons.SpatialEq, true),
@@ -104,7 +108,7 @@ internal enum class Effect(
      * nível e correlação na janela de ajuste.
      */
     val tonal: Boolean
-        get() = this in setOf(BASS, PSYCHO_BASS, CLARITY, DIALOGUE, GAME, DYNAMIC_EQ, SPEAKER, CONVOLVER)
+        get() = this in setOf(BASS, PSYCHO_BASS, CLARITY, SPECTRUM_EXTENSION, TUBE, DIALOGUE, GAME, DYNAMIC_EQ, SPEAKER, CONVOLVER)
 
     fun isOn(eq: EqSettings): Boolean = when (this) {
         BASS -> eq.bass.enabled
@@ -122,6 +126,10 @@ internal enum class Effect(
         SURROUND -> eq.surround.enabled
         CROSSFEED -> eq.crossfeed.enabled
         SPEAKER -> eq.speaker.enabled
+        TUBE -> eq.tube.enabled
+        SPECTRUM_EXTENSION -> eq.spectrumExtension.enabled
+        FET_COMPRESSOR -> eq.fetCompressor.enabled
+        REVERB -> eq.reverb.enabled
         OUTPUT -> true
     }
 
@@ -141,6 +149,10 @@ internal enum class Effect(
         SURROUND -> eq.copy(surround = eq.surround.copy(enabled = on))
         CROSSFEED -> eq.copy(crossfeed = eq.crossfeed.copy(enabled = on))
         SPEAKER -> eq.copy(speaker = eq.speaker.copy(enabled = on))
+        TUBE -> eq.copy(tube = eq.tube.copy(enabled = on))
+        SPECTRUM_EXTENSION -> eq.copy(spectrumExtension = eq.spectrumExtension.copy(enabled = on))
+        FET_COMPRESSOR -> eq.copy(fetCompressor = eq.fetCompressor.copy(enabled = on))
+        REVERB -> eq.copy(reverb = eq.reverb.copy(enabled = on))
         OUTPUT -> eq
     }
 
@@ -175,6 +187,10 @@ internal enum class Effect(
         CROSSFEED -> (CrossfeedSettings.PRESETS.firstOrNull { it.cutoffHz == eq.crossfeed.cutoffHz && it.feedDb == eq.crossfeed.feedDb }?.label ?: "Personalizado") + " · só no fone"
         SPEAKER -> "Corte ${fmtHz(eq.speaker.cutoffHz)}" + if (eq.speaker.onlySpeaker) " · só no alto-falante" else ""
         OUTPUT -> "Volume ${fmtDb(eq.output.volumeDb)} · ${balanceLabel(eq.output.balance * 100f)}"
+        TUBE -> tubeSummary(eq.tube)
+        SPECTRUM_EXTENSION -> spectrumExtensionSummary(eq.spectrumExtension)
+        FET_COMPRESSOR -> fetSummary(eq.fetCompressor)
+        REVERB -> reverbSummary(eq.reverb)
     }
 
     /** O que aparece no bloco do Início. */
@@ -207,6 +223,10 @@ internal enum class Effect(
         CROSSFEED -> Infos.CROSSFEED
         SPEAKER -> Infos.SPEAKER
         OUTPUT -> Infos.OUTPUT
+        TUBE -> Infos.TUBE
+        SPECTRUM_EXTENSION -> Infos.SPECTRUM_EXTENSION
+        FET_COMPRESSOR -> Infos.FET_COMPRESSOR
+        REVERB -> Infos.REVERB
     }
 }
 
@@ -219,7 +239,7 @@ private fun surroundSummary(s: SurroundSettings): String {
     return "$source · $level" + if (s.onlyHeadphones) " · só em fones" else ""
 }
 
-private fun pct(v: Float) = String.format(Locale.ROOT, "%.0f%%", v)
+internal fun pct(v: Float) = String.format(Locale.ROOT, "%.0f%%", v)
 
 private fun stereoSummary(s: StereoImageSettings): String =
     s.preset()?.label?.let { "$it · ${pct(s.midWidth)}" }
@@ -314,6 +334,10 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
                 Effect.CROSSFEED -> CrossfeedControls(eq.crossfeed)
                 Effect.SPEAKER -> SpeakerControls(eq.speaker)
                 Effect.OUTPUT -> OutputControls(eq.output)
+                Effect.TUBE -> TubeControls(eq.tube)
+                Effect.SPECTRUM_EXTENSION -> SpectrumExtensionControls(eq.spectrumExtension)
+                Effect.FET_COMPRESSOR -> FetControls(eq.fetCompressor, eq.compressor.enabled)
+                Effect.REVERB -> ReverbControls(eq.reverb, eq.convolver.enabled || eq.surround.enabled)
             }
         }
     }
@@ -324,7 +348,7 @@ internal fun SubTitle(text: String) = Text(text, style = MaterialTheme.typograph
 
 /** Bloco recolhível "Ajustes avançados". */
 @Composable
-private fun Advanced(detail: String, content: @Composable () -> Unit) {
+internal fun Advanced(detail: String, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -416,17 +440,17 @@ internal fun LogValueSlider(
     }
 }
 
-private fun roundHz(f: Float): Float = when {
+internal fun roundHz(f: Float): Float = when {
     f < 100 -> Math.round(f).toFloat()
     f < 1000 -> Math.round(f / 5) * 5f
     f < 10000 -> Math.round(f / 50) * 50f
     else -> Math.round(f / 100) * 100f
 }
 
-private fun fmtMs(v: Float) =
+internal fun fmtMs(v: Float) =
     if (v < 10f) String.format(Locale.ROOT, "%.1f ms", v).replace('.', ',') else String.format(Locale.ROOT, "%.0f ms", v)
 
-private fun roundMs(v: Float) = if (v < 10f) Math.round(v * 2) / 2f else if (v < 100f) Math.round(v).toFloat() else Math.round(v / 10) * 10f
+internal fun roundMs(v: Float) = if (v < 10f) Math.round(v * 2) / 2f else if (v < 100f) Math.round(v).toFloat() else Math.round(v / 10) * 10f
 
 @Composable
 private fun PsychoBassControls(pb: PsychoBassSettings, bassOn: Boolean) {

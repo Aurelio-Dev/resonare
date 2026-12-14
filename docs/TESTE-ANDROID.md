@@ -1408,6 +1408,48 @@ Os dois efeitos só funcionam no **modo captura**, com música tocando (de prefe
    antes (só seus).
 10. Feche e abra o app: o pronto em uso continua marcado. Repita 1 e 2 no tema **Retrô**.
 
+## 26. Pacote Viper: válvula, extensão de espectro, compressor FET e reverb (app 0.26.0)
+
+Os quatro só funcionam no **modo captura**, com música tocando (de preferência num fone).
+
+1. **Lista:** na aba **Efeitos**, confira os novos lugares: em **Tom**, **Extensão de espectro** e
+   **Simulador de válvula** depois do Clarity; em **Dinâmica**, o antigo "Compressor" agora se chama
+   **Compressor multibanda** e logo depois vem o **Compressor FET**; em **Espaço**, a **Reverberação**
+   depois do Convolver. Cada um com chave e resumo (ex.: "Quente · quente · calor 45%").
+2. **Válvula:** abra o **Simulador de válvula** e ligue. Com música, o quadro **Harmônicos agora**
+   mostra 2ª (oitava) a 5ª em dB. Suba o **Calor**: os harmônicos sobem e o som encorpa, mas o
+   volume fica parecido (volume automático). Troque o **Caráter** para **Rasgado**: a 3ª e a 5ª
+   sobem e o som fica áspero. **Mistura** em 0% = som original. Em **Avançado**, desligue
+   **Volume automático**: mais calor agora também fica mais alto.
+3. **Prontos da válvula:** a linha **Prontos** mostra "6 do app". Teste **Sutil**, **Rock com
+   pegada** e **Clássico do Viper**: o ✓ acompanha e os controles mudam.
+4. **Extensão de espectro:** ligue com uma música de streaming ou um MP3. Com **Começar em:
+   Automático**, depois de 1 a 2 segundos o texto diz "Corte detectado em ~16 kHz" (ou parecido) e o
+   gráfico **Agudos recriados agora** mostra a música (cinza) e os agudos recriados (roxo) a partir da
+   linha "recria a partir de". Suba a **Intensidade** devagar: aparece mais "ar" nos pratos. Numa
+   música sem corte (FLAC), o texto avisa que não achou corte. Troque para **Manual** e mude a
+   frequência no **Avançado**: a linha do gráfico anda junto.
+5. **Compressor FET:** ligue com uma música com bateria. O ponteiro **Redução de ganho** mexe com as
+   batidas e mostra entrada e saída embaixo. Puxe **Compressão** para a esquerda: o ponteiro vai
+   mais longe. Teste **Razão** 2:1 e 20:1, e **Tudo** (agressivo de propósito). **Mistura** em 50% =
+   compressão paralela (mais pegada sem achatar). No **Avançado**, toque nos chips **Auto**:
+   desligado, o controle acende e dá para ajustar; mexer num controle apagado desliga o Auto dele.
+   Com o **Compressor multibanda** ligado junto, aparece o aviso de compressão em dobro.
+6. **Reverberação:** ligue. O quadro **Como a sala soa** mostra o pré-atraso e a cauda; aumente o
+   **Tamanho**: a cauda fica mais longa (o texto mostra os segundos). Teste os prontos **Quarto**,
+   **Igreja**, **Placa vocal** e **Fora da cabeça** (no fone, o som sai um pouco de dentro da
+   cabeça). Com o Convolver ou o Surround ligados e quantidade acima de 20%, aparece o aviso.
+7. **Sem estalos:** com música tocando, ligue e desligue cada um dos quatro e mexa rápido nos
+   controles: nada de estalo, chiado ou som sumindo.
+8. **Importar do Viper:** em presets, importe um preset do ViPER4Android que tenha Tube, Spectrum
+   Extension, Reverb ou FET ligados (serve o docs/exemplos/viper-pacote-exemplo.xml). No relatório, eles
+   aparecem como ✓ (Tube, que vira "Clássico do Viper") ou ≈ (os outros três, com os números
+   convertidos), e não mais como ✗ ignorados.
+9. **Salvar e reabrir:** ajuste os quatro, feche e abra o app: tudo volta igual. Salve um pronto seu
+   em cada um e veja que ele aparece em cima, em **SEUS**.
+10. **Bateria e calor:** com os quatro ligados por uns 10 minutos, o som não falha e o celular não
+    esquenta mais que o normal. Repita 2, 4 e 6 no tema **Retrô**.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
