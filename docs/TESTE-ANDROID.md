@@ -1183,6 +1183,33 @@ adb logcat -d -s Resonare AndroidRuntime
    Um ⓘ de texto curto (ex.: um item da aba Ajustes) abre só do tamanho do texto.
 8. Aba **EQ** → lista de **Presets**: também para nessa altura quando há muitos presets.
 
+## 20. Predefinições de EQ do app (app 0.20.0)
+
+1. Aba **EQ** → toque no seletor **Preset**. A lista tem "Seus presets" em cima (com Salvar,
+   Importar e Exportar) e, embaixo, "Do app · Gêneros" (Rock, Pop, R&B, Hip-hop, Eletrônica,
+   Jazz, Clássica, Acústico) e "Do app · Ajustes rápidos" (Reforço vocal, Reforço de graves,
+   Redução de graves, Reforço de agudos, Podcast, Volume baixo, Noturno). Cada uma tem uma linha
+   dizendo como soa.
+2. Com o gráfico em **10 bandas**, toque em **Rock**: as bandas mudam, a curva aparece no gráfico,
+   o pré-amp desce (cerca de -4,5 dB) e a linha do Rock fica marcada com ✓. Feche a janela: o
+   seletor mostra "Rock", e a aba **Início** também.
+3. Troque para **31 bandas** e toque em **Rock** de novo: a curva tem o mesmo formato, só mais
+   detalhada. Faça o mesmo com **5 (clássico)**: formato parecido, mais grosso (5 bandas não
+   copiam tudo).
+4. Ouça algumas com a mesma música (Rock, Hip-hop, Reforço vocal, Podcast, Noturno). Nenhuma deve
+   estourar ou distorcer, mesmo as de reforço (o pré-amp abaixa para dar espaço). Elas soam um
+   pouco mais baixas que o som plano: é esperado.
+5. Ligue um efeito (ex.: **Reforço de graves** na aba Efeitos) e volte ao EQ: o preset do app
+   continua "Rock" e o efeito continua ligado. Aplicar outra predefinição também **não** desliga
+   o efeito, **não** mexe na correção AutoEQ, no perfil auditivo, no volume nem no balanço.
+6. Mexa numa banda: o nome volta para "Som atual (não salvo)". Toque em **Salvar som atual**: o
+   nome sugerido é "Meu Rock". Salve: ele aparece em "Seus presets".
+7. Troque para **Paramétrico** e toque em **Reforço vocal**: entram 4 bandas (prateleira nos
+   graves, dois sinos nos médios, prateleira nos agudos) que você pode arrastar no gráfico.
+8. Feche e abra o app: a predefinição continua marcada.
+9. Modo sessão (Spotify): aplique **Hip-hop** com o Spotify tocando: o som muda igual ao modo captura.
+10. ⓘ do título **Presets**: o texto explica as predefinições do app.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -1203,6 +1230,8 @@ adb logcat -d -s Resonare AndroidRuntime
   notificação?
 - Convolver: estalou ao ligar, desligar ou trocar de IR? Alguma IR deu erro
   ao importar (qual)? IR longa falhou o som ou esquentou?
+- Predefinições do app: quais ficaram boas e quais ficaram fracas ou
+  exageradas (no fone e no alto-falante)? Falta alguma que você usava?
 - Importar/exportar: algum arquivo seu do Viper deu erro ou ficou com som
   muito diferente do Viper? Se sim, me mande o arquivo (.xml/.json).
 - Perfil auditivo: o teste ficou confortável (nenhum bipe alto ou

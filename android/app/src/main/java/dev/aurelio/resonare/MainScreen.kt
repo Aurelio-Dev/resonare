@@ -51,7 +51,6 @@ import dev.aurelio.resonare.audio.ContentWatcher
 import dev.aurelio.resonare.audio.EqSettings
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputKind
-import dev.aurelio.resonare.settings.Presets
 import dev.aurelio.resonare.settings.UserPreset
 
 internal enum class Tab(val label: String, val icon: ImageVector) {
@@ -214,7 +213,7 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
     }
 
     // Preset e curva
-    val active = Presets.active(presets, eq)
+    val presetName = rememberPresetName(eq, presets)
     Column(
         Modifier
             .fillMaxWidth()
@@ -227,7 +226,7 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("PRESET", style = MaterialTheme.typography.labelSmall, color = Rc.muted, fontWeight = FontWeight.SemiBold)
-                Text(active?.name ?: "Som atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(presetName ?: "Som atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             Text("Abrir EQ", style = MaterialTheme.typography.labelLarge, color = Rc.accent)
             Icon(RIcons.Chevron, null, tint = Rc.accent, modifier = Modifier.size(18.dp))
