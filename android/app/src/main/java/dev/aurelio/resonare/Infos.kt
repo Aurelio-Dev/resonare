@@ -56,7 +56,8 @@ internal object Infos {
             "Cada faixa tem 1/24 de oitava, como num analisador de estúdio (RTA): ruído rosa e a maioria das músicas " +
             "ficam mais ou menos retos, então um morro ou um buraco no desenho é um excesso ou uma falta de verdade.",
         points = listOf(
-            "Na aba EQ" to "O espectro aparece atrás da curva do EQ. A curva usa a escala da esquerda (ganho do EQ); o espectro tem a escala dele, em nível do som.",
+            "Na aba EQ" to "O espectro aparece atrás da curva do EQ. A curva usa a escala da esquerda (ganho do EQ); o espectro tem a escala dele, em nível do som. Ao rolar até as bandas, a curva fica presa no topo (menor) para você ver o que está ajustando.",
+            "Nos efeitos" to "A janela de cada efeito de tom (graves, clarity, diálogo...) tem um mini analisador; os de dinâmica e espaço mostram nível e correlação. \"Segure para ouvir sem este efeito\" desliga só aquele efeito enquanto o dedo está no botão: você ouve e vê a diferença na hora. O ícone no topo da aba Efeitos abre a tela cheia.",
             "Tela cheia" to "Toque no ícone de expandir. Espectro (toque ou arraste para ler a frequência, o nível antes/depois e a diferença), Cascata 3D (os últimos segundos em perspectiva) e Espectrograma (o tempo descendo, cor = nível).",
             "Pausar" to "Congela o desenho para olhar com calma.",
             "Velocidade da queda" to "Rápida mostra cada batida; lenta mostra a média, melhor para ajustar o EQ.",

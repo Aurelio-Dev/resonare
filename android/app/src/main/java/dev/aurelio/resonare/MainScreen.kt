@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -106,7 +107,10 @@ fun MainScreen(
             },
         ) { padding ->
             key(tab) {
-                Column(
+                // A aba EQ tem lista própria (a curva fica presa no topo ao rolar).
+                if (tab == Tab.EQ) {
+                    EqTab(Modifier.padding(padding), { analyzerOpen = true }, onImport, onExportFile, onShare)
+                } else Column(
                     Modifier
                         .padding(padding)
                         .fillMaxSize()
@@ -116,8 +120,8 @@ fun MainScreen(
                 ) {
                     when (tab) {
                         Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it })
-                        Tab.EQ -> EqTab({ analyzerOpen = true }, onImport, onExportFile, onShare)
-                        Tab.EFFECTS -> EffectsTab { sheet = it }
+                        Tab.EQ -> Unit
+                        Tab.EFFECTS -> EffectsTab(onOpenAnalyzer = { analyzerOpen = true }) { sheet = it }
                         Tab.OUTPUT -> OutputTab(onImportCorrection) { sheet = it }
                         Tab.SETTINGS -> SettingsTab(
                             coreVersion, appVersion, pendingSetup, onOpenSetup, onStartCapture, onStopCapture,
@@ -296,11 +300,12 @@ private fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
 // ------------------------------------------------------------------- Efeitos
 
 @Composable
-private fun EffectsTab(onOpen: (Effect) -> Unit) {
+private fun EffectsTab(onOpenAnalyzer: () -> Unit, onOpen: (Effect) -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val count = EFFECTS_TAB.count { it.isOn(eq) }
     ScreenHeader("Efeitos") {
         Text("$count de ${EFFECTS_TAB.size} ligados", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        IconButton(onClick = onOpenAnalyzer) { Icon(RIcons.Spectrum, "Abrir o analisador", tint = SpectrumAfter) }
     }
     SectionLabel("Tom")
     EffectListRow(Effect.BASS, onOpen)
@@ -319,7 +324,7 @@ private fun EffectsTab(onOpen: (Effect) -> Unit) {
     SectionLabel("Filme e jogo")
     EffectListRow(Effect.DIALOGUE, onOpen)
     EffectListRow(Effect.GAME, onOpen)
-    Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz.")
+    Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz. O ícone do analisador, no topo, mostra como os efeitos mudam o som.")
 }
 
 // --------------------------------------------------------------------- Saída

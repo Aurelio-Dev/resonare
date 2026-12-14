@@ -522,9 +522,26 @@ private fun Spectrogram(history: SpectrumHistory, tick: () -> Int) {
     }
 }
 
-/** Nível de cada lado (RMS e pico do som que sai) e correlação estéreo. */
+/** Nível de cada lado (RMS e pico do som que sai) e correlação estéreo, num cartão. */
 @Composable
 private fun LevelMeters(frame: () -> SpectrumFeed.Frame?) {
+    RCard(padding = 14.dp, spacing = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Nível na saída", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+            InfoButton(Infos.ANALYZER_LEVELS, size = 15.dp)
+        }
+        LevelCanvas(frame)
+        Text(
+            "Barra = média (RMS), traço = pico, em dBFS. C = correlação estéreo: +1 mono, perto de 0 bem aberto, negativo = fase invertida.",
+            style = MaterialTheme.typography.labelSmall,
+            color = Rc.muted,
+        )
+    }
+}
+
+/** Barras E/D (RMS e pico, dBFS) e correlação estéreo (C). */
+@Composable
+internal fun LevelCanvas(frame: () -> SpectrumFeed.Frame?) {
     var corr by remember { mutableStateOf(1f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -533,47 +550,133 @@ private fun LevelMeters(frame: () -> SpectrumFeed.Frame?) {
         }
     }
     val measurer = rememberTextMeasurer()
-    RCard(padding = 14.dp, spacing = 8.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Nível na saída", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
-            InfoButton(Infos.ANALYZER_LEVELS, size = 15.dp)
+    Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+        val f = frame()
+        val rowH = size.height / 3f
+        val labelW = 22.dp.toPx()
+        val valueW = 64.dp.toPx()
+        val barW = size.width - labelW - valueW
+        fun frac(db: Float) = ((db + 60f) / 60f).coerceIn(0f, 1f)
+        val style = TextStyle(fontSize = 10.sp, color = Rc.muted)
+        val bar = androidx.compose.ui.geometry.Size(barW, 8.dp.toPx())
+        val round = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+        val rows = listOf(
+            Triple("E", f?.rmsLeftDb ?: -120f, f?.peakLeftDb ?: -120f),
+            Triple("D", f?.rmsRightDb ?: -120f, f?.peakRightDb ?: -120f),
+        )
+        rows.forEachIndexed { r, (name, rms, peak) ->
+            val y = r * rowH + rowH / 2
+            drawText(measurer, name, Offset(0f, y - 7.dp.toPx()), style)
+            drawRoundRect(Rc.surface2, Offset(labelW, y - 4.dp.toPx()), bar, round)
+            val color = if (peak > -1f) Rc.warn else SpectrumAfter
+            drawRoundRect(color, Offset(labelW, y - 4.dp.toPx()), bar.copy(width = barW * frac(rms)), round)
+            val px = labelW + barW * frac(peak)
+            drawLine(Rc.text, Offset(px, y - 6.dp.toPx()), Offset(px, y + 6.dp.toPx()), strokeWidth = 2.dp.toPx())
+            drawText(measurer, if (f == null) "—" else "${dbReadout(rms)} / ${dbReadout(peak)}", Offset(labelW + barW + 6.dp.toPx(), y - 7.dp.toPx()), style)
         }
-        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-            val f = frame()
-            val rowH = size.height / 3f
-            val labelW = 22.dp.toPx()
-            val valueW = 64.dp.toPx()
-            val barW = size.width - labelW - valueW
-            fun frac(db: Float) = ((db + 60f) / 60f).coerceIn(0f, 1f)
-            val style = TextStyle(fontSize = 10.sp, color = Rc.muted)
-            val rows = listOf(
-                Triple("E", f?.rmsLeftDb ?: -120f, f?.peakLeftDb ?: -120f),
-                Triple("D", f?.rmsRightDb ?: -120f, f?.peakRightDb ?: -120f),
-            )
-            rows.forEachIndexed { r, (name, rms, peak) ->
-                val y = r * rowH + rowH / 2
-                drawText(measurer, name, Offset(0f, y - 7.dp.toPx()), style)
-                drawRoundRect(Rc.surface2, Offset(labelW, y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(barW, 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-                val color = if (peak > -1f) Rc.warn else SpectrumAfter
-                drawRoundRect(color, Offset(labelW, y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(barW * frac(rms), 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-                val px = labelW + barW * frac(peak)
-                drawLine(Rc.text, Offset(px, y - 6.dp.toPx()), Offset(px, y + 6.dp.toPx()), strokeWidth = 2.dp.toPx())
-                drawText(measurer, if (f == null) "—" else "${dbReadout(rms)} / ${dbReadout(peak)}", Offset(labelW + barW + 6.dp.toPx(), y - 7.dp.toPx()), style)
+        // Correlação: -1 (fase invertida) a +1 (mono).
+        val y = 2 * rowH + rowH / 2
+        drawText(measurer, "C", Offset(0f, y - 7.dp.toPx()), style)
+        drawRoundRect(Rc.surface2, Offset(labelW, y - 4.dp.toPx()), bar, round)
+        val mid = labelW + barW / 2
+        val cx = mid + barW / 2 * corr.coerceIn(-1f, 1f)
+        drawLine(Rc.outline, Offset(mid, y - 6.dp.toPx()), Offset(mid, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
+        drawCircle(if (corr < 0f) Rc.error else Rc.accent, radius = 5.dp.toPx(), center = Offset(cx, y))
+        drawText(measurer, String.format(Locale.ROOT, "%+.2f", corr).replace('.', ','), Offset(labelW + barW + 6.dp.toPx(), y - 7.dp.toPx()), style)
+    }
+}
+
+// ------------------------------------------------- monitor nas janelas dos efeitos
+
+/** Liga/desliga o espectro na aba EQ (versão compacta, curva presa no topo). */
+@Composable
+internal fun AnalyzerQuickToggle(on: Boolean) {
+    IconButton(onClick = { updatePrefs { it.copy(onEq = !on) } }, modifier = Modifier.size(36.dp)) {
+        Icon(
+            RIcons.Spectrum,
+            if (on) "Esconder o analisador" else "Mostrar o analisador",
+            tint = if (on) SpectrumAfter else Rc.muted,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * Topo da janela de ajuste de um efeito: mini analisador (efeitos de tom) ou
+ * nível e correlação (dinâmica e espaço), e o botão "segure para ouvir sem
+ * este efeito", que desliga só ele enquanto o dedo está em cima.
+ */
+@Composable
+internal fun EffectMonitor(effect: Effect, eq: dev.aurelio.resonare.audio.EqSettings) {
+    val running = captureRunning()
+    val prefs by ResonareState.analyzer.collectAsState()
+    val frame = rememberSpectrum(enabled = running)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface2)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (effect.tonal) {
+            val measurer = rememberTextMeasurer()
+            Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+                frequencyGrid(measurer, FULL_TOP_DB, FULL_BOTTOM_DB, dbLines = false)
+                frame.value?.let { drawSpectrum(it, prefs.show, peaks = false, topDb = FULL_TOP_DB, bottomDb = FULL_BOTTOM_DB, strong = true) }
             }
-            // Correlação: -1 (fase invertida) a +1 (mono).
-            val y = 2 * rowH + rowH / 2
-            drawText(measurer, "C", Offset(0f, y - 7.dp.toPx()), style)
-            drawRoundRect(Rc.surface2, Offset(labelW, y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(barW, 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-            val mid = labelW + barW / 2
-            val cx = mid + barW / 2 * corr.coerceIn(-1f, 1f)
-            drawLine(Rc.outline, Offset(mid, y - 6.dp.toPx()), Offset(mid, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
-            drawCircle(if (corr < 0f) Rc.error else Rc.accent, radius = 5.dp.toPx(), center = Offset(cx, y))
-            drawText(measurer, String.format(Locale.ROOT, "%+.2f", corr).replace('.', ','), Offset(labelW + barW + 6.dp.toPx(), y - 7.dp.toPx()), style)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (prefs.show.before) LegendDot("Antes", SpectrumBefore)
+                if (prefs.show.after) LegendDot("Depois (com tudo)", SpectrumAfter)
+            }
+        } else {
+            LevelCanvas { frame.value }
         }
+        if (!running) {
+            Text(
+                "Ligue o modo captura para ver aqui como o som muda.",
+                style = MaterialTheme.typography.labelSmall,
+                color = Rc.muted,
+            )
+        }
+        if (effect.hasSwitch && effect.isOn(eq)) HoldToBypass(effect)
+    }
+}
+
+/** Botão "segure para ouvir sem este efeito". */
+@Composable
+private fun HoldToBypass(effect: Effect) {
+    var holding by remember { mutableStateOf(false) }
+    DisposableEffect(effect) {
+        onDispose {
+            if (holding) ResonareState.heldBypass.value = null
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (holding) Rc.warn else Rc.surface)
+            .pointerInput(effect) {
+                detectTapGestures(onPress = {
+                    holding = true
+                    ResonareState.heldBypass.value = { e -> effect.withOn(e, false) }
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        holding = false
+                        ResonareState.heldBypass.value = null
+                    }
+                })
+            }
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            "Barra = média (RMS), traço = pico, em dBFS. C = correlação estéreo: +1 mono, perto de 0 bem aberto, negativo = fase invertida.",
-            style = MaterialTheme.typography.labelSmall,
-            color = Rc.muted,
+            if (holding) "Sem ${effect.short.lowercase()} · solte para voltar" else "Segure para ouvir sem este efeito",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (holding) Rc.bg else Rc.text,
+            fontWeight = FontWeight.SemiBold,
         )
     }
 }

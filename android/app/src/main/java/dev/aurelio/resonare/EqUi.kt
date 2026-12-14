@@ -1,6 +1,14 @@
 package dev.aurelio.resonare
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -80,11 +88,15 @@ import kotlin.math.ln
 private fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
 
 /**
- * Aba EQ: presets, a curva (com a correção do fone tracejada), gráfico ou
- * paramétrico, as bandas e o pré-amp.
+ * Aba EQ: presets, a curva (com a correção do fone tracejada e o espectro do
+ * analisador atrás), gráfico ou paramétrico, as bandas e o pré-amp. A curva
+ * fica presa no topo ao rolar (e encolhe), para continuar à vista enquanto
+ * você mexe nas bandas.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun EqTab(
+    modifier: Modifier,
     onOpenAnalyzer: () -> Unit,
     onImport: () -> Unit,
     onExportFile: (List<dev.aurelio.resonare.settings.UserPreset>) -> Unit,
@@ -96,67 +108,107 @@ internal fun EqTab(
     var selected by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     val parametric = eq.eqMode == EqMode.PARAMETRIC
-
     val analyzer by ResonareState.analyzer.collectAsState()
     val running = captureRunning()
     val spectrum = rememberSpectrum(enabled = analyzer.onEq && running)
+    val showSpectrum = analyzer.onEq && running
 
-    ScreenHeader("Equalizador", Infos.EQ)
-    PresetBar(
-        onImport = onImport,
-        onExportFile = onExportFile,
-        onShare = onShare,
-        onResetEq = {
-            message = null
-            updateEq {
-                if (it.eqMode == EqMode.PARAMETRIC) it.copy(preampDb = 0f, parametric = it.parametric.flat())
-                else it.copy(preampDb = 0f, graphic = it.graphic.flat())
+    val list = rememberLazyListState()
+    // A curva é o 3º item: presa no topo, fica compacta.
+    val compact by remember { derivedStateOf { list.firstVisibleItemIndex >= 2 } }
+    val curveHeight by animateDpAsState(if (compact) 112.dp else 170.dp, label = "curva")
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        state = list,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { ScreenHeader("Equalizador", Infos.EQ) }
+        item {
+            PresetBar(
+                onImport = onImport,
+                onExportFile = onExportFile,
+                onShare = onShare,
+                onResetEq = {
+                    message = null
+                    updateEq {
+                        if (it.eqMode == EqMode.PARAMETRIC) it.copy(preampDb = 0f, parametric = it.parametric.flat())
+                        else it.copy(preampDb = 0f, graphic = it.graphic.flat())
+                    }
+                },
+            )
+        }
+        stickyHeader {
+            Box(Modifier.fillMaxWidth().background(Rc.bg).padding(bottom = if (compact) 6.dp else 0.dp)) {
+                RCard(padding = if (compact) 10.dp else 14.dp, spacing = if (compact) 2.dp else 8.dp) {
+                    EqCurveView(
+                        bands = eq.userBands(),
+                        correction = eq.correctionBands(),
+                        markers = if (parametric) eq.parametric.bands else emptyList(),
+                        selected = if (parametric) selected else -1,
+                        onSelect = { selected = it },
+                        height = curveHeight,
+                        spectrum = if (showSpectrum) ({ spectrum.value }) else null,
+                        spectrumShow = analyzer.show,
+                    )
+                    if (compact) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Legend("Seu EQ", Rc.accent)
+                            if (showSpectrum && analyzer.show.after) Legend("Depois", SpectrumAfter)
+                            if (showSpectrum && analyzer.show.before) Legend("Antes", SpectrumBefore)
+                            Spacer(Modifier.weight(1f))
+                            AnalyzerQuickToggle(analyzer.onEq)
+                            IconButton(onClick = onOpenAnalyzer, modifier = Modifier.size(36.dp)) {
+                                Icon(RIcons.Expand, "Abrir o analisador em tela cheia", tint = Rc.text, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Legend("Seu EQ", Rc.accent)
+                            if (eq.correctionBands().isNotEmpty()) Legend("Correção do fone", Rc.cyan, dashed = true)
+                            if (showSpectrum) {
+                                if (analyzer.show.before) Legend("Antes", SpectrumBefore)
+                                if (analyzer.show.after) Legend("Depois", SpectrumAfter)
+                            }
+                        }
+                        AnalyzerBar(analyzer, running, onOpenAnalyzer)
+                    }
+                }
             }
-        },
-    )
-    RCard(padding = 14.dp, spacing = 8.dp) {
-        EqCurveView(
-            bands = eq.userBands(),
-            correction = eq.correctionBands(),
-            markers = if (parametric) eq.parametric.bands else emptyList(),
-            selected = if (parametric) selected else -1,
-            onSelect = { selected = it },
-            height = 170.dp,
-            spectrum = if (analyzer.onEq && running) ({ spectrum.value }) else null,
-            spectrumShow = analyzer.show,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Legend("Seu EQ", Rc.accent)
-            if (eq.correctionBands().isNotEmpty()) Legend("Correção do fone", Rc.cyan, dashed = true)
-            if (analyzer.onEq && running) {
-                if (analyzer.show.before) Legend("Antes", SpectrumBefore)
-                if (analyzer.show.after) Legend("Depois", SpectrumAfter)
+        }
+        item { AbCard(eq) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Segmented(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0, Modifier.weight(1f)) { i ->
+                    message = null
+                    updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
+                }
+                if (!parametric) BandLayoutMenu(eq.graphic) { message = it }
             }
         }
-        AnalyzerBar(analyzer, running, onOpenAnalyzer)
-    }
-    AbCard(eq)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Segmented(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0, Modifier.weight(1f)) { i ->
-            message = null
-            updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
+        item {
+            RCard(padding = 12.dp, spacing = 8.dp) {
+                if (parametric) {
+                    ParametricEditor(eq.parametric, selected) { selected = it }
+                } else {
+                    GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
+                }
+            }
         }
-        if (!parametric) BandLayoutMenu(eq.graphic) { message = it }
-    }
-    RCard(padding = 12.dp, spacing = 8.dp) {
-        if (parametric) {
-            ParametricEditor(eq.parametric, selected) { selected = it }
-        } else {
-            GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
+        item {
+            RCard(padding = 14.dp, spacing = 4.dp) {
+                DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
+                    updateEq { it.copy(preampDb = v) }
+                }
+            }
         }
-    }
-    RCard(padding = 14.dp, spacing = 4.dp) {
-        DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
-            updateEq { it.copy(preampDb = v) }
+        if (sessionMode) {
+            item {
+                Note("Modo sessão (Spotify): a curva vai em $sessionBands faixas, uma aproximação bem próxima. No modo captura vale a curva exata.")
+            }
         }
-    }
-    if (sessionMode) {
-        Note("Modo sessão (Spotify): a curva vai em $sessionBands faixas, uma aproximação bem próxima. No modo captura vale a curva exata.")
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 

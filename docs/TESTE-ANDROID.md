@@ -935,6 +935,32 @@ captura**. Toque uma música que você conhece bem (Samsung Music ou YouTube).
 16. Vá para outra aba (ou bloqueie a tela) por alguns minutos: o analisador
     para sozinho (não gasta nada fora da tela).
 
+### Curva presa no topo (aba EQ)
+
+16a. Na aba EQ, role a tela para baixo até as bandas: o cartão da curva fica
+     preso no topo, menor, com o espectro ainda rodando. Na versão menor ficam
+     só as legendas, o ícone do analisador (liga/desliga) e o de tela cheia.
+16b. Arraste as bandas do gráfico (e no paramétrico, toque nos pontos da
+     curva): a curva e o espectro mudam ali em cima enquanto você ajusta.
+16c. Role de volta ao topo: a curva volta ao tamanho normal com a linha do
+     Analisador.
+
+### Analisador nos efeitos
+
+16d. Aba **Efeitos**: no topo há um ícone do analisador que abre a tela cheia.
+16e. Abra **Reforço de graves**: no topo da janela há um mini analisador
+     (antes/depois). Com o efeito ligado aparece o botão **Segure para ouvir
+     sem este efeito**: segurando, ele fica laranja, o grave reforçado some
+     (de ouvido e no desenho); soltando, volta. A chave do efeito não muda.
+16f. Repita no **Clarity**, **Realce de diálogo** e **Otimização de
+     alto-falante** (mini analisador) e no **Compressor**, **Limitador** e
+     **Imagem estéreo** (barras de nível E/D e correlação no lugar do
+     espectro). No Limitador, segurando, o pico na barra deve subir.
+16g. Feche a janela segurando o botão (arraste para baixo): o efeito tem que
+     voltar sozinho.
+16h. Modo sessão (Spotify): o botão de segurar também funciona; o desenho
+     fica vazio.
+
 ### Comparar A/B (aba EQ)
 
 17. Abaixo da curva há o cartão **Comparar A/B**. Toque no ⓘ.
