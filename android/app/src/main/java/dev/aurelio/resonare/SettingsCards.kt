@@ -296,7 +296,7 @@ private fun suggestCopyName(presets: List<UserPreset>, p: FactoryPreset): String
 }
 
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     title: String,
     initial: String,
     confirm: String,
@@ -304,13 +304,21 @@ private fun NameDialog(
     allowTaken: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
+    subtitle: String? = null,
+    help: String? = null,
+    taken: String = "Já existe um preset com esse nome.",
 ) {
     var name by remember { mutableStateOf(initial) }
     val result = check(name)
     val ok = result == Presets.NameCheck.Ok || (allowTaken && result is Presets.NameCheck.Taken)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = {
+            Column {
+                Text(title)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Rc.muted) }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Nome") })
@@ -319,9 +327,9 @@ private fun NameDialog(
                     Presets.NameCheck.Blank -> "Digite um nome."
                     Presets.NameCheck.TooLong -> "Nome muito longo (até ${Presets.MAX_NAME_LENGTH} letras)."
                     is Presets.NameCheck.Taken ->
-                        if (allowTaken) "Já existe \"${result.other.name}\": salvar vai substituir."
-                        else "Já existe um preset com esse nome."
-                }
+                        if (allowTaken) "Já existe \"${result.name}\": salvar vai substituir."
+                        else taken
+                } ?: help
                 hint?.let {
                     Text(
                         it,

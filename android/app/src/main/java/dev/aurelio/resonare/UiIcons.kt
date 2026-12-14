@@ -87,6 +87,8 @@ internal object RIcons {
     val Shield = icon("shield", "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z", "m8.5 12 2.5 2.5 4.5-5")
     val Check = icon("check", "m5 12 5 5 9-10")
     val Close = icon("close", "M6 6l12 12M18 6 6 18")
+    val Search = icon("search", circle(11f, 11f, 6.5f), "M16 16l4.5 4.5")
+    val More = icon("more", circle(12f, 5.5f, 0.6f), circle(12f, 12f, 0.6f), circle(12f, 18.5f, 0.6f))
     val Wave = icon("wave", "M3 14 C6 14 7 8 9.5 8 S12 17 14.5 17 17 11 21 11")
     val Battery = icon("battery", "M7 4h10a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M10 2h4", "M9 12h6M9 16h6")
     val Bell = icon("bell", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 21h4")

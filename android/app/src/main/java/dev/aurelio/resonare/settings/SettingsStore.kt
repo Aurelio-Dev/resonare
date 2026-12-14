@@ -35,12 +35,13 @@ object SettingsStore {
             Log.i(TAG, "Sem ajustes salvos: usando o padrão")
             return
         }
-        Log.i(TAG, "Ajustes carregados: ${state.presets.size} presets, ${state.outputs.size} perfis de saída")
+        Log.i(TAG, "Ajustes carregados: ${state.presets.size} presets, ${state.effectPresets.size} prontos de efeito, ${state.outputs.size} perfis de saída")
         ResonareState.eq.value = state.current
         ResonareState.sessionModeEnabled.value = state.sessionMode
         ResonareState.muteOriginal.value = state.muteOriginal
         ResonareState.profilesEnabled.value = state.profilesEnabled
         ResonareState.presets.value = state.presets
+        ResonareState.effectPresets.value = state.effectPresets
         ResonareState.outputProfiles.value = state.outputs
         ResonareState.contentMode.value = state.contentMode
         ResonareState.contentSounds.value = state.contentSounds
@@ -56,6 +57,7 @@ object SettingsStore {
         muteOriginal = ResonareState.muteOriginal.value,
         profilesEnabled = ResonareState.profilesEnabled.value,
         presets = ResonareState.presets.value,
+        effectPresets = ResonareState.effectPresets.value,
         outputs = ResonareState.outputProfiles.value,
         contentMode = ResonareState.contentMode.value,
         contentSounds = ResonareState.contentSounds.value,
@@ -92,6 +94,7 @@ object SettingsStore {
                 ResonareState.muteOriginal,
                 ResonareState.profilesEnabled,
                 ResonareState.presets,
+                ResonareState.effectPresets,
                 ResonareState.outputProfiles,
                 ResonareState.contentMode,
                 ResonareState.contentSounds,

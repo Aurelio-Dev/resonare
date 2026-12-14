@@ -109,7 +109,8 @@ internal object Infos {
             "suave que o app leva para o número de bandas que você usa (5 a 31, ou paramétrico), então o Rock soa igual em todas; com " +
             "mais bandas só fica mais fiel. O pré-amp desce o tanto do maior reforço da curva, para não distorcer: se achar mais baixo, " +
             "suba o volume do aparelho.\n\n" +
-            "Quer uma versão sua? Aplique, ajuste por cima e toque em Salvar som atual (o nome sugerido é \"Meu Rock\", por exemplo).",
+            "Quer uma versão sua? Aplique, ajuste por cima e toque em Salvar som atual (o nome sugerido é \"Meu Rock\", por exemplo).\n\n" +
+            "Quer guardar só um efeito (por exemplo, só o compressor)? Use \"Meus prontos\" dentro da janela do efeito.",
     )
 
     val BASS = InfoContent(
@@ -287,6 +288,24 @@ internal object Infos {
         where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não deixa misturar os canais nem usar sala virtual ali")),
         tip = "Comece por \"Voz à frente\" ou \"Palco amplo\" e segure \"ouvir sem este efeito\" para comparar. Funciona " +
             "melhor em fone e só em estéreo. Com o surround ligado, o que está longe vai ainda mais para o fundo.",
+    )
+
+    val MY_PRESETS = InfoContent(
+        title = "Meus prontos",
+        icon = RIcons.Save,
+        body = "Guarde os ajustes deste efeito com um nome e volte para eles com um toque. Cada efeito tem a sua lista, " +
+            "separada dos prontos do app (que não mudam).\n\n" +
+            "Um pronto guarda só este efeito: o EQ, os outros efeitos, a correção do fone e o volume ficam como estão. " +
+            "Usar um pronto também não liga nem desliga o efeito; a chave no topo da janela continua mandando.",
+        points = listOf(
+            "Salvar" to "O botão ao lado de \"Meus prontos\" (ou o de baixo da lista) guarda os ajustes que estão na janela agora. " +
+                "Com o nome de um pronto que já existe, ele é substituído.",
+            "Lista" to "Toque em \"Meus prontos\" para ver todos, com busca pelo nome. O ✓ marca o que bate com o som de agora.",
+            "Mudar um pronto" to "Toque em ⋮ (ou segure o pronto) para salvar os ajustes atuais nele, renomear ou excluir. " +
+                "Excluiu sem querer? Toque em Desfazer logo em seguida.",
+            "Presets da aba EQ" to "Continuam guardando o som inteiro (EQ e todos os efeitos). Os prontos daqui são só do efeito.",
+        ),
+        tip = "Ficam salvos no aparelho e sobrevivem a fechar o app e a instalar uma versão nova por cima.",
     )
 
     val DYNAMIC_EQ = InfoContent(

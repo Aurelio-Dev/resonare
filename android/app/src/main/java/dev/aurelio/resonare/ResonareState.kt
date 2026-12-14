@@ -12,6 +12,7 @@ import dev.aurelio.resonare.settings.ImpulseEntry
 import dev.aurelio.resonare.settings.SofaEntry
 import dev.aurelio.resonare.settings.OutputDevice
 import dev.aurelio.resonare.settings.OutputProfile
+import dev.aurelio.resonare.settings.EffectPreset
 import dev.aurelio.resonare.settings.UserPreset
 import dev.aurelio.resonare.settings.OutputKind
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +44,9 @@ object ResonareState {
 
     // ---- Presets e perfis (salvos pelo SettingsStore) ----
     val presets = MutableStateFlow<List<UserPreset>>(emptyList())
+
+    /** Prontos do usuário de cada efeito ("Meus prontos" nas janelas dos efeitos). */
+    val effectPresets = MutableStateFlow<List<EffectPreset>>(emptyList())
 
     /** Arquivos lidos para importar, esperando o usuário confirmar (null = nada). */
     val pendingImport = MutableStateFlow<List<FileImport>?>(null)

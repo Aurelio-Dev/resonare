@@ -144,8 +144,20 @@ internal enum class Effect(
         OUTPUT -> eq
     }
 
-    /** Resumo de uma linha dos ajustes atuais. */
-    fun summary(eq: EqSettings): String = when (this) {
+    /**
+     * Resumo de uma linha dos ajustes atuais. [mine] é o nome do pronto do usuário que
+     * bate com o efeito agora: entra no lugar de "Personalizado" (ou na frente do resumo).
+     */
+    fun summary(eq: EqSettings, mine: String? = null): String {
+        val base = baseSummary(eq)
+        return when {
+            mine == null -> base
+            "Personalizado" in base -> base.replace("Personalizado", mine)
+            else -> "$mine · $base"
+        }
+    }
+
+    private fun baseSummary(eq: EqSettings): String = when (this) {
         BASS -> "${fmtDb(eq.bass.gainDb)} até ${fmtHz(eq.bass.frequencyHz)}" + if (eq.bass.dynamic) " · dinâmico" else ""
         CLARITY -> "${eq.clarity.mode.label} · ${fmtDb(eq.clarity.gainDb)}"
         DIALOGUE -> (eq.dialogue.preset()?.label ?: "Personalizado") + if (eq.dialogue.adaptive) " · automático" else " · sempre"
@@ -166,12 +178,12 @@ internal enum class Effect(
     }
 
     /** O que aparece no bloco do Início. */
-    fun tileValue(eq: EqSettings): String = if (!isOn(eq)) "Desligado" else when (this) {
-        BASS -> fmtDb(eq.bass.gainDb) + if (eq.bass.dynamic) " · dinâmico" else ""
-        LIMITER -> "Teto ${fmtDb(eq.limiter.ceilingDb)}"
-        CROSSFEED -> summary(eq).removeSuffix(" · só no fone")
-        COMPRESSOR -> summary(eq).removePrefix("3 bandas · ")
-        else -> summary(eq)
+    fun tileValue(eq: EqSettings, mine: String? = null): String = if (!isOn(eq)) "Desligado" else when (this) {
+        BASS -> mine ?: (fmtDb(eq.bass.gainDb) + if (eq.bass.dynamic) " · dinâmico" else "")
+        LIMITER -> mine ?: "Teto ${fmtDb(eq.limiter.ceilingDb)}"
+        CROSSFEED -> summary(eq, mine).removeSuffix(" · só no fone")
+        COMPRESSOR -> summary(eq, mine).removePrefix("3 bandas · ")
+        else -> summary(eq, mine)
     }
 
     @Composable
@@ -245,7 +257,7 @@ internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     EffectRow(
         title = effect.title,
-        summary = effect.summary(eq),
+        summary = effect.summary(eq, rememberActiveMine(effect, eq)),
         icon = effect.icon,
         on = if (effect.hasSwitch) effect.isOn(eq) else null,
         info = effect.info(),
@@ -365,6 +377,7 @@ private fun BassControls(bass: BassSettings) {
             else -> -1
         },
     ) { i -> update(bass.copy(frequencyHz = if (i == 0) BassSettings.HEADPHONE_FREQ_HZ else BassSettings.SPEAKER_FREQ_HZ)) }
+    MyPresetsRow(Effect.BASS)
     LabeledSwitch("Dinâmico (segura grave forte)", bass.dynamic) { update(bass.copy(dynamic = it)) }
 }
 
@@ -423,6 +436,7 @@ private fun PsychoBassControls(pb: PsychoBassSettings, bassOn: Boolean) {
     ChoiceRow(PsychoBassSettings.PRESETS.map { it.label }, pb.preset()?.let { PsychoBassSettings.PRESETS.indexOf(it) } ?: -1) { i ->
         update(pb.withPreset(PsychoBassSettings.PRESETS[i]))
     }
+    MyPresetsRow(Effect.PSYCHO_BASS)
     ValueSlider("Abaixo de", pb.cutoffHz, PsychoBassSettings.MIN_CUTOFF_HZ, PsychoBassSettings.MAX_CUTOFF_HZ, 5f, { fmtHz(it) }) {
         update(pb.copy(cutoffHz = it))
     }
@@ -448,6 +462,7 @@ private fun StereoImageControls(st: StereoImageSettings, spaceOn: Boolean) {
     ChoiceRow(StereoImageSettings.PRESETS.map { it.label }, st.preset()?.let { StereoImageSettings.PRESETS.indexOf(it) } ?: -1) { i ->
         update(st.withPreset(StereoImageSettings.PRESETS[i]))
     }
+    MyPresetsRow(Effect.STEREO_IMAGE)
     ValueSlider("Largura", st.midWidth, 0f, StereoImageSettings.MAX_WIDTH, 5f, { pct(it) }) { update(st.withWidth(it)) }
     ValueSlider("Graves", st.lowWidth, 0f, StereoImageSettings.MAX_WIDTH, 5f, { if (it == 0f) "Centro" else pct(it) }) {
         update(st.copy(lowWidth = it))
@@ -496,6 +511,7 @@ private fun DynamicEqControls(de: DynamicEqSettings) {
         open = -1
         update(de.copy(bands = DynamicEqSettings.PRESETS[i].bands))
     }
+    MyPresetsRow(Effect.DYNAMIC_EQ)
     Row(verticalAlignment = Alignment.CenterVertically) {
         SubTitle("Bandas")
         Grow()
@@ -610,6 +626,7 @@ private fun ClarityControls(c: ClaritySettings) {
     ChoiceRow(ClarityMode.entries.map { it.label }, ClarityMode.entries.indexOf(c.mode)) { i ->
         update(c.copy(mode = ClarityMode.entries[i]))
     }
+    MyPresetsRow(Effect.CLARITY)
     DbSlider("Ganho", c.gainDb, 0f, ClaritySettings.MAX_GAIN_DB) { update(c.copy(gainDb = it)) }
     ValueSlider(
         if (c.mode == ClarityMode.PRESENCE) "Em volta de" else "A partir de",
@@ -633,6 +650,7 @@ private fun CompressorControls(comp: CompressorSettings) {
         CompressorSettings.PRESETS.map { it.label },
         CompressorSettings.PRESETS.indexOfFirst { comp.withPreset(it) == comp },
     ) { i -> update(comp.withPreset(CompressorSettings.PRESETS[i])) }
+    MyPresetsRow(Effect.COMPRESSOR)
     if (status is CaptureStatus.Running && comp.enabled) {
         SubTitle("Redução agora")
         val low = rememberMeter { ResonareState.compressorLowDb }
@@ -675,6 +693,7 @@ private fun LevelerControls(lev: LevelerSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(l: LevelerSettings) = updateEq { it.copy(leveler = l) }
     CaptureOnlyNote("O volume uniforme")
+    MyPresetsRow(Effect.LEVELER)
     SubTitle("Medida")
     ChoiceRow(LevelerWindow.entries.map { it.label }, LevelerWindow.entries.indexOf(lev.window)) { i ->
         update(lev.copy(window = LevelerWindow.entries[i]))
@@ -717,6 +736,7 @@ private fun DialogueControls(d: DialogueSettings, presenceOn: Boolean) {
     ChoiceRow(DialogueSettings.PRESETS.map { it.label }, d.preset()?.let { DialogueSettings.PRESETS.indexOf(it) } ?: -1) { i ->
         update(d.withPreset(DialogueSettings.PRESETS[i]))
     }
+    MyPresetsRow(Effect.DIALOGUE)
     ValueSlider("Voz", d.amount * 100f, 0f, 100f, 5f, { fmtDb(it / 100f * DialogueSettings.MAX_BOOST_DB) }) {
         update(d.copy(amount = it / 100f))
     }
@@ -750,6 +770,7 @@ private fun GameControls(g: GameModeSettings, compressorOn: Boolean) {
     ChoiceRow(GameModeSettings.PRESETS.map { it.label }, g.preset()?.let { GameModeSettings.PRESETS.indexOf(it) } ?: -1) { i ->
         update(g.withPreset(GameModeSettings.PRESETS[i]))
     }
+    MyPresetsRow(Effect.GAME)
     ValueSlider("Passos", g.footsteps * 100f, 0f, 100f, 5f, { pct(it) }) { update(g.copy(footsteps = it / 100f)) }
     ValueSlider("Explosões", g.boom * 100f, 0f, 100f, 5f, { if (it == 0f) "Livres" else pct(it) }) {
         update(g.copy(boom = it / 100f))
@@ -785,6 +806,7 @@ private fun GameControls(g: GameModeSettings, compressorOn: Boolean) {
 private fun LimiterControls(lim: LimiterSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(l: LimiterSettings) = updateEq { it.copy(limiter = l) }
+    MyPresetsRow(Effect.LIMITER)
     DbSlider("Ganho", lim.driveDb, 0f, LimiterSettings.MAX_DRIVE_DB) { update(lim.copy(driveDb = it)) }
     DbSlider("Teto", lim.ceilingDb, LimiterSettings.MIN_CEILING_DB, 0f) { update(lim.copy(ceilingDb = it)) }
     ValueSlider("Soltura", lim.releaseMs, LimiterSettings.MIN_RELEASE_MS, LimiterSettings.MAX_RELEASE_MS, 10f, {
@@ -820,6 +842,7 @@ private fun ConvolverControls(conv: ConvolverSettings, onImportImpulse: () -> Un
         Note("Este som usa \"$selected\", que ainda não está no app. Importe o arquivo para o convolver funcionar.", Rc.warn)
     }
 
+    MyPresetsRow(Effect.CONVOLVER)
     Row(verticalAlignment = Alignment.CenterVertically) {
         SubTitle("Arquivo (IR)")
         Grow()
@@ -949,6 +972,7 @@ private fun SurroundControls(su: SurroundSettings, crossfeedOn: Boolean, onImpor
     SubTitle("Intensidade")
     val levels = SurroundSettings.Intensity.entries
     ChoiceRow(levels.map { it.label }, su.intensity()?.let { levels.indexOf(it) } ?: -1) { i -> update(su.withIntensity(levels[i])) }
+    MyPresetsRow(Effect.SURROUND)
     ValueSlider("Mistura", su.mix * 100f, 0f, 100f, 5f, { String.format(Locale.ROOT, "%.0f%%", it) }) {
         update(su.copy(mix = it / 100f))
     }
@@ -986,6 +1010,7 @@ private fun CrossfeedControls(xf: CrossfeedSettings) {
         val p = CrossfeedSettings.PRESETS[i]
         update(xf.copy(cutoffHz = p.cutoffHz, feedDb = p.feedDb))
     }
+    MyPresetsRow(Effect.CROSSFEED)
     ValueSlider("Corte", xf.cutoffHz, CrossfeedSettings.MIN_CUTOFF_HZ, CrossfeedSettings.MAX_CUTOFF_HZ, 10f, { fmtHz(it) }) {
         update(xf.copy(cutoffHz = it))
     }
@@ -1012,6 +1037,7 @@ private fun SpeakerControls(sp: SpeakerSettings) {
             if (onSpeaker || out == null || !sp.onlySpeaker) Rc.cyan else Rc.muted,
         )
     }
+    MyPresetsRow(Effect.SPEAKER)
     ValueSlider("Corte", sp.cutoffHz, SpeakerSettings.MIN_CUTOFF_HZ, SpeakerSettings.MAX_CUTOFF_HZ, 10f, { fmtHz(it) }) {
         update(sp.copy(cutoffHz = it))
     }
