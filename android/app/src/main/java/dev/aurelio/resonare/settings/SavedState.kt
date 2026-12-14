@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * Tudo o que o usuário ajusta, junto: o som atual, a chave geral, modo sessão,
- * silenciar original, presets e perfis por saída. Fica no armazenamento
+ * silenciar original, presets, prontos dos efeitos e perfis por saída. Fica no armazenamento
  * interno do app, que sobrevive a fechar o app e a instalar um APK por cima.
  */
 data class SavedState(
@@ -16,6 +16,7 @@ data class SavedState(
     val muteOriginal: Boolean = true,
     val profilesEnabled: Boolean = true,
     val presets: List<UserPreset> = emptyList(),
+    val effectPresets: List<EffectPreset> = emptyList(),
     val outputs: Map<String, OutputProfile> = emptyMap(),
     val contentMode: ContentMode = ContentMode.DEFAULT,
     val contentSounds: Map<ContentMode, EqSettings> = emptyMap(),
@@ -40,6 +41,7 @@ data class SavedState(
                 })
             }
         })
+        put("effectPresets", JSONArray().apply { effectPresets.forEach { put(EffectPresets.toJson(it)) } })
         put("outputs", JSONArray().apply {
             outputs.values.forEach { o ->
                 put(JSONObject().apply {
@@ -91,6 +93,15 @@ data class SavedState(
                     add(UserPreset(id, name, SettingsJson.fromJson(p.optJSONObject("settings"))))
                 }
             }
+            val effectPresets = buildList<EffectPreset> {
+                val arr = o.optJSONArray("effectPresets") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val p = EffectPresets.fromJson(arr.optJSONObject(i)) ?: continue
+                    // Id repetido ou nome repetido no mesmo efeito (arquivo mexido à mão): fica o primeiro.
+                    if (any { it.id == p.id || (it.kind == p.kind && it.name.equals(p.name, ignoreCase = true)) }) continue
+                    add(p)
+                }
+            }
             val outputs = buildMap<String, OutputProfile> {
                 val arr = o.optJSONArray("outputs") ?: JSONArray()
                 for (i in 0 until arr.length()) {
@@ -113,6 +124,7 @@ data class SavedState(
                 muteOriginal = o.optBoolean("muteOriginal", d.muteOriginal),
                 profilesEnabled = o.optBoolean("profilesEnabled", d.profilesEnabled),
                 presets = presets,
+                effectPresets = effectPresets,
                 outputs = outputs,
                 contentMode = ContentMode.byId(o.optString("contentMode")) ?: d.contentMode,
                 contentSounds = soundsFromJson(o.optJSONObject("contentSounds")),

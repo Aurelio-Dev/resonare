@@ -18,7 +18,7 @@ object Presets {
         data object Ok : NameCheck
         data object Blank : NameCheck
         data object TooLong : NameCheck
-        data class Taken(val other: UserPreset) : NameCheck
+        data class Taken(val id: String, val name: String) : NameCheck
     }
 
     fun cleanName(name: String) = name.trim().replace(Regex("\\s+"), " ")
@@ -28,7 +28,7 @@ object Presets {
         if (clean.isEmpty()) return NameCheck.Blank
         if (clean.length > MAX_NAME_LENGTH) return NameCheck.TooLong
         val other = list.firstOrNull { it.id != ignoreId && it.name.equals(clean, ignoreCase = true) }
-        return if (other != null) NameCheck.Taken(other) else NameCheck.Ok
+        return if (other != null) NameCheck.Taken(other.id, other.name) else NameCheck.Ok
     }
 
     /**
@@ -46,7 +46,7 @@ object Presets {
         return when (val check = checkName(list, clean)) {
             NameCheck.Ok -> list + UserPreset(newId(), clean, forPreset(settings))
             is NameCheck.Taken -> list.map {
-                if (it.id == check.other.id) it.copy(name = clean, settings = forPreset(settings)) else it
+                if (it.id == check.id) it.copy(name = clean, settings = forPreset(settings)) else it
             }
             else -> list
         }

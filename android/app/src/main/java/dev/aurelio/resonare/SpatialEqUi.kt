@@ -110,6 +110,7 @@ internal fun SpatialEqControls(se: SpatialEqSettings, surroundOn: Boolean) {
         open = -1
         update(se.withPreset(SpatialEqSettings.PRESETS[i]))
     }
+    MyPresetsRow(Effect.SPATIAL_EQ)
     SubTitle("Sala do \"longe\"")
     ChoiceRow(SpatialRoom.entries.map { it.label }, SpatialRoom.entries.indexOf(se.room)) { i ->
         update(se.copy(room = SpatialRoom.entries[i]))

@@ -1210,6 +1210,39 @@ adb logcat -d -s Resonare AndroidRuntime
 9. Modo sessão (Spotify): aplique **Hip-hop** com o Spotify tocando: o som muda igual ao modo captura.
 10. ⓘ do título **Presets**: o texto explica as predefinições do app.
 
+## 21. Meus prontos dentro de cada efeito (app 0.21.0)
+
+1. Aba **Efeitos** → abra o **Compressor**. Logo abaixo de Suave/Médio/Forte aparece a linha
+   **Meus prontos** dizendo "Nenhum salvo ainda", com um botão de salvar (disquete) e uma seta.
+   O ⓘ ao lado do título explica a função.
+2. Escolha **Forte** e mude a divisão em **Ajustes avançados**. Toque no disquete: abre "Salvar
+   pronto · Compressor" com o nome sugerido "Meu compressor 1". Troque para **Podcast** e salve.
+   A linha passa a mostrar "**Podcast** · 1 salvo" (o nome em roxo).
+3. Toque em **Médio**: a linha volta a mostrar só "1 salvo". Toque na linha: abre a lista na
+   altura padrão das janelas. Toque em **Podcast**: o compressor volta ao Forte com a sua
+   divisão, a linha ganha ✓ e o roxo. Arraste a janela para baixo para fechar.
+4. **Só o efeito muda:** antes de usar o pronto, mexa no EQ e ligue o **Reforço de graves**.
+   Usar **Podcast** muda só o compressor: EQ, graves, correção do fone e volume ficam iguais.
+5. **A chave não muda:** desligue o Compressor e use **Podcast**: os ajustes entram, mas ele
+   continua desligado. Ligue de novo e use outro pronto: continua ligado.
+6. **Nome repetido:** salve de novo com o nome "podcast": o diálogo avisa "Já existe "Podcast":
+   salvar vai substituir" e o botão vira **Substituir**. Não cria um segundo.
+7. **Opções:** na lista, toque em **⋮** ao lado de um pronto (ou segure o pronto). Aparecem
+   **Usar este pronto**, **Salvar ajustes atuais neste pronto**, **Renomear** e **Excluir**.
+   Teste os quatro. Ao excluir, aparece embaixo "“Nome” excluído" com **Desfazer** por uns
+   6 segundos; tocar em Desfazer traz o pronto de volta no mesmo lugar.
+8. **Muitos prontos:** salve 7 prontos ou mais no mesmo efeito. A janela do efeito continua com
+   uma linha só ("… · 7 salvos"). A lista ganha o campo **Buscar pelo nome** (busca sem acento:
+   "audio" acha "Áudio livro") e rola dentro da janela; o botão **Salvar ajustes atuais como
+   pronto** fica fixo embaixo.
+9. **Cada efeito tem a sua lista:** abra o **Limitador** (não tem prontos de fábrica): a linha
+   Meus prontos aparece no topo, vazia. Um pronto chamado "Podcast" pode existir no Limitador e
+   no Compressor ao mesmo tempo. "Volume e balanço" não tem Meus prontos.
+10. **Nome do pronto no resumo:** com Podcast em uso, a linha do Compressor na aba Efeitos mostra
+    "3 bandas · Podcast" (em vez de "Personalizado") e o bloco do Início mostra "Podcast".
+11. Feche e abra o app (ou instale o APK por cima): os prontos continuam lá.
+12. Os presets da aba **EQ** não mudaram: continuam salvando o som inteiro.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

@@ -288,7 +288,7 @@ private fun EffectTile(e: Effect, eq: EqSettings, modifier: Modifier, onClick: (
         }
         Spacer(Modifier.height(6.dp))
         Text(e.short, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-        Text(e.tileValue(eq), style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
+        Text(e.tileValue(eq, rememberActiveMine(e, eq)), style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
     }
 }
 
