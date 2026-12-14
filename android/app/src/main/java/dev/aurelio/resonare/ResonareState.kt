@@ -160,6 +160,17 @@ object ResonareState {
     @Volatile
     var tubeInputPeak: Float = 0f
 
+    /** Pico na entrada do gravador de fita (linear, 0 = desligado). Escrito pelo thread de áudio. */
+    @Volatile
+    var tapeInputPeak: Float = 0f
+
+    /**
+     * Harmônicos criados agora por cada banda da saturação na curva (dBFS,
+     * -100 = nada), na ordem de EqSettings.saturatedBands. Escrito pelo
+     * thread de áudio; a tela só lê.
+     */
+    val eqSaturationDb = FloatArray(dev.aurelio.resonare.audio.CaptureProcessor.SATURATION_BANDS) { -100f }
+
     /** Extensão de espectro: corte detectado na música (Hz, 0 = nenhum) e onde começa agora (Hz). */
     @Volatile
     var spectrumCutoffHz: Float = 0f

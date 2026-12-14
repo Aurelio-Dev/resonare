@@ -200,11 +200,18 @@ internal fun PresetBar(
                 }
                 FactoryPresets.Group.entries.forEach { group ->
                     GroupLabel("Do app · ${group.label}", Modifier.padding(top = 8.dp))
+                    if (group == FactoryPresets.Group.SATURATION) {
+                        Text(
+                            "Trocam o EQ para o paramétrico e ligam a saturação na curva. A saturação só toca no modo captura.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Rc.muted,
+                        )
+                    }
                     FactoryPresets.ALL.filter { it.group == group }.forEach { p ->
                         FactoryRow(p, isActive = active == null && factory?.id == p.id, enabled = true) {
                             scope.launch {
                                 // Rápido depois da primeira vez (fica guardado); fora da tela por via das dúvidas.
-                                withContext(Dispatchers.Default) { FactoryPresets.graphic(p, ResonareState.eq.value.graphic.layout) }
+                                if (!p.saturated) withContext(Dispatchers.Default) { FactoryPresets.graphic(p, ResonareState.eq.value.graphic.layout) }
                                 updateEq { FactoryPresets.apply(p, it) }
                             }
                         }

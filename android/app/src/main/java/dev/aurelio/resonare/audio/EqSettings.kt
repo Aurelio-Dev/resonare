@@ -10,7 +10,8 @@ package dev.aurelio.resonare.audio
  * configuração alimenta o modo sessão (DynamicsProcessing) e o modo captura
  * (núcleo C++). EQ dinâmico, grave psicoacústico, imagem estéreo, EQ espacial, convolver,
  * surround, crossfeed, volume uniforme, os quatro do pacote Viper (válvula,
- * extensão de espectro, compressor FET e reverb), o brilho do clarity e o grave
+ * extensão de espectro, compressor FET e reverb), a saturação na curva do
+ * EQ, o gravador de fita, o brilho do clarity e o grave
  * virtual/proteção do alto-falante só existem no modo captura; realce de
  * diálogo e modo jogo têm no modo sessão só a parte que é EQ fixo.
  *
@@ -23,12 +24,15 @@ data class EqSettings(
     val eqMode: EqMode = EqMode.GRAPHIC,
     val graphic: GraphicEq = GraphicEq(),
     val parametric: ParametricEq = ParametricEq(),
+    /** Saturação na curva (ajustes gerais; quanto e o tipo ficam em cada banda do paramétrico). */
+    val eqSaturation: EqSaturationSettings = EqSaturationSettings(),
     val dynamicEq: DynamicEqSettings = DynamicEqSettings(),
     val bass: BassSettings = BassSettings(),
     val psychoBass: PsychoBassSettings = PsychoBassSettings(),
     val clarity: ClaritySettings = ClaritySettings(),
     val spectrumExtension: SpectrumExtensionSettings = SpectrumExtensionSettings(),
     val tube: TubeSettings = TubeSettings(),
+    val tape: TapeSettings = TapeSettings(),
     val dialogue: DialogueSettings = DialogueSettings(),
     val gameMode: GameModeSettings = GameModeSettings(),
     val stereoImage: StereoImageSettings = StereoImageSettings(),
@@ -83,6 +87,14 @@ data class EqSettings(
     }
 
     fun correctionBands(): List<EqBand> = correction?.takeIf { it.enabled }?.bands().orEmpty()
+
+    /**
+     * Bandas com saturação que valem agora: só no paramétrico, com a chave da
+     * "Saturação na curva" ligada, banda ligada e quantidade acima de zero.
+     */
+    fun saturatedBands(): List<ParametricBand> =
+        if (eqMode != EqMode.PARAMETRIC || !eqSaturation.enabled) emptyList()
+        else parametric.bands.filter { it.enabled && it.saturation > 0f }
 
     /** Pré-amplificação total: a do usuário mais a da correção do fone e a do perfil auditivo (se ligados). */
     fun totalPreampDb(): Float =
@@ -219,6 +231,8 @@ data class GraphicEq(
 
 /**
  * Uma banda do EQ paramétrico. [enabled] = false deixa a banda guardada, mas sem efeito.
+ * [saturation]/[saturationKind]: saturação harmônica só na faixa da banda
+ * ("Saturação na curva", ajustes gerais em [EqSaturationSettings]).
  * [slopeDbPerOct] só vale no passa-baixa e no passa-alta: 12 (um filtro) ou
  * 24 dB/oitava (dois em série, Butterworth de 4ª ordem).
  */
@@ -229,6 +243,9 @@ data class ParametricBand(
     val gainDb: Float = 0f,
     val q: Float = 1f,
     val slopeDbPerOct: Int = 12,
+    /** Saturação só na faixa desta banda, de 0 a 1 (vale mesmo com ganho 0 dB). Só no modo captura. */
+    val saturation: Float = 0f,
+    val saturationKind: SaturationKind = SaturationKind.TUBE,
 ) {
     /** O filtro principal (o único, menos no corte de 24 dB/oitava: veja [toEqBands]). */
     fun toEqBand() = EqBand(type, frequencyHz.toDouble(), gainDb.toDouble(), q.toDouble())

@@ -48,6 +48,8 @@ internal class Palette(
     val muted: Color,
     val warn: Color,
     val error: Color,
+    /** Saturação harmônica (zona na curva do EQ, gravador de fita). */
+    val saturation: Color,
 )
 
 /** Tema escuro, no estilo do Wavelet/Poweramp. */
@@ -63,6 +65,7 @@ private val StandardPalette = Palette(
     muted = Color(0xFF9AA0AE),
     warn = Color(0xFFFFB454),
     error = Color(0xFFFF6B6B),
+    saturation = Color(0xFFFF7A45),
 )
 
 /** Display VFD de som automotivo: fósforo ciano sobre preto, âmbar nos picos. */
@@ -78,6 +81,7 @@ private val RetroPalette = Palette(
     muted = Color(0xFF4BB3C2),
     warn = Color(0xFFFF5D4D),
     error = Color(0xFFFF5D4D),
+    saturation = Color(0xFFFF801F),
 )
 
 /**
@@ -101,6 +105,7 @@ internal object Rc {
     val muted get() = p.muted
     val warn get() = p.warn
     val error get() = p.error
+    val saturation get() = p.saturation
 
     // ----- peças cromadas do tema Retrô
 

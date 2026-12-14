@@ -142,7 +142,11 @@ enum Effect : int {
     kFetEnabled, kFetThreshold, kFetRatio, kFetAll, kFetKnee, kFetAutoKnee, kFetAttack, kFetAutoAttack,
     kFetRelease, kFetAutoRelease, kFetMakeup, kFetAutoGain, kFetDetection, kFetNoClip, kFetMix,
     kVerbEnabled, kVerbRoom, kVerbAmount, kVerbDamping, kVerbWidth, kVerbPreDelay, kVerbDry, kVerbLowCut, kVerbHighCut,
-    kEffectCount,
+    kTubeDensity, kTubeAir,
+    kTapeEnabled, kTapeDrive, kTapeSpeed, kTapeMix, kTapeBump, kTapeTreble, kTapeWow, kTapeHiss, kTapeAutoGain,
+    kSatEnabled, kSatCount, kSatDose, kSatMix, kSatAutoGain, kSatOversampling, kSatCharacter, kSatBeforeGain,
+    kSatBands,  // EqSaturation::kMaxBands x (tipo, freq, Q, ganho, quantidade, válvula 0/fita 1)
+    kEffectCount = kSatBands + 6 * static_cast<int>(resonare::EqSaturation::kMaxBands),
 };
 
 // Válvula a partir do vetor de efeitos (também usado pelo medidor de harmônicos).
@@ -150,11 +154,52 @@ static void fillTube(const double* fx, resonare::TubeParams& t) {
     t.enabled = fx[kTubeEnabled] != 0.0;
     t.drive = fx[kTubeDrive];
     const int c = static_cast<int>(fx[kTubeCharacter]);
-    t.character = (c >= 0 && c <= 2) ? static_cast<resonare::TubeCharacter>(c) : resonare::TubeCharacter::Warm;
+    t.character = (c >= 0 && c <= 3) ? static_cast<resonare::TubeCharacter>(c) : resonare::TubeCharacter::Warm;
     t.mix = fx[kTubeMix];
     t.bias = fx[kTubeBias];
     t.toneDb = fx[kTubeTone];
     t.autoGain = fx[kTubeAutoGain] != 0.0;
+    t.density = fx[kTubeDensity];
+    t.air = fx[kTubeAir];
+}
+
+// Gravador de fita a partir do vetor de efeitos (também usado pelo medidor).
+static void fillTape(const double* fx, resonare::TapeParams& t) {
+    t.enabled = fx[kTapeEnabled] != 0.0;
+    t.drive = fx[kTapeDrive];
+    const int sp = static_cast<int>(fx[kTapeSpeed]);
+    t.speed = (sp >= 0 && sp <= 2) ? static_cast<resonare::TapeSpeed>(sp) : resonare::TapeSpeed::Medium;
+    t.mix = fx[kTapeMix];
+    t.bump = fx[kTapeBump];
+    t.treble = fx[kTapeTreble];
+    t.wow = fx[kTapeWow];
+    t.hiss = fx[kTapeHiss];
+    t.autoGain = fx[kTapeAutoGain] != 0.0;
+}
+
+// Saturação por banda do EQ.
+static void fillEqSaturation(const double* fx, resonare::EqSaturationParams& s) {
+    constexpr std::size_t kMax = resonare::EqSaturation::kMaxBands;
+    s.enabled = fx[kSatEnabled] != 0.0;
+    s.bandCount = static_cast<std::size_t>(std::clamp(fx[kSatCount], 0.0, static_cast<double>(kMax)));
+    s.dose = fx[kSatDose];
+    s.mix = fx[kSatMix];
+    s.autoGain = fx[kSatAutoGain] != 0.0;
+    s.oversampling = fx[kSatOversampling] >= 4.0 ? 4 : 2;
+    s.character = fx[kSatCharacter];
+    s.beforeGain = fx[kSatBeforeGain] != 0.0;
+    for (std::size_t b = 0; b < kMax; ++b) {
+        const double* d = fx + kSatBands + 6 * b;
+        resonare::EqSaturationBand& band = s.bands[b];
+        const int t = static_cast<int>(d[0]);
+        band.type = (t >= 0 && t <= static_cast<int>(resonare::FilterType::HighPass)) ? static_cast<resonare::FilterType>(t)
+                                                                                    : resonare::FilterType::Peaking;
+        band.frequencyHz = d[1];
+        band.q = d[2];
+        band.gainDb = d[3];
+        band.amount = d[4];
+        band.kind = d[5] != 0.0 ? resonare::SaturationKind::Tape : resonare::SaturationKind::Tube;
+    }
 }
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
@@ -281,6 +326,8 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         band.depth = d[4];
     }
     fillTube(fx, m.tube);
+    fillTape(fx, m.tape);
+    fillEqSaturation(fx, m.eqSaturation);
     m.spectrumExtension.enabled = fx[kExtEnabled] != 0.0;
     m.spectrumExtension.autoStart = fx[kExtAuto] != 0.0;
     m.spectrumExtension.startHz = fx[kExtStart];
@@ -426,11 +473,13 @@ Java_dev_aurelio_resonare_audio_SofaNative_nativeInspect(JNIEnv* env, jclass, jb
 // em dB, [volume medido pelo nivelador (LUFS), atividade do diálogo (0 a 1),
 // modo jogo: passos, graves, sons baixos (dB), pico na entrada da válvula
 // (linear), corte detectado e início da extensão de espectro (Hz), compressor
-// FET: redução (dB), picos de entrada e saída (dBFS)].
+// FET: redução (dB), picos de entrada e saída (dBFS), pico na entrada da
+// fita (linear), harmônicos criados por banda da saturação do EQ (dBFS, 16)].
 JNIEXPORT void JNICALL
 Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
     constexpr jsize kDyn = 7 + static_cast<jsize>(resonare::DynamicEq::kMaxBands);
-    constexpr jsize kMeters = kDyn + 11;
+    constexpr jsize kSat = static_cast<jsize>(resonare::EqSaturation::kMaxBands);
+    constexpr jsize kMeters = kDyn + 12 + kSat;
     CaptureProcessor* p = fromHandle(handle);
     if (!p || !out || env->GetArrayLength(out) < kMeters) return;
     jfloat m[kMeters] = {p->engine.limiterGainReductionDb(), p->engine.levelerGainDb(),
@@ -449,6 +498,8 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeMeters(JNIEnv* env, jobje
     m[kDyn + 8] = p->engine.fetReductionDb();
     m[kDyn + 9] = p->engine.fetInputDb();
     m[kDyn + 10] = p->engine.fetOutputDb();
+    m[kDyn + 11] = p->engine.tapeInputPeak();
+    for (jsize b = 0; b < kSat; ++b) m[kDyn + 12 + b] = p->engine.eqSaturationDb(static_cast<std::size_t>(b));
     env->SetFloatArrayRegion(out, 0, kMeters, m);
 }
 
@@ -470,6 +521,21 @@ Java_dev_aurelio_resonare_audio_TubeMeter_nativeHarmonics(JNIEnv* env, jobject, 
     jfloat o[resonare::TubeSimulator::kMeterHarmonics];
     for (std::size_t i = 0; i < h.size(); ++i) o[i] = static_cast<jfloat>(h[i]);
     env->SetFloatArrayRegion(out, 0, static_cast<jsize>(h.size()), o);
+}
+
+// Qualquer thread (conta pura). Medidor da fita: [compressão (dB, <= 0),
+// harmônicos (dB em relação à fundamental)] para um seno de pico amplitude.
+JNIEXPORT void JNICALL
+Java_dev_aurelio_resonare_audio_TubeMeter_nativeTape(JNIEnv* env, jobject, jdoubleArray effects, jdouble amplitude,
+                                                     jfloatArray out) {
+    if (!effects || !out || env->GetArrayLength(effects) < kEffectCount || env->GetArrayLength(out) < 2) return;
+    double fx[kEffectCount];
+    env->GetDoubleArrayRegion(effects, 0, kEffectCount, fx);
+    resonare::TapeParams t;
+    fillTape(fx, t);
+    const auto m = resonare::TapeMachine::meter(t, amplitude);
+    const jfloat o[2] = {static_cast<jfloat>(m.compressionDb), static_cast<jfloat>(m.harmonicsDb)};
+    env->SetFloatArrayRegion(out, 0, 2, o);
 }
 
 // Liga/desliga a gravação do analisador de espectro (qualquer thread).

@@ -9,6 +9,7 @@ import dev.aurelio.resonare.audio.GraphicLayout
 import dev.aurelio.resonare.audio.LevelerWindow
 import dev.aurelio.resonare.audio.SpatialRoom
 import dev.aurelio.resonare.audio.SurroundSource
+import dev.aurelio.resonare.audio.TapeSpeed
 import dev.aurelio.resonare.audio.TubeCharacter
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -48,6 +49,7 @@ class EffectPresetsTest {
             spectrumExtension = d.spectrumExtension.copy(enabled = true, autoStart = false, startHz = 9000f),
             fetCompressor = d.fetCompressor.copy(enabled = true, thresholdDb = -30f, ratio = 8f, autoAttack = true),
             reverb = d.reverb.copy(enabled = true, roomSize = 0.8f, preDelayMs = 30f),
+            tape = d.tape.copy(enabled = true, drive = 0.6f, speed = TapeSpeed.SLOW, wow = 0.3f),
         )
     }
 

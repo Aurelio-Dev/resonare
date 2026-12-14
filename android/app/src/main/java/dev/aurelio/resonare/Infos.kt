@@ -163,12 +163,53 @@ internal object Infos {
             "O medidor da janela mostra quanto de cada harmônico a válvula está criando agora, com a música que está tocando.",
         points = listOf(
             "Calor" to "Quanto a válvula é empurrada. Mais calor = mais harmônicos e picos mais redondos.",
-            "Caráter" to "Macio: discreto. Quente: mais pares (a oitava), o som de válvula clássico. Rasgado: mais ímpares, com pegada de guitarra.",
+            "Caráter" to "Macio: discreto. Quente: mais pares (a oitava), o som de válvula clássico. Rasgado: mais ímpares, com pegada de guitarra. " +
+                "Duplo: duas válvulas em série, como nos aparelhos de masterização: o Calor empurra a 1ª, a Densidade a 2ª e o Ar dá um brilho suave acima de 10 kHz.",
             "Mistura" to "Quanto do som com válvula entra junto do original. Abaixo de 100%, o original continua firme e só ganha o calor por baixo.",
             "Avançado" to "Viés (mais ou menos pares que o caráter), tom (agudos depois da válvula) e volume automático (mantém o volume com qualquer calor).",
         ),
         where = listOf(captureYes, sessionNo("Não existe no modo sessão: criar harmônicos não é um EQ")),
         tip = "Comece pelo pronto \"Quente\" e segure \"ouvir sem este efeito\" para comparar. Se o som cansar, abaixe o calor ou a mistura.",
+    )
+
+    val TAPE = InfoContent(
+        title = "Gravador de fita",
+        icon = RIcons.Tape,
+        body = "Imita passar a música por um gravador de fita de estúdio. A fita arredonda os picos com uma compressão " +
+            "suave (a \"cola\"), cria harmônicos ímpares discretos, incha um pouco o grave e deixa o agudo mais macio. " +
+            "É o som \"analógico\" de muitos discos antigos.\n\n" +
+            "O gráfico mostra a cor da fita na velocidade escolhida; os medidores mostram quanto ela está comprimindo e " +
+            "quanto de harmônico está criando agora, com a música que está tocando.",
+        points = listOf(
+            "Saturação" to "Quanto a fita é empurrada. Mais saturação = picos mais redondos e mais harmônicos.",
+            "Velocidade" to "19 cm/s: grave mais gordo e agudo mais macio (cassete). 38 cm/s: o meio-termo de estúdio. 76 cm/s: mais limpa e aberta.",
+            "Mistura" to "Quanto do som com fita entra junto do original.",
+            "Avançado" to "Grave encorpado (o inchaço do grave), agudo, oscilação (wow e flutter, a variação de velocidade da fita), " +
+                "chiado (só aparece com música tocando) e volume automático.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: saturar e oscilar não é um EQ")),
+        tip = "Comece pelo pronto \"Fita 38 padrão\". Para dar só uma \"cola\" sem mudar o caráter, use \"Cola da mix\".",
+    )
+
+    val EQ_SATURATION = InfoContent(
+        title = "Saturação na curva",
+        icon = RIcons.Saturation,
+        body = "Cada banda do EQ paramétrico pode ter saturação só na faixa dela, como se só aquele pedaço do som passasse " +
+            "por uma válvula ou por uma fita. Dá para esquentar só o grave, dar corpo só à voz ou brilho só aos agudos, sem " +
+            "sujar o resto. Funciona mesmo com a banda em 0 dB: aí ela só satura, sem mudar o volume da faixa.\n\n" +
+            "Na curva, a zona laranja mostra onde há saturação (mais alta = mais saturação) e os tracinhos mostram onde " +
+            "nascem os harmônicos (2x, 3x e 4x a frequência da banda).",
+        points = listOf(
+            "Válvula" to "Harmônicos pares: calor e corpo.",
+            "Fita" to "Harmônicos ímpares e compressão suave: arredonda os picos e \"cola\" a faixa.",
+            "Dose geral" to "Multiplica a saturação de todas as bandas de uma vez (até 150%). Em 0% desliga sem perder o que foi ajustado.",
+            "Mistura" to "Quanto do som saturado entra junto do original.",
+            "Compensar volume" to "Mantém o volume parecido quando a saturação sobe.",
+            "Avançado" to "Qualidade (sobreamostragem 2x ou 4x: 4x tem menos ruído nos agudos e gasta mais bateria), harmônicos " +
+                "pares e ímpares e se a saturação vem antes ou depois do ganho da banda.",
+        ),
+        where = listOf(captureYes, sessionNo("No modo sessão a curva do EQ continua valendo, mas sem a saturação")),
+        tip = "Só no EQ paramétrico. Fica salva junto com o preset do EQ. Comece com 30% a 50% numa banda e compare segurando \"ouvir sem\".",
     )
 
     val SPECTRUM_EXTENSION = InfoContent(

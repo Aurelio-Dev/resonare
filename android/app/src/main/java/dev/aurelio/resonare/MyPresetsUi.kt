@@ -53,6 +53,7 @@ import dev.aurelio.resonare.audio.FetCompressorSettings
 import dev.aurelio.resonare.audio.ReverbSettings
 import dev.aurelio.resonare.audio.SpatialEqSettings
 import dev.aurelio.resonare.audio.SpectrumExtensionSettings
+import dev.aurelio.resonare.audio.TapeSettings
 import dev.aurelio.resonare.audio.TubeSettings
 import dev.aurelio.resonare.settings.EffectKind
 import dev.aurelio.resonare.settings.EffectPreset
@@ -79,6 +80,7 @@ internal val Effect.kind: EffectKind?
         Effect.SPATIAL_EQ -> EffectKind.SPATIAL_EQ
         Effect.SPEAKER -> EffectKind.SPEAKER
         Effect.TUBE -> EffectKind.TUBE
+        Effect.TAPE -> EffectKind.TAPE
         Effect.SPECTRUM_EXTENSION -> EffectKind.SPECTRUM_EXTENSION
         Effect.FET_COMPRESSOR -> EffectKind.FET_COMPRESSOR
         Effect.REVERB -> EffectKind.REVERB
@@ -117,6 +119,10 @@ private val TUBE_APP_PRESETS = TubeSettings.PRESETS.map { p ->
     AppPreset(p.label, p.group, p.about, isActive = { it.tube.preset() == p }, apply = { it.copy(tube = it.tube.withPreset(p)) })
 }
 
+private val TAPE_APP_PRESETS = TapeSettings.PRESETS.map { p ->
+    AppPreset(p.label, p.group, p.about, isActive = { it.tape.preset() == p }, apply = { it.copy(tape = it.tape.withPreset(p)) })
+}
+
 private val SPECTRUM_APP_PRESETS = SpectrumExtensionSettings.PRESETS.map { p ->
     AppPreset(
         p.label, p.group, p.about,
@@ -143,6 +149,7 @@ internal val Effect.appPresets: List<AppPreset>
         Effect.DYNAMIC_EQ -> DYNAMIC_APP_PRESETS
         Effect.SPATIAL_EQ -> SPATIAL_APP_PRESETS
         Effect.TUBE -> TUBE_APP_PRESETS
+        Effect.TAPE -> TAPE_APP_PRESETS
         Effect.SPECTRUM_EXTENSION -> SPECTRUM_APP_PRESETS
         Effect.FET_COMPRESSOR -> FET_APP_PRESETS
         Effect.REVERB -> REVERB_APP_PRESETS

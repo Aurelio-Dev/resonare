@@ -16,6 +16,19 @@ object TubeMeter {
         return out
     }
 
+    /**
+     * Medidor da janela do gravador de fita: [compressão dos picos (dB, <= 0),
+     * harmônicos somados (dB em relação à fundamental; -120 = nada)].
+     */
+    fun tape(settings: EqSettings, amplitude: Float): FloatArray {
+        val out = floatArrayOf(0f, -120f)
+        nativeTape(CaptureProcessor.effects(settings), amplitude.toDouble(), out)
+        return out
+    }
+
+    @JvmStatic
+    private external fun nativeTape(effects: DoubleArray, amplitude: Double, out: FloatArray)
+
     @JvmStatic
     private external fun nativeHarmonics(effects: DoubleArray, amplitude: Double, out: FloatArray)
 

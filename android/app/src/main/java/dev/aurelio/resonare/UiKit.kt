@@ -495,15 +495,22 @@ internal fun IconSquare(icon: ImageVector, description: String, size: Dp = 52.dp
 }
 
 @Composable
-internal fun ChipButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ChipButton(label: String, selected: Boolean, modifier: Modifier = Modifier, dot: Color? = null, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = if (selected) Rc.accent else Rc.surface2, modifier = modifier) {
-        Text(
-            label,
+        Row(
             Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) Rc.bg else Rc.text,
-            textAlign = TextAlign.Center,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Rc.bg else Rc.text,
+                textAlign = TextAlign.Center,
+            )
+            // Ponto de cor (ex.: banda do EQ com saturação).
+            if (dot != null) Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+        }
     }
 }
 

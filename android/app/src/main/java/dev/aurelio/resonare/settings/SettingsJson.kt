@@ -16,6 +16,10 @@ import dev.aurelio.resonare.audio.PsychoBassSettings
 import dev.aurelio.resonare.audio.ReverbSettings
 import dev.aurelio.resonare.audio.SpectrumExtensionSettings
 import dev.aurelio.resonare.audio.TubeCharacter
+import dev.aurelio.resonare.audio.EqSaturationSettings
+import dev.aurelio.resonare.audio.SaturationKind
+import dev.aurelio.resonare.audio.TapeSettings
+import dev.aurelio.resonare.audio.TapeSpeed
 import dev.aurelio.resonare.audio.TubeSettings
 import dev.aurelio.resonare.audio.SpatialBandSettings
 import dev.aurelio.resonare.audio.SpatialEqSettings
@@ -77,6 +81,16 @@ object SettingsJson {
                 })
             })
             put("parametric", bandsToJson(s.parametric.bands))
+            put("saturation", JSONObject().apply {
+                val es = s.eqSaturation
+                put("enabled", es.enabled)
+                put("dose", es.dose.toDouble())
+                put("mix", es.mix.toDouble())
+                put("autoGain", es.autoGain)
+                put("oversampling", es.oversampling)
+                put("character", es.character.toDouble())
+                put("beforeGain", es.beforeGain)
+            })
         })
         put("bass", JSONObject().apply {
             put("enabled", s.bass.enabled)
@@ -117,6 +131,20 @@ object SettingsJson {
             put("mix", t.mix.toDouble())
             put("bias", t.bias.toDouble())
             put("toneDb", t.toneDb.toDouble())
+            put("autoGain", t.autoGain)
+            put("density", t.density.toDouble())
+            put("air", t.air.toDouble())
+        })
+        put("tape", JSONObject().apply {
+            val t = s.tape
+            put("enabled", t.enabled)
+            put("drive", t.drive.toDouble())
+            put("speed", t.speed.name.lowercase())
+            put("mix", t.mix.toDouble())
+            put("bump", t.bump.toDouble())
+            put("treble", t.treble.toDouble())
+            put("wow", t.wow.toDouble())
+            put("hiss", t.hiss.toDouble())
             put("autoGain", t.autoGain)
         })
         put("spectrumExtension", JSONObject().apply {
@@ -333,6 +361,10 @@ object SettingsJson {
                 put("gainDb", b.gainDb.toDouble())
                 put("q", b.q.toDouble())
                 if (b.slopeDbPerOct != 12) put("slope", b.slopeDbPerOct)
+                if (b.saturation > 0f) {
+                    put("saturation", b.saturation.toDouble())
+                    put("saturationKind", b.saturationKind.name.lowercase())
+                }
             })
         }
     }
@@ -352,6 +384,10 @@ object SettingsJson {
                 q = b.float("q", 1f).clamp(ParametricEq.MIN_Q, ParametricEq.MAX_Q),
                 // Até o app 0.16 não existia: tudo era 12 dB/oitava.
                 slopeDbPerOct = if (b.optInt("slope", 12) >= 24) 24 else 12,
+                // Até o app 0.26 não existia: sem saturação.
+                saturation = b.float("saturation", 0f).clamp(0f, 1f),
+                saturationKind = SaturationKind.entries.firstOrNull { it.name.lowercase() == b.optString("saturationKind") }
+                    ?: SaturationKind.TUBE,
             )
         }
         return list
@@ -379,6 +415,7 @@ object SettingsJson {
         var eqMode = d.eqMode
         var graphic = d.graphic
         var parametric = d.parametric
+        var eqSaturation = d.eqSaturation
         when (val eq = o.opt("eq")) {
             // Formato 1 (app até 0.7.0): lista com as 5 bandas fixas. Vira a
             // disposição "5 (clássico)", com os mesmos filtros: o som não muda.
@@ -395,6 +432,18 @@ object SettingsJson {
                 }
                 eq.optJSONArray("parametric")?.let { arr ->
                     parametric = ParametricEq(bandsFromJson(arr, ParametricEq.MAX_BANDS))
+                }
+                eq.optJSONObject("saturation")?.let { v ->
+                    val sd = d.eqSaturation
+                    eqSaturation = EqSaturationSettings(
+                        enabled = v.bool("enabled", sd.enabled),
+                        dose = v.float("dose", sd.dose).clamp(0f, EqSaturationSettings.MAX_DOSE),
+                        mix = v.float("mix", sd.mix).clamp(0f, 1f),
+                        autoGain = v.bool("autoGain", sd.autoGain),
+                        oversampling = if (v.optInt("oversampling", sd.oversampling) >= 4) 4 else 2,
+                        character = v.float("character", sd.character).clamp(-1f, 1f),
+                        beforeGain = v.bool("beforeGain", sd.beforeGain),
+                    )
                 }
             }
         }
@@ -490,6 +539,23 @@ object SettingsJson {
                 mix = v.float("mix", td.mix).clamp(0f, 1f),
                 bias = v.float("bias", td.bias).clamp(-1f, 1f),
                 toneDb = v.float("toneDb", td.toneDb).clamp(TubeSettings.MIN_TONE_DB, TubeSettings.MAX_TONE_DB),
+                autoGain = v.bool("autoGain", td.autoGain),
+                density = v.float("density", td.density).clamp(0f, 1f),
+                air = v.float("air", td.air).clamp(0f, 1f),
+            )
+        }
+
+        val tape = o.optJSONObject("tape").let { v ->
+            val td = d.tape
+            TapeSettings(
+                enabled = v.bool("enabled", td.enabled),
+                drive = v.float("drive", td.drive).clamp(0f, 1f),
+                speed = TapeSpeed.entries.firstOrNull { it.name.lowercase() == v?.optString("speed") } ?: td.speed,
+                mix = v.float("mix", td.mix).clamp(0f, 1f),
+                bump = v.float("bump", td.bump).clamp(0f, TapeSettings.MAX_BUMP),
+                treble = v.float("treble", td.treble).clamp(-1f, 1f),
+                wow = v.float("wow", td.wow).clamp(0f, 1f),
+                hiss = v.float("hiss", td.hiss).clamp(0f, 1f),
                 autoGain = v.bool("autoGain", td.autoGain),
             )
         }
@@ -713,12 +779,14 @@ object SettingsJson {
             eqMode = eqMode,
             graphic = graphic,
             parametric = parametric,
+            eqSaturation = eqSaturation,
             dynamicEq = dynamicEq,
             bass = bass,
             psychoBass = psychoBass,
             clarity = clarity,
             spectrumExtension = spectrumExtension,
             tube = tube,
+            tape = tape,
             dialogue = dialogue,
             gameMode = gameMode,
             stereoImage = stereoImage,

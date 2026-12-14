@@ -1450,6 +1450,55 @@ Os quatro só funcionam no **modo captura**, com música tocando (de preferênci
 10. **Bateria e calor:** com os quatro ligados por uns 10 minutos, o som não falha e o celular não
     esquenta mais que o normal. Repita 2, 4 e 6 no tema **Retrô**.
 
+## 27. Saturação na curva do EQ, gravador de fita e válvula Duplo (app 0.27.0)
+
+Tudo isso só funciona no **modo captura**, com música tocando (de preferência num fone).
+
+1. **Saturação numa banda:** na aba **EQ**, escolha **Paramétrico**. Toque na banda 1 (grave). Embaixo
+   do Q aparece **Saturação**: suba para 50% e escolha **Fita**. Na curva aparece uma zona laranja no
+   grave, tracinhos nos harmônicos (2x, 3x e 4x a frequência) e um anel no ponto da banda; o chip da
+   banda ganha um ponto laranja. O grave fica mais encorpado e redondo, sem mudar o resto. Troque para
+   **Válvula**: mais calor. Volte para 0%: a zona some. Funciona mesmo com o ganho da banda em 0 dB.
+2. **Linha Saturação na curva:** logo abaixo do editor do paramétrico aparece a linha
+   **Saturação na curva** com chave e resumo ("1 banda · dose 100%"). Desligue a chave: a zona laranja
+   some e o som volta ao normal (a banda guarda os 50%). Ligue de novo.
+3. **Janela:** toque na linha. O quadro **Harmônicos criados agora** mostra um medidor por banda com
+   saturação, que mexe com a música. **Dose geral** em 150% satura mais tudo; em 0% desliga sem perder
+   o que foi ajustado. **Mistura** em 0% = som original. **Compensar volume** desligado = a faixa
+   saturada fica um pouco mais alta. No **Avançado**: **Qualidade 4x**, **Harmônicos** (pares ou
+   ímpares) e **Saturar antes do ganho da banda**: com ele ligado, subir o ganho da banda não satura
+   mais. O ⓘ explica tudo.
+4. **Só no paramétrico:** volte para **Gráfico**: a linha some e a saturação para de tocar. Volte para o
+   paramétrico: ela volta.
+5. **Predefinições com saturação:** abra os presets (Meus presets) e desça até **Do app · Com
+   saturação**: **Grave de fita**, **Voz quente**, **Analógico suave**, **Brilho de válvula** e
+   **Lo-fi quente**. Estando no Gráfico, tocar numa delas troca para o **Paramétrico**, liga a saturação
+   na curva e mostra as zonas laranja certas (ex.: Voz quente = válvula perto de 3 kHz). O ✓ acompanha;
+   mexer na saturação de uma banda tira o ✓.
+6. **Gravador de fita:** na aba **Efeitos**, em **Tom**, depois do Simulador de válvula, está o
+   **Gravador de fita** (a contagem no topo agora é "de 19"). Ligue. O gráfico **Cor da fita** mostra o
+   grave levemente inchado e o agudo caindo; troque a **Velocidade** (19, 38 e 76 cm/s): a curva muda
+   (19 = grave mais gordo e agudo mais macio; 76 = mais aberta). O quadro **A fita agora** mostra
+   **Compressão** e **Harmônicos** mexendo com a música; suba a **Saturação** e veja os dois subirem.
+   No **Avançado**: **Grave**, **Agudo**, **Oscilação** (a afinação balança de leve), **Chiado** (só
+   aparece com música tocando; em silêncio, nada) e **Volume automático**.
+7. **Prontos da fita:** a linha **Prontos** mostra "6 do app". Teste **Cassete**, **Lo-fi** e
+   **Cola da mix**: o ✓ acompanha e os controles mudam.
+8. **Válvula Duplo:** abra o **Simulador de válvula**. O **Caráter** agora tem **Duplo**: escolha e
+   aparecem **Densidade** e **Ar**. Mais densidade = mais cheio; mais ar = brilho suave nos agudos. A
+   linha **Prontos** mostra "8 do app", com **Duplo suave** e **Estúdio quente** no grupo "Dois
+   estágios".
+9. **Sem estalos:** com música, ligue/desligue a saturação na curva, o gravador de fita e a válvula
+   Duplo, e mexa rápido nos controles (inclusive a velocidade da fita): nada de estalo ou som sumindo.
+10. **Salvar e reabrir:** ajuste tudo, salve um preset do EQ (Salvar som atual), feche e abra o app:
+    a saturação de cada banda, a dose, a fita e a válvula voltam iguais. Aplique outro preset e volte
+    ao seu: a saturação volta junto.
+11. **Modo sessão (Spotify):** no Spotify a curva do EQ continua valendo, mas sem a saturação (a
+    janela avisa). Nada quebra.
+12. **Bateria e calor:** com saturação em 3 bandas (qualidade 4x) + fita + válvula Duplo por uns 10
+    minutos, o som não falha e o celular não esquenta mais que o normal. Repita 1, 3 e 6 no tema
+    **Retrô** (laranja mais vivo).
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
