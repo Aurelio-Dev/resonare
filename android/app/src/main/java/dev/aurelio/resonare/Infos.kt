@@ -118,6 +118,8 @@ internal object Infos {
             "mais bandas só fica mais fiel. O pré-amp desce o tanto do maior reforço da curva, para não distorcer: se achar mais baixo, " +
             "suba o volume do aparelho.\n\n" +
             "Quer uma versão sua? Aplique, ajuste por cima e toque em Salvar som atual (o nome sugerido é \"Meu Rock\", por exemplo).\n\n" +
+            "Segure um preset seu (ou toque em ⋮) para aplicar, salvar o som atual nele, renomear, exportar ou apagar. Apagou sem querer? " +
+            "Toque em Desfazer logo em seguida. As predefinições do app não se apagam.\n\n" +
             "Quer guardar só um efeito (por exemplo, só o compressor)? Use \"Meus prontos\" dentro da janela do efeito.",
     )
 

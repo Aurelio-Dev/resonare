@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.aurelio.resonare.audio.EqBand
@@ -218,9 +219,9 @@ private const val BLOCK_ROWS = 12
 
 /** A curva do EQ como display de blocos de som automotivo (cartão do preset, no Retrô). */
 @Composable
-internal fun EqBlocks(bands: List<EqBand>, modifier: Modifier = Modifier) {
+internal fun EqBlocks(bands: List<EqBand>, modifier: Modifier = Modifier, height: Dp = 72.dp) {
     val gains = remember(bands) { FloatArray(BLOCK_FREQS.size) { EqCurve.totalDb(bands, BLOCK_FREQS[it]).toFloat() } }
-    Canvas(modifier.fillMaxWidth().height(72.dp)) {
+    Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = 6.dp.toPx()
         val sg = 2.dp.toPx()
         val cols = gains.size

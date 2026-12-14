@@ -1311,6 +1311,51 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
 11. Volte para **Padrão** em Ajustes › Aparência › Tema: tudo volta como antes (fora os dois textos
     do item 1, que saíram nos dois temas).
 
+## 24. Início personalizável e apagar presets (app 0.24.0)
+
+1. **Entrar no modo de edição:** no Início, segure qualquer cartão (chave geral, Analisador,
+   Preset, Perfil ou Efeitos) por meio segundo. O celular vibra, o título vira **Editar Início**
+   e a barra de abas dá lugar a **Restaurar padrão** e **Pronto**. Segurar em cima de uma chave
+   ou de um chip também entra no modo de edição, sem ligar/desligar nada. Um toque curto continua
+   funcionando normal fora do modo de edição, e arrastar a tela continua rolando.
+2. **Contornos:** todos os cartões ganham a alça **⠿** no topo. O **Analisador** e o **Preset**
+   ficam com contorno aceso e um selo com o tamanho (Faixa, Médio...). Os outros ficam com
+   contorno tracejado (só se movem).
+3. **Mover:** arraste um cartão pela alça ⠿ (ou segure o cartão e arraste). Ele "levanta",
+   um tracejado mostra onde vai cair e os outros abrem espaço quando ele passa do meio do
+   vizinho. Solte para fixar. Teste levar o Preset para cima da chave geral e os Efeitos para o
+   topo.
+4. **Redimensionar:** a borda **acesa** (com seta) é para onde dá para aumentar; a **apagada**
+   só diminui. Puxe a borda de baixo do Analisador (Faixa → **Grande**: o desenho fica grande);
+   no Grande a borda de baixo apaga. Puxe a borda da direita para dentro (vira **Meia**: meia
+   largura). Tocar na borda também troca o tamanho. No Preset: Médio → **Alto** (curva maior) e
+   Meia.
+5. **Lado a lado:** deixe o Analisador e o Preset em **Meia** e um logo depois do outro: os dois
+   dividem a mesma linha, com a mesma altura.
+6. **Cartão Analisador:** no modo de edição, toque no Analisador. Abre a janela **Cartão
+   Analisador**: em **Mostrar**, troque entre Onda, Barras, Espectro, Ponteiros, Nível e Só o
+   nome (com música no modo captura, o cartão muda na hora, atrás da janela). **Som**: Depois do
+   Resonare / Antes. **Tamanho**: Meia / Faixa / Grande. **Ao tocar, abre**: Onde parei / Medir /
+   Visualizar (confira depois, fora da edição, tocando no cartão).
+7. **Cartão Preset e curva:** toque no Preset no modo de edição. **Atrás da curva**: Espectro ao
+   vivo / Nada. **O espectro mostra**: Antes / Depois / Os dois. **Desenho da curva**: Linha /
+   Blocos de LED (agora é essa opção que escolhe os blocos, nos dois temas). **Aviso**: Pisca e
+   some / Sempre / Nunca. **Tamanho**: Meia / Médio / Alto.
+8. **Pronto e Voltar:** toque em **Pronto** (ou no Voltar do celular) para sair. Feche e abra o
+   app: ordem, tamanhos e escolhas continuam. **Restaurar padrão** pergunta antes e volta tudo ao
+   Início de fábrica (o som não muda).
+9. **"● espectro ao vivo":** com o modo captura ligado e música tocando, abra o Início: o ponto
+   pulsa 3 vezes (cerca de 3 s) e o aviso some devagar, sem a curva pular. Vá para outra aba e
+   volte, abra e feche o Analisador, ou saia do app e volte: ele aparece e pulsa de novo. No
+   Retrô o ponto pisca (acende e apaga). Com **Sempre** ele fica parado; com **Nunca** não
+   aparece.
+10. **Apagar preset:** na aba **EQ**, abra a lista de presets. Segure um preset seu (ou toque no
+    **⋮**): abrem as opções **Aplicar**, **Salvar som atual neste preset**, **Renomear**,
+    **Exportar ou compartilhar** e **Apagar**. Toque em **Apagar**: ele some e aparece
+    **"Nome" apagado · Desfazer** por 6 s. Toque em **Desfazer**: volta no mesmo lugar. O botão
+    "Gerenciar" saiu. As predefinições do app (Rock, Pop...) não têm opções e não se apagam.
+11. Repita os itens 2 a 7 no tema **Retrô** (Ajustes › Aparência › Tema).
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

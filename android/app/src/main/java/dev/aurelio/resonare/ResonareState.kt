@@ -8,6 +8,7 @@ import dev.aurelio.resonare.settings.ContentDetection
 import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
 import dev.aurelio.resonare.settings.FileImport
+import dev.aurelio.resonare.settings.HomeLayout
 import dev.aurelio.resonare.settings.ImpulseEntry
 import dev.aurelio.resonare.settings.SofaEntry
 import dev.aurelio.resonare.settings.OutputDevice
@@ -219,6 +220,9 @@ object ResonareState {
     // ---- Analisador de espectro e A/B ----
     /** Preferências do analisador (salvas). */
     val analyzer = MutableStateFlow(AnalyzerPrefs())
+
+    /** Como o Início está montado (ordem, tamanhos, o que os cartões mostram; salvo). */
+    val home = MutableStateFlow(HomeLayout())
 
     /** Comparação A/B do EQ (não é salva). */
     val eqAb = MutableStateFlow(EqAb())

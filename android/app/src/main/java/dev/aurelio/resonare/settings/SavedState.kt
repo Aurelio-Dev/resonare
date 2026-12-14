@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * Tudo o que o usuário ajusta, junto: o som atual, a chave geral, modo sessão,
- * silenciar original, presets, prontos dos efeitos e perfis por saída. Fica no armazenamento
+ * silenciar original, presets, prontos dos efeitos e perfis por saída, além da aparência (tema e Início). Fica no armazenamento
  * interno do app, que sobrevive a fechar o app e a instalar um APK por cima.
  */
 data class SavedState(
@@ -25,6 +25,8 @@ data class SavedState(
     val analyzer: AnalyzerPrefs = AnalyzerPrefs(),
     /** Tema da interface ("padrao" ou "retro"). Só aparência. */
     val theme: String = "padrao",
+    /** Ordem, tamanhos e o que os cartões do Início mostram. Só aparência. */
+    val home: HomeLayout = HomeLayout(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -62,6 +64,7 @@ data class SavedState(
             appRules.forEach { (pkg, mode) -> put(pkg, mode?.id ?: KEEP) }
         })
         put("analyzer", analyzer.toJson())
+        put("home", home.toJson())
     }
 
     companion object {
@@ -141,6 +144,7 @@ data class SavedState(
                 },
                 analyzer = AnalyzerPrefs.fromJson(o.optJSONObject("analyzer")),
                 theme = o.optString("theme", d.theme),
+                home = HomeLayout.fromJson(o.optJSONObject("home")),
             )
         }
     }

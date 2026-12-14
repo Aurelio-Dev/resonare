@@ -1,6 +1,13 @@
 package dev.aurelio.resonare
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.key
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,10 +98,18 @@ internal fun PresetBar(
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var listing by remember { mutableStateOf(false) }
-    var managing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<UserPreset?>(null) }
-    var deleting by remember { mutableStateOf<UserPreset?>(null) }
-    var exporting by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf<UserPreset?>(null) }
+    // Exportar: todos (escolhe na janela) ou só um (das opções do preset).
+    var exporting by remember { mutableStateOf<List<UserPreset>?>(null) }
+    // Último apagado (com a posição na lista), para o "Desfazer".
+    var deleted by remember { mutableStateOf<Pair<UserPreset, Int>?>(null) }
+    LaunchedEffect(deleted) {
+        if (deleted != null) {
+            delay(UNDO_MS)
+            deleted = null
+        }
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
@@ -127,7 +142,7 @@ internal fun PresetBar(
 
     if (listing) {
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { listing = false; managing = false }, sheetState = state, containerColor = Rc.surface) {
+        ModalBottomSheet(onDismissRequest = { listing = false; deleted = null }, sheetState = state, containerColor = Rc.surface) {
             Column(
                 Modifier
                     .sheetMaxHeight()
@@ -137,12 +152,7 @@ internal fun PresetBar(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TitleInfo("Presets", Infos.PRESETS, Modifier.weight(1f))
-                    if (presets.isNotEmpty()) {
-                        TextButton(onClick = { managing = !managing }) { Text(if (managing) "Pronto" else "Gerenciar") }
-                    }
-                }
+                TitleInfo("Presets", Infos.PRESETS)
                 GroupLabel("Seus presets")
                 if (presets.isEmpty()) {
                     Text(
@@ -152,40 +162,46 @@ internal fun PresetBar(
                     )
                 }
                 presets.forEach { p ->
-                    val isActive = p.id == active?.id
+                    key(p.id) {
+                        UserPresetLine(
+                            preset = p,
+                            active = p.id == active?.id,
+                            onClick = { ResonareState.eq.value = Presets.apply(p, ResonareState.eq.value) },
+                            onOptions = { options = p },
+                        )
+                    }
+                }
+                deleted?.let { (p, index) ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isActive) Rc.accentSoft else Rc.surface2)
-                            .clickable(enabled = !managing) { ResonareState.eq.value = Presets.apply(p, ResonareState.eq.value) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .background(Rc.surface2)
+                            .padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            p.name,
+                            "\"${p.name}\" apagado",
                             Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isActive) Rc.accent else Rc.text,
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (managing) {
-                            TextButton(onClick = { renaming = p }) { Text("Renomear") }
-                            TextButton(onClick = { deleting = p }) { Text("Apagar", color = Rc.warn) }
-                        } else if (isActive) {
-                            Icon(RIcons.Check, "Tocando", tint = Rc.accent, modifier = Modifier.size(20.dp))
-                        }
+                        TextButton(onClick = {
+                            ResonareState.presets.update { Presets.restore(it, p, index) }
+                            deleted = null
+                        }) { Text("Desfazer", color = Rc.accent, fontWeight = FontWeight.SemiBold) }
                     }
                 }
                 PrimaryButton("Salvar som atual", Modifier.fillMaxWidth()) { saving = true }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SoftButton("Importar", Modifier.weight(1f)) { listing = false; onImport() }
-                    SoftButton("Exportar", Modifier.weight(1f), enabled = presets.isNotEmpty()) { exporting = true }
+                    SoftButton("Exportar", Modifier.weight(1f), enabled = presets.isNotEmpty()) { exporting = presets }
                 }
                 FactoryPresets.Group.entries.forEach { group ->
                     GroupLabel("Do app · ${group.label}", Modifier.padding(top = 8.dp))
                     FactoryPresets.ALL.filter { it.group == group }.forEach { p ->
-                        FactoryRow(p, isActive = active == null && factory?.id == p.id, enabled = !managing) {
+                        FactoryRow(p, isActive = active == null && factory?.id == p.id, enabled = true) {
                             scope.launch {
                                 // Rápido depois da primeira vez (fica guardado); fora da tela por via das dúvidas.
                                 withContext(Dispatchers.Default) { FactoryPresets.graphic(p, ResonareState.eq.value.graphic.layout) }
@@ -204,12 +220,41 @@ internal fun PresetBar(
         }
     }
 
-    if (exporting) {
+    exporting?.let { list ->
         ExportDialog(
-            presets = presets,
-            onDismiss = { exporting = false },
-            onSaveFile = { exporting = false; onExportFile(it) },
-            onShare = { exporting = false; onShare(it) },
+            presets = list,
+            onDismiss = { exporting = null },
+            onSaveFile = { exporting = null; onExportFile(it) },
+            onShare = { exporting = null; onShare(it) },
+        )
+    }
+    options?.let { p ->
+        UserPresetOptions(
+            preset = p,
+            onDismiss = { options = null },
+            onApply = {
+                ResonareState.eq.value = Presets.apply(p, ResonareState.eq.value)
+                options = null
+            },
+            onOverwrite = {
+                val now = ResonareState.eq.value
+                ResonareState.presets.update { Presets.overwrite(it, p.id, now) }
+                options = null
+            },
+            onRename = {
+                options = null
+                renaming = p
+            },
+            onExport = {
+                options = null
+                exporting = listOf(p)
+            },
+            onDelete = {
+                val index = ResonareState.presets.value.indexOfFirst { it.id == p.id }
+                ResonareState.presets.update { Presets.delete(it, p.id) }
+                if (index >= 0) deleted = p to index
+                options = null
+            },
         )
     }
     if (saving) {
@@ -240,21 +285,87 @@ internal fun PresetBar(
             },
         )
     }
-    deleting?.let { p ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Apagar \"${p.name}\"?") },
-            text = { Text("O som que está tocando não muda. Só o preset some da lista.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    ResonareState.presets.update { Presets.delete(it, p.id) }
-                    deleting = null
-                }) { Text("Apagar") }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
+}
+
+/** Um preset seu na lista: toque aplica; segurar ou ⋮ abre as opções. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UserPresetLine(preset: UserPreset, active: Boolean, onClick: () -> Unit, onOptions: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) Rc.accentSoft else Rc.surface2)
+            .combinedClickable(onClick = onClick, onLongClick = onOptions)
+            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            preset.name,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (active) Rc.accent else Rc.text,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (active) Icon(RIcons.Check, "Tocando", tint = Rc.accent, modifier = Modifier.size(20.dp))
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onOptions),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(RIcons.More, "Opções de ${preset.name}", tint = Rc.muted, modifier = Modifier.size(20.dp))
+        }
     }
 }
+
+/** Opções de um preset seu (segurar ou ⋮ na lista). Apagar tem "Desfazer" na lista. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserPresetOptions(
+    preset: UserPreset,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
+    onOverwrite: () -> Unit,
+    onRename: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Rc.surface) {
+        Column(
+            Modifier
+                .sheetMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.padding(bottom = 4.dp)) {
+                Text(preset.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Preset seu · ${presetKind(preset.settings)}", style = MaterialTheme.typography.bodyMedium, color = Rc.muted)
+            }
+            OptionLine("Aplicar", onClick = onApply)
+            OptionLine(
+                "Salvar som atual neste preset",
+                "Troca o que ele guarda pelo som que está tocando agora",
+                onClick = onOverwrite,
+            )
+            OptionLine("Renomear", onClick = onRename)
+            OptionLine("Exportar ou compartilhar", onClick = onExport)
+            OptionLine("Apagar", color = Rc.warn, onClick = onDelete)
+        }
+    }
+}
+
+/** "EQ gráfico de 10 bandas" / "EQ paramétrico (6 bandas)". */
+private fun presetKind(s: EqSettings): String =
+    if (s.eqMode == EqMode.PARAMETRIC) "EQ paramétrico (${s.parametric.bands.size} bandas)"
+    else "EQ gráfico de ${s.graphic.layout.size} bandas"
 
 @Composable
 private fun GroupLabel(text: String, modifier: Modifier = Modifier) {

@@ -403,7 +403,7 @@ private fun PresetOptionsSheet(
 }
 
 @Composable
-private fun OptionLine(title: String, detail: String? = null, color: androidx.compose.ui.graphics.Color = Rc.text, onClick: () -> Unit) {
+internal fun OptionLine(title: String, detail: String? = null, color: androidx.compose.ui.graphics.Color = Rc.text, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -421,4 +421,4 @@ private fun OptionLine(title: String, detail: String? = null, color: androidx.co
 private const val SEARCH_FROM = 6
 
 /** Tempo do "Desfazer" depois de excluir. */
-private const val UNDO_MS = 6000L
+internal const val UNDO_MS = 6000L

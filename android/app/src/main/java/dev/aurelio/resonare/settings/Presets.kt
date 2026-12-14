@@ -60,6 +60,18 @@ object Presets {
 
     fun delete(list: List<UserPreset>, id: String): List<UserPreset> = list.filterNot { it.id == id }
 
+    /** Põe de volta um preset apagado ("Desfazer"), no lugar em que estava. */
+    fun restore(list: List<UserPreset>, preset: UserPreset, index: Int): List<UserPreset> {
+        if (list.any { it.id == preset.id }) return list
+        // Se, nesse meio-tempo, outro preset pegou o nome, o devolvido ganha um número.
+        val name = if (checkName(list, preset.name) == NameCheck.Ok) preset.name else suggestName(list, preset.name)
+        return list.toMutableList().apply { add(index.coerceIn(0, size), preset.copy(name = name)) }
+    }
+
+    /** Troca o que o preset guarda pelo som atual (nome e lugar ficam). */
+    fun overwrite(list: List<UserPreset>, id: String, current: EqSettings): List<UserPreset> =
+        list.map { if (it.id == id) it.copy(settings = forPreset(current)) else it }
+
     /**
      * Ajustes para aplicar: os do preset, mantendo a chave geral e a correção
      * do fone que está tocando (preset é gosto; a correção é do fone).

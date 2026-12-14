@@ -109,4 +109,31 @@ class PresetsTest {
         val again = OutputProfiles.switch(back.profiles, speaker, bt, ContentMode.CUSTOM, flat)
         assertEquals(correction, again.apply?.correction)
     }
+
+    @Test
+    fun deleteThenUndoPutsItBackInPlace() {
+        var list = Presets.save(emptyList(), "A", flat, ids)
+        list = Presets.save(list, "B", vShape, ids)
+        list = Presets.save(list, "C", flat, ids)
+        val b = list[1]
+        val gone = Presets.delete(list, b.id)
+        assertEquals(listOf("A", "C"), gone.map { it.name })
+        assertEquals(list, Presets.restore(gone, b, 1))
+        // Já está na lista: não duplica.
+        assertEquals(list, Presets.restore(list, b, 1))
+        // Outro pegou o nome nesse meio-tempo: volta com número.
+        val taken = Presets.save(gone, "b", flat, ids)
+        assertEquals("B 1", Presets.restore(taken, b, 1)[1].name)
+    }
+
+    @Test
+    fun overwriteKeepsNameAndPlace() {
+        var list = Presets.save(emptyList(), "A", flat, ids)
+        list = Presets.save(list, "B", flat, ids)
+        val out = Presets.overwrite(list, list[1].id, vShape.copy(enabled = false))
+        assertEquals(listOf("A", "B"), out.map { it.name })
+        assertEquals(list[1].id, out[1].id)
+        assertEquals(vShape, out[1].settings)
+        assertEquals(flat, out[0].settings)
+    }
 }

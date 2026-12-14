@@ -34,7 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,37 +86,20 @@ fun MainScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var sheet by remember { mutableStateOf<Effect?>(null) }
     var analyzerOpen by rememberSaveable { mutableStateOf(false) }
+    // Modo de edição do Início (segurar um cartão) e "voltas" ao Início (o aviso
+    // "espectro ao vivo" pisca de novo a cada uma).
+    var homeEditing by rememberSaveable { mutableStateOf(false) }
+    var homeVisit by remember { mutableIntStateOf(0) }
+    LaunchedEffect(analyzerOpen) { if (!analyzerOpen) homeVisit++ }
+    LaunchedEffect(tab) { if (tab != Tab.HOME) homeEditing = false }
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
+    BackHandler(enabled = homeEditing) { homeEditing = false }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Rc.bg,
             bottomBar = {
-                val retro = Rc.retro
-                // No Retrô a barra é um painel cromado: abas em texto escuro e a ativa
-                // numa tecla preta com o ícone aceso.
-                NavigationBar(
-                    modifier = if (retro) Modifier.background(Rc.chrome()).drawBehind {
-                        drawLine(Rc.chromeEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                    } else Modifier,
-                    containerColor = if (retro) Color.Transparent else Rc.surface,
-                ) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = t == tab,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, null) },
-                            label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Rc.accent,
-                                selectedTextColor = if (retro) Rc.chromeText else Rc.text,
-                                indicatorColor = if (retro) Rc.bg else Rc.accentSoft,
-                                unselectedIconColor = if (retro) Rc.chromeText else Rc.muted,
-                                unselectedTextColor = if (retro) Rc.chromeText else Rc.muted,
-                            ),
-                        )
-                    }
-                }
+                if (homeEditing) HomeEditBar { homeEditing = false } else TabBar(tab) { tab = it }
             },
         ) { padding ->
             key(tab) {
@@ -130,7 +115,14 @@ fun MainScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (tab) {
-                        Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it }, onOpenAnalyzer = { analyzerOpen = true })
+                        Tab.HOME -> HomeTab(
+                            editing = homeEditing,
+                            visit = homeVisit,
+                            onEdit = { homeEditing = true },
+                            onGo = { tab = it },
+                            onOpenEffect = { sheet = it },
+                            onOpenAnalyzer = { analyzerOpen = true },
+                        )
                         Tab.EQ -> Unit
                         Tab.EFFECTS -> EffectsTab(onOpenAnalyzer = { analyzerOpen = true }) { sheet = it }
                         Tab.OUTPUT -> OutputTab(onImportCorrection) { sheet = it }
@@ -153,217 +145,47 @@ fun MainScreen(
     }
 }
 
+/** Barra das 5 abas. */
+@Composable
+private fun TabBar(tab: Tab, onSelect: (Tab) -> Unit) {
+    val retro = Rc.retro
+    // No Retrô a barra é um painel cromado: abas em texto escuro e a ativa
+    // numa tecla preta com o ícone aceso.
+    NavigationBar(
+        modifier = if (retro) Modifier.background(Rc.chrome()).drawBehind {
+            drawLine(Rc.chromeEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+        } else Modifier,
+        containerColor = if (retro) Color.Transparent else Rc.surface,
+    ) {
+        Tab.entries.forEach { t ->
+            NavigationBarItem(
+                selected = t == tab,
+                onClick = { onSelect(t) },
+                icon = { Icon(t.icon, null) },
+                label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Rc.accent,
+                    selectedTextColor = if (retro) Rc.chromeText else Rc.text,
+                    indicatorColor = if (retro) Rc.bg else Rc.accentSoft,
+                    unselectedIconColor = if (retro) Rc.chromeText else Rc.muted,
+                    unselectedTextColor = if (retro) Rc.chromeText else Rc.muted,
+                ),
+            )
+        }
+    }
+}
+
 // -------------------------------------------------------------------- Início
+// (o Início está em HomeUi.kt)
 
-/** Amostras da mini onda do Início (~40 ms a 48 kHz; ela mostra 20 ms). */
-private const val MINI_WAVE_FRAMES = 2048
-
-private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
+/** Blocos rápidos de efeito do Início. */
+internal val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
 
 /** Os efeitos da aba Efeitos (os do Início mais os de "Espaço" e os da v2). */
 private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE + Effect.SPATIAL_EQ +
     Effect.DIALOGUE + Effect.GAME
 
-@Composable
-private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenAnalyzer: () -> Unit) {
-    val eq by ResonareState.eq.collectAsState()
-    val presets by ResonareState.presets.collectAsState()
-    val capture by ResonareState.capture.collectAsState()
-    val attached by ResonareState.attachedSessions.collectAsState()
-    val output by ResonareState.currentOutput.collectAsState()
-    val mode by ResonareState.contentMode.collectAsState()
-    val auto by ResonareState.contentAuto.collectAsState()
-    val playing by ResonareState.nowPlaying.collectAsState()
-    // Espectro ao vivo atrás da curva do preset e mini onda do atalho do analisador.
-    val analyzer by ResonareState.analyzer.collectAsState()
-    val running = captureRunning()
-    val spectrum = rememberSpectrum(enabled = running)
-    rememberWaveRequest(MINI_WAVE_FRAMES, after = true, enabled = running)
-    val showSpectrum = analyzer.onEq && running
-
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Resonare", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        val (label, color) = when {
-            capture is CaptureStatus.Running -> "Captura ativa" to Rc.cyan
-            capture is CaptureStatus.Starting -> "Iniciando…" to Rc.warn
-            attached.isNotEmpty() -> "Modo sessão" to Rc.cyan
-            else -> "Sem áudio processado" to Rc.muted
-        }
-        Surface(onClick = { onGo(Tab.SETTINGS) }, shape = RoundedCornerShape(14.dp), color = Rc.surface) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                Text(label, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-
-    // Chave geral
-    RCard(padding = 20.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            PowerButton(eq.enabled) { on ->
-                ResonareState.eq.value = ResonareState.eq.value.copy(enabled = on)
-                // Ligando: solta e anexa de novo os efeitos do modo sessão
-                // (resolve quando o Android ou outro app tomou o controle).
-                if (on) ResonareState.reconnectRequests.value++
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (eq.enabled) "Ligado" else "Desligado",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (eq.enabled) Rc.text else Rc.muted,
-                    )
-                    InfoButton(Infos.MASTER)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(outputIcon(output), null, tint = Rc.cyan, modifier = Modifier.size(16.dp))
-                    Text(output?.name ?: "Saída desconhecida", style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                }
-                Text(
-                    if (!eq.enabled) "Som original, sem efeitos"
-                    else listOfNotNull(
-                        "Correção AutoEQ".takeIf { eq.correction?.enabled == true },
-                        "Perfil auditivo".takeIf { eq.hearing?.enabled == true },
-                        contentSummary(mode, auto, playing),
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Rc.muted,
-                )
-            }
-        }
-    }
-
-    // Atalho do analisador (medir e visualizar), com a onda ao vivo.
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Rc.surface)
-            .clickable(onClick = onOpenAnalyzer)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Analisador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            if (!running) {
-                Text("Precisa do modo captura", style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
-            }
-        }
-        MiniWave({ spectrum.value }, Modifier.width(140.dp).height(34.dp))
-        Icon(RIcons.Chevron, "Abrir o analisador", tint = Rc.accent, modifier = Modifier.size(20.dp))
-    }
-
-    // Preset e curva
-    val presetName = rememberPresetName(eq, presets)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Rc.surface)
-            .clickable { onGo(Tab.EQ) }
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("PRESET", style = MaterialTheme.typography.labelSmall, color = Rc.muted, fontWeight = FontWeight.SemiBold)
-                Text(presetName ?: "Som atual", style = displayStyle(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.SemiBold)
-                if (showSpectrum) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Rc.cyan))
-                        Text("espectro ao vivo", style = MaterialTheme.typography.labelSmall, color = Rc.cyan)
-                    }
-                }
-            }
-            Icon(RIcons.Chevron, "Abrir o EQ", tint = Rc.accent, modifier = Modifier.size(20.dp))
-        }
-        // No Retrô, sem o espectro ao vivo, a curva vira um display de blocos.
-        if (Rc.retro && !showSpectrum) EqBlocks(eq.userBands()) else EqCurveView(
-            bands = eq.userBands(),
-            markers = emptyList(),
-            selected = -1,
-            onSelect = {},
-            height = 72.dp,
-            grid = false,
-            spectrum = if (showSpectrum) ({ spectrum.value }) else null,
-            spectrumShow = analyzer.show,
-        )
-    }
-
-    ContentProfileChips()
-
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Efeitos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        TextButton(onClick = { onGo(Tab.EFFECTS) }) { Text("Ver todos") }
-    }
-    HOME_TILES.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pair.forEach { e -> EffectTile(e, eq, Modifier.weight(1f)) { onOpenEffect(e) } }
-        }
-    }
-}
-
-@Composable
-private fun PowerButton(on: Boolean, onChange: (Boolean) -> Unit) {
-    if (Rc.retro) {
-        // Botão giratório cromado; ligado, o anel acende.
-        Box(
-            Modifier
-                .size(84.dp)
-                .then(if (on) Modifier.shadow(22.dp, CircleShape, ambientColor = Rc.accent, spotColor = Rc.accent) else Modifier)
-                .clip(CircleShape)
-                .background(Rc.knob)
-                .border(3.dp, if (on) Rc.accent else Rc.outline, CircleShape)
-                .clickable { onChange(!on) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(RIcons.Power, if (on) "Desligar" else "Ligar", tint = Rc.chromeText, modifier = Modifier.size(34.dp))
-        }
-        return
-    }
-    Box(
-        Modifier
-            .size(84.dp)
-            .then(if (on) Modifier.shadow(20.dp, CircleShape, ambientColor = Rc.accent, spotColor = Rc.accent) else Modifier)
-            .clip(CircleShape)
-            .background(if (on) Rc.accent else Rc.surface2)
-            .then(if (on) Modifier else Modifier.border(2.dp, Rc.outline, CircleShape))
-            .clickable { onChange(!on) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(RIcons.Power, if (on) "Desligar" else "Ligar", tint = if (on) Rc.bg else Rc.muted, modifier = Modifier.size(34.dp))
-    }
-}
-
-@Composable
-private fun EffectTile(e: Effect, eq: EqSettings, modifier: Modifier, onClick: () -> Unit) {
-    val on = e.isOn(eq)
-    Column(
-        modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Rc.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(e.icon, null, tint = if (on) Rc.accent else Rc.muted, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = { v -> ResonareState.eq.value = e.withOn(ResonareState.eq.value, v) })
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(e.short, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-        Text(e.tileValue(eq, rememberActiveMine(e, eq)), style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
-    }
-}
-
-private fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
+internal fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
     OutputKind.BLUETOOTH -> RIcons.Bluetooth
     OutputKind.SPEAKER -> RIcons.Phone
     OutputKind.USB -> RIcons.Usb
