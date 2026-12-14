@@ -292,8 +292,8 @@ internal fun Note(text: String, color: Color = Rc.muted, icon: ImageVector = RIc
 }
 
 /**
- * Linha de efeito: ícone, nome, resumo, ⓘ e chave. Tocar abre os ajustes;
- * segurar abre a informação. [on] nulo = sem chave (mostra a seta).
+ * Linha de efeito: ícone, nome, resumo e chave. Tocar abre os ajustes (a janela
+ * tem o ⓘ); segurar abre a informação direto. [on] nulo = sem chave (mostra a seta).
  */
 @Composable
 internal fun EffectRow(
@@ -334,7 +334,7 @@ internal fun EffectRow(
                 )
             }
         }
-        InfoButton(info, size = 20.dp)
+        // Sem ⓘ aqui: a janela do efeito já tem o seu, e o resumo ganha a largura.
         if (on != null) Switch(checked = on, onCheckedChange = onToggle)
         else Icon(RIcons.Chevron, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
     }

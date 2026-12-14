@@ -1166,6 +1166,19 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 19. Janelas dos efeitos com altura fixa e lista sem ⓘ (app 0.19.1)
+
+1. Aba **Efeitos**: as linhas não têm mais o ⓘ. O resumo de cada linha ganhou espaço
+   (ex.: EQ dinâmico mostra "1 banda · Sibilância" inteiro).
+2. **Segure** uma linha: a informação do efeito abre como antes. Tocar abre a janela de ajuste,
+   e o ⓘ continua no cabeçalho dela.
+3. Abra o **EQ dinâmico** e troque entre Equilibrado, Sibilância, Grave embolado e Volume baixo:
+   a janela fica sempre na mesma altura. Com 3 bandas, as que não cabem aparecem rolando para baixo.
+4. **Adicionar banda** e tirar uma banda também não mudam a altura.
+5. Abra outros efeitos (Reforço de graves, Limitador, Surround) e, na aba **Saída**, Volume e
+   Otimização: todas as janelas abrem na mesma altura, com uma faixa da lista à mostra em cima.
+6. Arrastar a janela para baixo ainda fecha.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
