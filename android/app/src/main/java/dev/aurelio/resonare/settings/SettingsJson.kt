@@ -212,6 +212,7 @@ object SettingsJson {
                 put("frequencyHz", b.frequencyHz.toDouble())
                 put("gainDb", b.gainDb.toDouble())
                 put("q", b.q.toDouble())
+                if (b.slopeDbPerOct != 12) put("slope", b.slopeDbPerOct)
             })
         }
     }
@@ -229,6 +230,8 @@ object SettingsJson {
                     .clamp(ParametricEq.MIN_FREQ_HZ, ParametricEq.MAX_FREQ_HZ),
                 gainDb = b.float("gainDb", 0f).clamp(-ParametricEq.MAX_GAIN_DB, ParametricEq.MAX_GAIN_DB),
                 q = b.float("q", 1f).clamp(ParametricEq.MIN_Q, ParametricEq.MAX_Q),
+                // Até o app 0.16 não existia: tudo era 12 dB/oitava.
+                slopeDbPerOct = if (b.optInt("slope", 12) >= 24) 24 else 12,
             )
         }
         return list

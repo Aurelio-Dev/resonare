@@ -15,6 +15,7 @@
 
 #include "resonare/engine.hpp"
 #include "resonare/resonare.h"
+#include "resonare/spectrum.hpp"
 #include "resonare/triple_buffer.hpp"
 
 // Conta alocações para provar que process()/set*() não alocam.
@@ -1303,6 +1304,115 @@ void testLoudnessDialogueGame() {
     }
 }
 
+// --- Analisador de espectro ---
+void testSpectrum() {
+    using resonare::SpectrumAnalyzer;
+    using resonare::SpectrumBallistics;
+    using resonare::SpectrumTap;
+    SpectrumAnalyzer an(kRate, 240);
+    const std::size_t n = an.fftSize();
+    check(n == 8192 && an.points() == 240, "analisador: FFT de 8192 a 48 kHz, 240 faixas (1/24 de oitava)");
+    auto nearest = [&](double hz) {
+        std::size_t best = 0;
+        for (std::size_t i = 1; i < an.points(); ++i) {
+            if (std::fabs(std::log(an.frequencyOf(i) / hz)) < std::fabs(std::log(an.frequencyOf(best) / hz))) best = i;
+        }
+        return best;
+    };
+    auto sine = [&](double hz, double amp, std::vector<float>& l, std::vector<float>& r) {
+        l.resize(n);
+        r.resize(n);
+        for (std::size_t i = 0; i < n; ++i) l[i] = r[i] = static_cast<float>(amp * std::sin(2 * kPi * hz * i / kRate));
+    };
+    std::vector<float> l, r, out(an.points());
+    for (double hz : {50.0, 1000.0, 10000.0}) {
+        sine(hz, 0.5, l, r);
+        resonare::SpectrumLevels lv;
+        an.analyzeBuffers(l.data(), r.data(), out.data(), &lv);
+        float top = -200;
+        for (float v : out) top = std::max(top, v);
+        const float at = out[nearest(hz)];
+        std::printf("        seno %.0f Hz a -6 dB: faixa %.1f dB, maior %.1f dB, RMS %.1f dB\n", hz, at, top, lv.rmsLeftDb);
+        // Entre dois bins a janela de Hann perde até 1,4 dB (scalloping).
+        check(std::fabs(top + 6.02f) < 1.5f && at > -8.0f, "analisador: seno de amplitude 0,5 lê ~-6 dB na faixa dele");
+        const std::size_t far = nearest(hz < 300 ? 5000.0 : 100.0);
+        check(out[far] < -70.0f, "analisador: longe do seno fica perto do silêncio");
+        check(std::fabs(lv.rmsLeftDb + 9.03f) < 0.3f && std::fabs(lv.peakLeftDb + 6.02f) < 0.1f,
+              "analisador: nível RMS e pico do seno");
+    }
+    {
+        // Ruído branco: +3 dB por oitava em faixas de largura proporcional.
+        std::mt19937 rng(7);
+        std::normal_distribution<float> g(0.0f, 0.1f);
+        std::vector<double> acc(an.points(), 0.0);
+        l.resize(n);
+        r.resize(n);
+        const int reps = 24;
+        for (int k = 0; k < reps; ++k) {
+            for (std::size_t i = 0; i < n; ++i) {
+                l[i] = g(rng);
+                r[i] = g(rng);
+            }
+            an.analyzeBuffers(l.data(), r.data(), out.data());
+            for (std::size_t i = 0; i < out.size(); ++i) acc[i] += std::pow(10.0, out[i] / 10.0) / reps;
+        }
+        const double lo = 10 * std::log10(acc[nearest(250.0)]), hi = 10 * std::log10(acc[nearest(8000.0)]);
+        std::printf("        ruído branco: 250 Hz %.1f dB, 8 kHz %.1f dB (esperado +15 dB)\n", lo, hi);
+        check(std::fabs((hi - lo) - 15.05) < 2.0, "analisador: ruído branco sobe 3 dB por oitava (escala de RTA)");
+    }
+    {
+        SpectrumTap tap(an.tapCapacity());
+        std::vector<float> block(960 * 2, 0.25f);
+        tap.push(block.data(), 960, 2);
+        check(tap.written() == 0, "tap desligado não grava nada");
+        tap.setActive(true);
+        sine(1000.0, 0.5, l, r);
+        std::vector<float> inter(2 * n);
+        for (std::size_t i = 0; i < n; ++i) {
+            inter[2 * i] = l[i];
+            inter[2 * i + 1] = r[i];
+        }
+        check(!an.analyze(tap, out.data()), "tap com poucas amostras: analisador espera");
+        const long before = gAllocations.load();
+        for (std::size_t off = 0; off < n; off += 960) tap.push(inter.data() + 2 * off, std::min<std::size_t>(960, n - off), 2);
+        check(gAllocations.load() == before, "tap: push() não aloca");
+        std::vector<float> direct(an.points());
+        an.analyzeBuffers(l.data(), r.data(), direct.data());
+        const bool ok = an.analyze(tap, out.data());
+        float diff = 0;
+        for (std::size_t i = 0; i < out.size(); ++i) diff = std::max(diff, std::fabs(out[i] - direct[i]));
+        check(ok && diff < 1e-3f, "analisador lê a janela mais recente do tap");
+        const long before2 = gAllocations.load();
+        an.analyze(tap, out.data());
+        check(gAllocations.load() == before2, "analisador não aloca a cada quadro");
+
+        // Áudio gravando enquanto o analisador lê (o ThreadSanitizer confere).
+        std::atomic<bool> stop{false};
+        std::thread audio([&] {
+            std::vector<float> b(256 * 2, 0.1f);
+            while (!stop.load()) tap.push(b.data(), 256, 2);
+        });
+        int reads = 0;
+        for (int k = 0; k < 200; ++k) reads += an.analyze(tap, out.data()) ? 1 : 0;
+        stop = true;
+        audio.join();
+        std::printf("        leituras com o áudio gravando ao mesmo tempo: %d de 200\n", reads);
+        check(reads > 0, "analisador lê com o áudio gravando ao mesmo tempo");
+    }
+    {
+        SpectrumBallistics b(2);
+        float raw[2] = {-20.0f, -40.0f}, lv[2], pk[2];
+        for (int k = 0; k < 4; ++k) b.apply(raw, 1.0 / 30, 24.0, lv, pk);
+        check(lv[0] > -20.1f && lv[1] > -41.0f, "balística: sobe quase na hora");
+        float quiet[2] = {-120.0f, -120.0f};
+        b.apply(quiet, 0.5, 24.0, lv, pk);
+        check(std::fabs(lv[0] - (-20.0f - 12.0f)) < 0.2f, "balística: desce na velocidade escolhida (24 dB/s)");
+        check(pk[0] > -20.5f, "balística: pico fica parado um tempo");
+        for (int k = 0; k < 10; ++k) b.apply(quiet, 0.5, 24.0, lv, pk);
+        check(pk[0] < -60.0f, "balística: depois o pico cai");
+    }
+}
+
 int main() {
     {
         resonare::Engine e(kRate, 2);
@@ -2207,6 +2317,7 @@ int main() {
     testSurround();
     testStereoPsychoDynamic();
     testLoudnessDialogueGame();
+    testSpectrum();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

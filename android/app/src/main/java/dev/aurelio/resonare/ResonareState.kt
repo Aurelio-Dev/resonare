@@ -1,6 +1,9 @@
 package dev.aurelio.resonare
 
+import dev.aurelio.resonare.audio.CaptureLoop
+import dev.aurelio.resonare.audio.EqAb
 import dev.aurelio.resonare.audio.EqSettings
+import dev.aurelio.resonare.settings.AnalyzerPrefs
 import dev.aurelio.resonare.settings.ContentDetection
 import dev.aurelio.resonare.settings.ContentMode
 import dev.aurelio.resonare.settings.EqApoImport
@@ -25,7 +28,15 @@ object ResonareState {
      * Os ajustes que de fato vão para o áudio: [eq] adaptado à saída atual
      * (ex.: otimização de alto-falante desligada no fone).
      */
-    fun effectiveEq(): Flow<EqSettings> = combine(eq, currentOutput) { e, out -> effective(e, out) }
+    fun effectiveEq(): Flow<EqSettings> =
+        combine(eq, currentOutput, heldBypass) { e, out, held -> effective(held?.invoke(e) ?: e, out) }
+
+    /**
+     * "Segure para ouvir sem este efeito": enquanto o dedo está no botão, o
+     * áudio recebe os ajustes passados por esta função (com o efeito
+     * desligado). Não mexe em [eq], então nada é salvo. null = normal.
+     */
+    val heldBypass = MutableStateFlow<((EqSettings) -> EqSettings)?>(null)
 
     fun effective(e: EqSettings, out: OutputDevice?): EqSettings =
         e.forOutput(out?.let { it.kind == OutputKind.SPEAKER })
@@ -200,6 +211,17 @@ object ResonareState {
 
     /** O que a captura montou no surround. */
     val surroundStatus = MutableStateFlow<SurroundStatus>(SurroundStatus.None)
+
+    // ---- Analisador de espectro e A/B ----
+    /** Preferências do analisador (salvas). */
+    val analyzer = MutableStateFlow(AnalyzerPrefs())
+
+    /** Comparação A/B do EQ (não é salva). */
+    val eqAb = MutableStateFlow(EqAb())
+
+    /** Captura rodando agora (o analisador lê o espectro dela). null = parada. */
+    @Volatile
+    var captureLoop: CaptureLoop? = null
 
     /** Silenciar o som original dos apps capturados (precisa da permissão DUMP via ADB). */
     val muteOriginal = MutableStateFlow(true)

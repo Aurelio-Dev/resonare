@@ -1,6 +1,14 @@
 package dev.aurelio.resonare
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +62,10 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.aurelio.resonare.audio.EqAb
 import dev.aurelio.resonare.audio.EqBand
+import dev.aurelio.resonare.audio.SpectrumFeed
+import dev.aurelio.resonare.settings.AnalyzerShow
 import dev.aurelio.resonare.audio.EqCurve
 import dev.aurelio.resonare.audio.EqMode
 import dev.aurelio.resonare.audio.EqSettings
@@ -77,11 +88,16 @@ import kotlin.math.ln
 private fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.update(change)
 
 /**
- * Aba EQ: presets, a curva (com a correção do fone tracejada), gráfico ou
- * paramétrico, as bandas e o pré-amp.
+ * Aba EQ: presets, a curva (com a correção do fone tracejada e o espectro do
+ * analisador atrás), gráfico ou paramétrico, as bandas e o pré-amp. A curva
+ * fica presa no topo ao rolar (e encolhe), para continuar à vista enquanto
+ * você mexe nas bandas.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun EqTab(
+    modifier: Modifier,
+    onOpenAnalyzer: () -> Unit,
     onImport: () -> Unit,
     onExportFile: (List<dev.aurelio.resonare.settings.UserPreset>) -> Unit,
     onShare: (List<dev.aurelio.resonare.settings.UserPreset>) -> Unit,
@@ -92,63 +108,154 @@ internal fun EqTab(
     var selected by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     val parametric = eq.eqMode == EqMode.PARAMETRIC
+    val analyzer by ResonareState.analyzer.collectAsState()
+    val running = captureRunning()
+    val spectrum = rememberSpectrum(enabled = analyzer.onEq && running)
+    val showSpectrum = analyzer.onEq && running
 
-    ScreenHeader("Equalizador", Infos.EQ)
-    PresetBar(
-        onImport = onImport,
-        onExportFile = onExportFile,
-        onShare = onShare,
-        onResetEq = {
-            message = null
-            updateEq {
-                if (it.eqMode == EqMode.PARAMETRIC) it.copy(preampDb = 0f, parametric = it.parametric.flat())
-                else it.copy(preampDb = 0f, graphic = it.graphic.flat())
+    val list = rememberLazyListState()
+    // A curva é o 3º item: presa no topo, fica compacta.
+    val compact by remember { derivedStateOf { list.firstVisibleItemIndex >= 2 } }
+    val curveHeight by animateDpAsState(if (compact) 112.dp else 170.dp, label = "curva")
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        state = list,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { ScreenHeader("Equalizador", Infos.EQ) }
+        item {
+            PresetBar(
+                onImport = onImport,
+                onExportFile = onExportFile,
+                onShare = onShare,
+                onResetEq = {
+                    message = null
+                    updateEq {
+                        if (it.eqMode == EqMode.PARAMETRIC) it.copy(preampDb = 0f, parametric = it.parametric.flat())
+                        else it.copy(preampDb = 0f, graphic = it.graphic.flat())
+                    }
+                },
+            )
+        }
+        stickyHeader {
+            Box(Modifier.fillMaxWidth().background(Rc.bg).padding(bottom = if (compact) 6.dp else 0.dp)) {
+                RCard(padding = if (compact) 10.dp else 14.dp, spacing = if (compact) 2.dp else 8.dp) {
+                    EqCurveView(
+                        bands = eq.userBands(),
+                        correction = eq.correctionBands(),
+                        markers = if (parametric) eq.parametric.bands else emptyList(),
+                        selected = if (parametric) selected else -1,
+                        onSelect = { selected = it },
+                        height = curveHeight,
+                        spectrum = if (showSpectrum) ({ spectrum.value }) else null,
+                        spectrumShow = analyzer.show,
+                    )
+                    if (compact) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Legend("Seu EQ", Rc.accent)
+                            if (showSpectrum && analyzer.show.after) Legend("Depois", SpectrumAfter)
+                            if (showSpectrum && analyzer.show.before) Legend("Antes", SpectrumBefore)
+                            Spacer(Modifier.weight(1f))
+                            AnalyzerQuickToggle(analyzer.onEq)
+                            IconButton(onClick = onOpenAnalyzer, modifier = Modifier.size(36.dp)) {
+                                Icon(RIcons.Expand, "Abrir o analisador em tela cheia", tint = Rc.text, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Legend("Seu EQ", Rc.accent)
+                            if (eq.correctionBands().isNotEmpty()) Legend("Correção do fone", Rc.cyan, dashed = true)
+                            if (showSpectrum) {
+                                if (analyzer.show.before) Legend("Antes", SpectrumBefore)
+                                if (analyzer.show.after) Legend("Depois", SpectrumAfter)
+                            }
+                        }
+                        AnalyzerBar(analyzer, running, onOpenAnalyzer)
+                    }
+                }
             }
-        },
-    )
-    RCard(padding = 14.dp, spacing = 8.dp) {
-        EqCurveView(
-            bands = eq.userBands(),
-            correction = eq.correctionBands(),
-            markers = if (parametric) eq.parametric.bands else emptyList(),
-            selected = if (parametric) selected else -1,
-            onSelect = { selected = it },
-            height = 170.dp,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Legend("Seu EQ", Rc.accent)
-            if (eq.correctionBands().isNotEmpty()) Legend("Correção do fone", Rc.cyan)
         }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Segmented(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0, Modifier.weight(1f)) { i ->
-            message = null
-            updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
+        item { AbCard(eq) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Segmented(listOf("Gráfico", "Paramétrico"), if (parametric) 1 else 0, Modifier.weight(1f)) { i ->
+                    message = null
+                    updateEq { it.copy(eqMode = if (i == 1) EqMode.PARAMETRIC else EqMode.GRAPHIC) }
+                }
+                if (!parametric) BandLayoutMenu(eq.graphic) { message = it }
+            }
         }
-        if (!parametric) BandLayoutMenu(eq.graphic) { message = it }
-    }
-    RCard(padding = 12.dp, spacing = 8.dp) {
-        if (parametric) {
-            ParametricEditor(eq.parametric, selected) { selected = it }
-        } else {
-            GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
+        item {
+            RCard(padding = 12.dp, spacing = 8.dp) {
+                if (parametric) {
+                    ParametricEditor(eq.parametric, selected) { selected = it }
+                } else {
+                    GraphicEditor(eq.graphic, message, onMessage = { message = it }) { selected = 0 }
+                }
+            }
         }
-    }
-    RCard(padding = 14.dp, spacing = 4.dp) {
-        DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
-            updateEq { it.copy(preampDb = v) }
+        item {
+            RCard(padding = 14.dp, spacing = 4.dp) {
+                DbSlider("Pré-amp", eq.preampDb, SettingsJson.PREAMP_MIN_DB, SettingsJson.PREAMP_MAX_DB) { v ->
+                    updateEq { it.copy(preampDb = v) }
+                }
+            }
         }
-    }
-    if (sessionMode) {
-        Note("Modo sessão (Spotify): a curva vai em $sessionBands faixas, uma aproximação bem próxima. No modo captura vale a curva exata.")
+        if (sessionMode) {
+            item {
+                Note("Modo sessão (Spotify): a curva vai em $sessionBands faixas, uma aproximação bem próxima. No modo captura vale a curva exata.")
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
 @Composable
-private fun Legend(label: String, color: Color) {
+private fun Legend(label: String, color: Color, dashed: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.width(14.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        if (dashed) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(2) { Box(Modifier.width(6.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(color)) }
+            }
+        } else {
+            Box(Modifier.width(14.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Rc.muted)
+    }
+}
+
+/**
+ * Comparação A/B: troca o EQ inteiro (modo, bandas e pré-amp) entre duas
+ * versões com um toque. Os outros efeitos ficam como estão.
+ */
+@Composable
+private fun AbCard(eq: EqSettings) {
+    val ab by ResonareState.eqAb.collectAsState()
+    RCard(padding = 12.dp, spacing = 4.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Comparar A/B", style = MaterialTheme.typography.bodyMedium)
+            InfoButton(Infos.AB, size = 15.dp)
+            Spacer(Modifier.weight(1f))
+            Segmented(EqAb.LABELS, ab.active, Modifier.width(128.dp)) { side ->
+                val (newEq, newAb) = ab.select(side, ResonareState.eq.value)
+                ResonareState.eqAb.value = newAb
+                ResonareState.eq.value = newEq
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (ab.same(eq)) "A e B iguais. Mexa no EQ e troque de lado para comparar."
+                else "Tocando ${ab.activeLabel}. Toque em ${ab.otherLabel} para ouvir o outro.",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall,
+                color = Rc.muted,
+            )
+            TextButton(onClick = { ResonareState.eqAb.value = ab.copyActiveToOther(ResonareState.eq.value) }) {
+                Text("Copiar ${ab.activeLabel} → ${ab.otherLabel}")
+            }
+        }
     }
 }
 
@@ -300,7 +407,8 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
     } else {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             p.bands.forEachIndexed { i, b ->
-                val text = "${i + 1}: ${GraphicLayout.hzLabel(b.frequencyHz.toDouble())}" + if (b.enabled) "" else " (off)"
+                val text = "${i + 1}: ${GraphicLayout.hzLabel(b.frequencyHz.toDouble())}" +
+                    (if (b.steep) " ·24" else "") + if (b.enabled) "" else " (off)"
                 ChipButton(text, i == selected) { onSelect(i) }
             }
         }
@@ -315,6 +423,12 @@ private fun ParametricEditor(p: ParametricEq, selectedIn: Int, onSelect: (Int) -
         }
         ChoiceRow(FilterType.entries.map { it.label }, b.type.ordinal) { t ->
             setBand(selected, b.copy(type = FilterType.entries[t]))
+        }
+        if (b.hasSlope) {
+            Text("Inclinação", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+            ChoiceRow(ParametricBand.SLOPES.map { "$it dB/oitava" }, ParametricBand.SLOPES.indexOf(b.slopeDbPerOct).coerceAtLeast(0)) { i ->
+                setBand(selected, b.copy(slopeDbPerOct = ParametricBand.SLOPES[i]))
+            }
         }
         LogSlider(
             label = "Frequência",
@@ -404,6 +518,10 @@ private const val CURVE_MIN_HZ = 20.0
 private const val CURVE_MAX_HZ = 20000.0
 private const val CURVE_POINTS = 160
 
+/** Faixa de nível (dB) do espectro desenhado atrás da curva do EQ. */
+private const val OVERLAY_TOP_DB = -6f
+private const val OVERLAY_BOTTOM_DB = -90f
+
 /**
  * A resposta do EQ (sem a pré-amplificação), de 20 Hz a 20 kHz, calculada
  * com os mesmos filtros do núcleo. No paramétrico mostra um ponto por banda;
@@ -418,6 +536,8 @@ internal fun EqCurveView(
     correction: List<EqBand> = emptyList(),
     height: Dp = 150.dp,
     grid: Boolean = true,
+    spectrum: (() -> SpectrumFeed.Frame?)? = null,
+    spectrumShow: AnalyzerShow = AnalyzerShow.BOTH,
 ) {
     val curve = remember(bands) {
         val fs = EqCurve.logGrid(CURVE_POINTS, CURVE_MIN_HZ, CURVE_MAX_HZ)
@@ -462,6 +582,8 @@ internal fun EqCurveView(
         val w = size.width
         val h = size.height
         val label = TextStyle(fontSize = 9.sp, color = textColor)
+        // Espectro do analisador atrás de tudo (escala própria, em dB do sinal).
+        spectrum?.invoke()?.let { drawSpectrum(it, spectrumShow, peaks = false, topDb = OVERLAY_TOP_DB, bottomDb = OVERLAY_BOTTOM_DB) }
         // Grade: 0 dB, ±metade do alcance; 100 Hz, 1 kHz, 10 kHz.
         if (!grid) {
             drawLine(gridColor, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
@@ -487,7 +609,9 @@ internal fun EqCurveView(
             lineTo(0f, h)
             close()
         }
-        drawPath(fillPath, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.40f), lineColor.copy(alpha = 0f)), 0f, h))
+        // Com o espectro atrás, o preenchimento da curva fica mais leve para não escondê-lo.
+        val fillAlpha = if (spectrum != null) 0.20f else 0.40f
+        drawPath(fillPath, Brush.verticalGradient(listOf(lineColor.copy(alpha = fillAlpha), lineColor.copy(alpha = 0f)), 0f, h))
         corr?.let { c ->
             val cp = Path()
             for (i in 0 until CURVE_POINTS) {

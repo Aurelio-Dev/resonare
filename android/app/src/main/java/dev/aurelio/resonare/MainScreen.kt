@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -79,54 +80,61 @@ fun MainScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var sheet by remember { mutableStateOf<Effect?>(null) }
+    var analyzerOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
 
-    Scaffold(
-        containerColor = Rc.bg,
-        bottomBar = {
-            NavigationBar(containerColor = Rc.surface) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = t == tab,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, null) },
-                        label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Rc.accent,
-                            selectedTextColor = Rc.text,
-                            indicatorColor = Rc.accentSoft,
-                            unselectedIconColor = Rc.muted,
-                            unselectedTextColor = Rc.muted,
-                        ),
-                    )
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Rc.bg,
+            bottomBar = {
+                NavigationBar(containerColor = Rc.surface) {
+                    Tab.entries.forEach { t ->
+                        NavigationBarItem(
+                            selected = t == tab,
+                            onClick = { tab = t },
+                            icon = { Icon(t.icon, null) },
+                            label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Rc.accent,
+                                selectedTextColor = Rc.text,
+                                indicatorColor = Rc.accentSoft,
+                                unselectedIconColor = Rc.muted,
+                                unselectedTextColor = Rc.muted,
+                            ),
+                        )
+                    }
                 }
-            }
-        },
-    ) { padding ->
-        key(tab) {
-            Column(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when (tab) {
-                    Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it })
-                    Tab.EQ -> EqTab(onImport, onExportFile, onShare)
-                    Tab.EFFECTS -> EffectsTab { sheet = it }
-                    Tab.OUTPUT -> OutputTab(onImportCorrection) { sheet = it }
-                    Tab.SETTINGS -> SettingsTab(
-                        coreVersion, appVersion, pendingSetup, onOpenSetup, onStartCapture, onStopCapture,
-                        onImport, onImportCorrection, onExportFile, onShare,
-                    )
+            },
+        ) { padding ->
+            key(tab) {
+                // A aba EQ tem lista própria (a curva fica presa no topo ao rolar).
+                if (tab == Tab.EQ) {
+                    EqTab(Modifier.padding(padding), { analyzerOpen = true }, onImport, onExportFile, onShare)
+                } else Column(
+                    Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (tab) {
+                        Tab.HOME -> HomeTab(onGo = { tab = it }, onOpenEffect = { sheet = it })
+                        Tab.EQ -> Unit
+                        Tab.EFFECTS -> EffectsTab(onOpenAnalyzer = { analyzerOpen = true }) { sheet = it }
+                        Tab.OUTPUT -> OutputTab(onImportCorrection) { sheet = it }
+                        Tab.SETTINGS -> SettingsTab(
+                            coreVersion, appVersion, pendingSetup, onOpenSetup, onStartCapture, onStopCapture,
+                            onImport, onImportCorrection, onExportFile, onShare,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
+        sheet?.let { EffectSheet(it, onImportImpulse, onImportSofa) { sheet = null } }
+        if (analyzerOpen) AnalyzerScreen { analyzerOpen = false }
     }
-    sheet?.let { EffectSheet(it, onImportImpulse, onImportSofa) { sheet = null } }
 }
 
 // -------------------------------------------------------------------- Início
@@ -292,11 +300,12 @@ private fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
 // ------------------------------------------------------------------- Efeitos
 
 @Composable
-private fun EffectsTab(onOpen: (Effect) -> Unit) {
+private fun EffectsTab(onOpenAnalyzer: () -> Unit, onOpen: (Effect) -> Unit) {
     val eq by ResonareState.eq.collectAsState()
     val count = EFFECTS_TAB.count { it.isOn(eq) }
     ScreenHeader("Efeitos") {
         Text("$count de ${EFFECTS_TAB.size} ligados", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        IconButton(onClick = onOpenAnalyzer) { Icon(RIcons.Spectrum, "Abrir o analisador", tint = SpectrumAfter) }
     }
     SectionLabel("Tom")
     EffectListRow(Effect.BASS, onOpen)
@@ -315,7 +324,7 @@ private fun EffectsTab(onOpen: (Effect) -> Unit) {
     SectionLabel("Filme e jogo")
     EffectListRow(Effect.DIALOGUE, onOpen)
     EffectListRow(Effect.GAME, onOpen)
-    Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz.")
+    Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz. O ícone do analisador, no topo, mostra como os efeitos mudam o som.")
 }
 
 // --------------------------------------------------------------------- Saída

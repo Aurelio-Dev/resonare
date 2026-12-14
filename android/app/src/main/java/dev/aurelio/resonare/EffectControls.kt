@@ -96,6 +96,13 @@ internal enum class Effect(
     OUTPUT("Volume e balanço", "Volume", RIcons.Volume, false, hasSwitch = false),
     ;
 
+    /**
+     * Muda o desenho do espectro (tom). Os outros (dinâmica e espaço) mostram
+     * nível e correlação na janela de ajuste.
+     */
+    val tonal: Boolean
+        get() = this in setOf(BASS, PSYCHO_BASS, CLARITY, DIALOGUE, GAME, DYNAMIC_EQ, SPEAKER, CONVOLVER)
+
     fun isOn(eq: EqSettings): Boolean = when (this) {
         BASS -> eq.bass.enabled
         PSYCHO_BASS -> eq.psychoBass.enabled
@@ -261,6 +268,7 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
                 }
                 if (effect.hasSwitch) Switch(checked = effect.isOn(eq), onCheckedChange = { on -> updateEq { effect.withOn(it, on) } })
             }
+            EffectMonitor(effect, eq)
             when (effect) {
                 Effect.BASS -> BassControls(eq.bass)
                 Effect.PSYCHO_BASS -> PsychoBassControls(eq.psychoBass, eq.bass.enabled)

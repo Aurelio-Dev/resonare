@@ -21,6 +21,7 @@ data class SavedState(
     val contentSounds: Map<ContentMode, EqSettings> = emptyMap(),
     val contentAuto: Boolean = false,
     val appRules: Map<String, ContentMode?> = emptyMap(),
+    val analyzer: AnalyzerPrefs = AnalyzerPrefs(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -55,6 +56,7 @@ data class SavedState(
         put("appRules", JSONObject().apply {
             appRules.forEach { (pkg, mode) -> put(pkg, mode?.id ?: KEEP) }
         })
+        put("analyzer", analyzer.toJson())
     }
 
     companion object {
@@ -122,6 +124,7 @@ data class SavedState(
                         if (v == KEEP) put(pkg, null) else ContentMode.byId(v)?.let { put(pkg, it) }
                     }
                 },
+                analyzer = AnalyzerPrefs.fromJson(o.optJSONObject("analyzer")),
             )
         }
     }
