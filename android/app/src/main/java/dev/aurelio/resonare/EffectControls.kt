@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -149,7 +150,7 @@ internal enum class Effect(
         CLARITY -> "${eq.clarity.mode.label} · ${fmtDb(eq.clarity.gainDb)}"
         DIALOGUE -> (eq.dialogue.preset()?.label ?: "Personalizado") + if (eq.dialogue.adaptive) " · automático" else " · sempre"
         GAME -> (eq.gameMode.preset()?.label ?: "Personalizado") + if (eq.gameMode.lowLatency) " · baixa latência" else ""
-        PSYCHO_BASS -> (eq.psychoBass.preset()?.label ?: "Personalizado") + " · abaixo de ${fmtHz(eq.psychoBass.cutoffHz)}"
+        PSYCHO_BASS -> (eq.psychoBass.preset()?.label ?: "Personalizado") + " · até ${fmtHz(eq.psychoBass.cutoffHz)}"
         DYNAMIC_EQ -> dynamicSummary(eq.dynamicEq)
         STEREO_IMAGE -> stereoSummary(eq.stereoImage)
         SPATIAL_EQ -> spatialSummary(eq.spatialEq)
@@ -261,8 +262,11 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
     val eq by ResonareState.eq.collectAsState()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Rc.surface) {
+        // Altura fixa para todas as janelas de efeito: trocar de pronto, adicionar ou tirar
+        // banda não muda o tamanho da janela; o que não cabe rola aqui dentro, para baixo.
         Column(
             Modifier
+                .fillMaxHeight(SHEET_HEIGHT)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)

@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +93,19 @@ internal fun InfoButton(info: InfoContent, size: Dp = 18.dp, tint: Color = Rc.mu
     if (open) InfoSheet(info) { open = false }
 }
 
+/**
+ * Altura padrão das janelas (bottom sheets): fração da altura disponível. Assim nenhuma
+ * janela sobe até a barra de status e sempre sobra uma faixa da tela de trás à mostra.
+ */
+internal const val SHEET_HEIGHT = 0.88f
+
+/** Limita a janela a [SHEET_HEIGHT]; o conteúdo menor fica do tamanho dele, o maior rola. */
+internal fun Modifier.sheetMaxHeight(): Modifier = layout { measurable, constraints ->
+    val cap = if (constraints.hasBoundedHeight) (constraints.maxHeight * SHEET_HEIGHT).toInt() else constraints.maxHeight
+    val placeable = measurable.measure(constraints.copy(minHeight = minOf(constraints.minHeight, cap), maxHeight = cap))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InfoSheet(info: InfoContent, onDismiss: () -> Unit) {
@@ -100,6 +114,7 @@ internal fun InfoSheet(info: InfoContent, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Rc.surface) {
         Column(
             Modifier
+                .sheetMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
@@ -292,8 +307,8 @@ internal fun Note(text: String, color: Color = Rc.muted, icon: ImageVector = RIc
 }
 
 /**
- * Linha de efeito: ícone, nome, resumo, ⓘ e chave. Tocar abre os ajustes;
- * segurar abre a informação. [on] nulo = sem chave (mostra a seta).
+ * Linha de efeito: ícone, nome, resumo e chave. Tocar abre os ajustes (a janela
+ * tem o ⓘ); segurar abre a informação direto. [on] nulo = sem chave (mostra a seta).
  */
 @Composable
 internal fun EffectRow(
@@ -334,7 +349,7 @@ internal fun EffectRow(
                 )
             }
         }
-        InfoButton(info, size = 20.dp)
+        // Sem ⓘ aqui: a janela do efeito já tem o seu, e o resumo ganha a largura.
         if (on != null) Switch(checked = on, onCheckedChange = onToggle)
         else Icon(RIcons.Chevron, null, tint = Rc.muted, modifier = Modifier.size(20.dp))
     }

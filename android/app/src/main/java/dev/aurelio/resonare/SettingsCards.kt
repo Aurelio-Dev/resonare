@@ -92,6 +92,7 @@ internal fun PresetBar(
         ModalBottomSheet(onDismissRequest = { listing = false; managing = false }, sheetState = state, containerColor = Rc.surface) {
             Column(
                 Modifier
+                    .sheetMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 20.dp)
