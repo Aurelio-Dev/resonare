@@ -483,6 +483,172 @@ void testStereoPsychoDynamic() {
     }
 }
 
+// EQ espacial (pacote 2 do Spatial EQ): ganho e profundidade por banda.
+void testSpatialEq() {
+    using resonare::SpatialBand;
+    using resonare::SpatialEqParams;
+    auto spatial = [](std::vector<SpatialBand> bands) {
+        SpatialEqParams p;
+        p.enabled = true;
+        for (const auto& b : bands) p.bands[p.bandCount++] = b;
+        return p;
+    };
+    auto band = [](double f, double q, double gain, double depth) {
+        SpatialBand b;
+        b.frequencyHz = f;
+        b.q = q;
+        b.gainDb = gain;
+        b.depth = depth;
+        return b;
+    };
+    // Correlação e RMS (L, R) de um ruído processado, na segunda metade.
+    struct NoiseStats {
+        double corr, rmsL, rmsR;
+    };
+    auto noiseStats = [](resonare::Engine& e, bool mono, std::uint32_t seed) {
+        const std::size_t frames = 96000;
+        std::mt19937 rng(seed);
+        std::normal_distribution<float> n(0.0f, 0.1f);
+        std::vector<float> buf(frames * 2);
+        for (std::size_t i = 0; i < frames; ++i) {
+            buf[2 * i] = n(rng);
+            buf[2 * i + 1] = mono ? buf[2 * i] : n(rng);
+        }
+        for (std::size_t done = 0; done < frames; done += 480) e.process(buf.data() + 2 * done, 480);
+        double lr = 0, ll = 0, rr = 0;
+        for (std::size_t i = frames / 2; i < frames; ++i) {
+            const double l = buf[2 * i], r = buf[2 * i + 1];
+            lr += l * r;
+            ll += l * l;
+            rr += r * r;
+        }
+        const double cnt = static_cast<double>(frames / 2);
+        return NoiseStats{lr / std::sqrt(ll * rr), std::sqrt(ll / cnt), std::sqrt(rr / cnt)};
+    };
+    {
+        resonare::Engine e(kRate, 2);
+        e.setSpatialEq(spatial({band(1000, 1, 0, 0), band(5000, 2, 0, 0)}));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        check(std::fabs(toDb(l / 0.3)) < 0.02 && std::fabs(toDb(r / 0.1)) < 0.02,
+              "EQ espacial com ganho 0 e profundidade normal: som original");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setSpatialEq(spatial({band(1000, 1, 6, 0)}));
+        const double at = toDb(peakAfter(e, 1000)), far = toDb(peakAfter(e, 60));
+        check(std::fabs(at - 6.0) < 0.2 && std::fabs(far) < 0.3, "EQ espacial: ganho +6 dB na banda, 60 Hz intocado");
+    }
+    {
+        // Perto: os lados da região caem (1 - 0,85), o meio fica.
+        resonare::Engine e(kRate, 2);
+        e.setSpatialEq(spatial({band(1000, 1, 0, -1)}));
+        const auto [l, r] = stereoPeak(e, 1000, 0.3, 0.1);
+        std::printf("        perto máximo em 1 kHz: L %.4f R %.4f (entrada 0,3 / 0,1)\n", l, r);
+        check(std::fabs(l - 0.215) < 0.002 && std::fabs(r - 0.185) < 0.002, "EQ espacial: perto tira os lados da região");
+        const auto [ml, mr] = stereoPeak(e, 1000, 0.25, 0.25);
+        check(std::fabs(ml - 0.25) < 0.001 && std::fabs(mr - 0.25) < 0.001, "EQ espacial: perto não mexe no centro");
+        const auto [ll, lr] = stereoPeak(e, 60, 0.3, 0.1);
+        check(std::fabs(ll - 0.3) < 0.01 && std::fabs(lr - 0.1) < 0.01, "EQ espacial: perto só age na região da banda");
+    }
+    {
+        // Longe sem sala montada: só o som direto da região cai (1 - 0,6 = -8 dB).
+        resonare::Engine e(kRate, 2);
+        e.setSpatialEq(spatial({band(1000, 1, 0, 1)}));
+        const double at = toDb(peakAfter(e, 1000));
+        std::printf("        longe sem sala: %.2f dB em 1 kHz\n", at);
+        check(std::fabs(at - toDb(0.4)) < 0.1, "EQ espacial: longe abaixa o som direto da região");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        check(e.setSpatialRoom(resonare::SpatialRoom::Medium) == resonare::ImpulseStatus::Ok &&
+                  e.spatialRoomLength() > 4800,
+              "EQ espacial: sala virtual montada");
+        const auto base = noiseStats(e, true, 11);
+        e.setSpatialEq(spatial({band(2000, 0.7, 0, 1)}));
+        const auto far = noiseStats(e, true, 11);
+        e.setSpatialEq(spatial({band(2000, 0.7, 0, 0.5)}));
+        const auto half = noiseStats(e, true, 11);
+        std::printf("        ruído mono, banda 2 kHz: correlação %.3f -> metade %.3f -> longe %.3f; volume %.2f dB\n",
+                    base.corr, half.corr, far.corr, toDb(far.rmsL / base.rmsL));
+        check(base.corr > 0.999 && half.corr < base.corr && far.corr < half.corr && far.corr < 0.9,
+              "EQ espacial: longe abre o som (a correlação cai com a profundidade)");
+        check(std::fabs(toDb(far.rmsL / base.rmsL)) < 3.0 && std::fabs(toDb(far.rmsR / base.rmsR)) < 3.0,
+              "EQ espacial: longe mantém o volume perto do original (±3 dB)");
+        // Trocar a sala com som tocando.
+        check(e.setSpatialRoom(resonare::SpatialRoom::Large) == resonare::ImpulseStatus::Ok,
+              "EQ espacial: trocar a sala");
+        const auto large = noiseStats(e, true, 12);
+        check(std::isfinite(large.corr) && large.corr < 0.95, "EQ espacial: sala grande tocando");
+    }
+    {
+        resonare::Engine e(kRate, 2);
+        e.setSpatialRoom(resonare::SpatialRoom::Medium);
+        const double on = clickPeak(e, [&](resonare::Engine& en) {
+            en.setSpatialEq(spatial({band(500, 1, 4, -0.8), band(3000, 1, -3, 1)}));
+        });
+        std::printf("        ligar o EQ espacial: estalo %.2e\n", on);
+        check(on < 1e-4, "ligar o EQ espacial sem estalo");
+        const double move = clickPeak(e, [&](resonare::Engine& en) {
+            en.setSpatialEq(spatial({band(700, 2, -2, 1), band(2500, 0.5, 3, -1)}));
+        });
+        std::printf("        mexer nas bandas do EQ espacial: estalo %.2e\n", move);
+        check(move < 1e-4, "mexer nas bandas do EQ espacial sem estalo");
+    }
+    {
+        // Mono: só o ganho vale, a profundidade é ignorada.
+        resonare::Engine e(kRate, 1);
+        e.setSpatialRoom(resonare::SpatialRoom::Medium);
+        e.setSpatialEq(spatial({band(1000, 1, 6, 1)}));
+        std::vector<float> buf(48000);
+        for (std::size_t i = 0; i < buf.size(); ++i) buf[i] = static_cast<float>(0.25 * std::sin(2 * kPi * 1000 * i / kRate));
+        e.process(buf.data(), buf.size());
+        double peak = 0;
+        for (std::size_t i = 24000; i < buf.size(); ++i) peak = std::fmax(peak, std::fabs(buf[i]));
+        check(std::fabs(toDb(peak / 0.25) - 6.0) < 0.2, "EQ espacial em mono: só o ganho");
+    }
+    {
+        resonare_engine* h = resonare_create(kRate, 2);
+        resonare_spatial_band b[2] = {{1, 200.0, 1.0, 3.0, -0.5}, {1, 4000.0, 1.0, 0.0, 0.8}};
+        const int st = resonare_set_spatial_room(h, 0);
+        resonare_set_spatial_eq(h, 1, b, 2);
+        std::vector<float> buf(4800 * 2, 0.1f);
+        resonare_process(h, buf.data(), 4800);
+        check(st == 0 && std::isfinite(buf[0]) && std::isfinite(buf[9599]), "API C: EQ espacial");
+        resonare_destroy(h);
+    }
+    {
+        // 6 bandas, sala grande: folga de tempo real e sem alocação.
+        resonare::Engine e(kRate, 2);
+        e.setSpatialRoom(resonare::SpatialRoom::Large);
+        std::vector<SpatialBand> bands;
+        for (int i = 0; i < 6; ++i) bands.push_back(band(80.0 * std::pow(2.5, i), 1.0, i % 2 ? 3.0 : -2.0, i % 2 ? 0.8 : -0.6));
+        auto p = spatial(bands);
+        e.setSpatialEq(p);
+        std::vector<float> buf(480 * 2);
+        std::mt19937 rng(5);
+        std::uniform_real_distribution<float> u(-0.3f, 0.3f);
+        for (auto& v : buf) v = u(rng);
+        e.process(buf.data(), 480);
+        const long before = gAllocations.load();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 100; ++k) {
+            if (k % 10 == 0) {
+                p.bands[k % 6].frequencyHz *= 1.1;
+                p.bands[(k + 1) % 6].depth = -p.bands[(k + 1) % 6].depth;
+                e.setSpatialEq(p);
+            }
+            for (auto& v : buf) v = u(rng);
+            e.process(buf.data(), 480);
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("        EQ espacial (6 bandas, sala grande): 1 s de áudio em %.1f ms\n", secs * 1000);
+        check(gAllocations.load() == before, "EQ espacial: process() e set*() não alocam");
+#ifdef NDEBUG
+        check(secs < 0.25, "EQ espacial roda em tempo real com folga");
+#endif
+    }
+}
+
 // Testes do surround virtual (função própria, como os do convolver).
 void testSurround() {
     using resonare::SurroundDesign;
@@ -2318,6 +2484,7 @@ int main() {
     testStereoPsychoDynamic();
     testLoudnessDialogueGame();
     testSpectrum();
+    testSpatialEq();
 
     std::printf("%s\n", failures == 0 ? "Todos os testes passaram." : "Há testes falhando.");
     return failures == 0 ? 0 : 1;

@@ -142,7 +142,7 @@ fun MainScreen(
 private val HOME_TILES = listOf(Effect.BASS, Effect.CLARITY, Effect.COMPRESSOR, Effect.LEVELER, Effect.LIMITER, Effect.CROSSFEED)
 
 /** Os efeitos da aba Efeitos (os do Início mais os de "Espaço" e os da v2). */
-private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE +
+private val EFFECTS_TAB = HOME_TILES + Effect.PSYCHO_BASS + Effect.DYNAMIC_EQ + Effect.CONVOLVER + Effect.SURROUND + Effect.STEREO_IMAGE + Effect.SPATIAL_EQ +
     Effect.DIALOGUE + Effect.GAME
 
 @Composable
@@ -318,6 +318,7 @@ private fun EffectsTab(onOpenAnalyzer: () -> Unit, onOpen: (Effect) -> Unit) {
     EffectListRow(Effect.LIMITER, onOpen)
     SectionLabel("Espaço")
     EffectListRow(Effect.STEREO_IMAGE, onOpen)
+    EffectListRow(Effect.SPATIAL_EQ, onOpen)
     EffectListRow(Effect.SURROUND, onOpen)
     EffectListRow(Effect.CONVOLVER, onOpen)
     EffectListRow(Effect.CROSSFEED, onOpen)

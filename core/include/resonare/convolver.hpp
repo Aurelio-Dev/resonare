@@ -138,6 +138,8 @@ public:
     void tick(double* frame);
     void reset();
     bool active() const { return on_.current != 0.0 || on_.moving(); }
+    // Já tem uma IR de verdade tocando (não a vazia)? Só o thread de áudio.
+    bool ready() const { return cur_ != nullptr && !cur_->isIdentity(); }
 
 private:
     void retire(PartitionedConvolver* p);

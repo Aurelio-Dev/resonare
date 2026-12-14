@@ -993,6 +993,89 @@ Log, se algo der errado:
 adb logcat -d -s Resonare AndroidRuntime
 ```
 
+## 17. EQ espacial: perto e longe por banda (app 0.18.0)
+
+Segundo pacote inspirado no Spatial EQ: um efeito novo, **EQ espacial**, em
+que cada banda tem ganho e **profundidade** (perto <-> longe). Só no modo
+captura e em estéreo.
+
+Preparação: instale o APK por cima, conecte o **fone** e ligue o **modo
+captura**. Desligue o surround, a imagem estéreo e o crossfeed para ouvir só
+o efeito novo. Use uma música que você conhece bem, com voz, e de
+preferência uma gravação ao vivo também.
+
+### Onde fica
+
+1. Aba **Efeitos**, grupo **Espaço**: há a linha nova **EQ espacial** (entre
+   Imagem estéreo e Surround), com o selo de captura. O contador do topo
+   passa a contar 1 efeito a mais.
+2. Toque no ⓘ: explica perto/longe, cita a inspiração na Riverflux, mostra
+   ✓ modo captura e ✕ modo sessão.
+3. Abra o efeito e ligue a chave. No topo da janela ficam as barras de nível
+   E/D, a **correlação (C)** e o botão **Segure para ouvir sem este efeito**.
+
+### Mapa
+
+4. O mapa mostra a frequência na horizontal e a profundidade na vertical:
+   **Longe** em cima (roxo), **Normal** na linha tracejada, **Perto** embaixo
+   (ciano). Com música tocando, o espectro aparece fraco ao fundo.
+5. Cada banda é um ponto numerado, com uma faixa clara mostrando a região
+   que ela pega. Arraste um ponto para os lados (muda a frequência) e para
+   cima/baixo (profundidade). O som muda enquanto você arrasta, sem estalo.
+   O cartão da banda abre/realça ao tocar no ponto.
+6. Arrastar fora dos pontos rola a janela normalmente (não mexe em nada).
+
+### Prontos e sala
+
+7. **Voz à frente:** a voz fica mais "na sua cara" e seca; pratos e ar vão
+   um pouco para trás. Segure "ouvir sem" para comparar.
+8. **Palco amplo:** grave firme no centro e médios/agudos se abrem para fora
+   da cabeça. A correlação (C) deve cair um pouco em relação ao "ouvir sem".
+9. **Ao vivo** (sala grande): som mais distante, com sala. Em gravação ao
+   vivo fica natural; em estúdio fica com cara de show.
+10. **Grave na cara** (sala pequena): grave mais presente e centrado.
+11. **Sala do "longe":** troque Pequena, Média e Grande com uma banda bem
+    longe (+100): pequena = perto e seco, grande = fundo e com eco. A troca
+    não pode estalar nem cortar o som.
+
+### Bandas
+
+12. **Adicionar banda** (até 6): a banda nova aparece num lugar vazio do
+    mapa, em Normal e 0 dB (não muda o som até você mexer).
+13. Abra o cartão de uma banda: **Profundidade** (-100 a +100, "Perto 80",
+    "Normal", "Longe 60"), **Ganho** (±12 dB, aparece também embaixo do
+    ponto no mapa), **Frequência** e **Largura (Q)** (Q alto = faixa estreita
+    no mapa). A chave da banda desliga só ela (ponto cinza).
+14. Uma banda em **Longe 100** com Q baixo em 2 kHz: a região vai para trás
+    e sai de dentro da cabeça. Em **Perto 100**: a mesma região fica seca e
+    no meio (some o "espalhado" dos lados).
+15. **Remover banda** tira o ponto do mapa.
+
+### Junto com outros efeitos
+
+16. Ligue o **Surround**: aparece um aviso na janela do EQ espacial; o que
+    está longe vai ainda mais para o fundo. Nada pode estalar ou falhar.
+17. Ligue tudo junto (EQ espacial com 6 bandas, surround, convolver,
+    imagem estéreo) por alguns minutos: o som não pode falhar (picotar).
+
+### Salvar e trocar
+
+18. Feche e abra o app: bandas, sala e chave continuam.
+19. Salve um preset com o EQ espacial, mude, aplique de novo: volta igual.
+    Exporte e importe o .resonare.json: continua igual.
+20. **Spotify (modo sessão):** o EQ espacial não toca (o aviso da janela diz
+    isso). O resto continua como antes.
+21. **Alto-falante do celular:** funciona, mas o efeito é bem menor (é feito
+    para fone).
+
+Log, se algo der errado:
+
+```sh
+adb logcat -d -s Resonare AndroidRuntime
+```
+
+Ao ligar o efeito deve aparecer `EQ espacial: sala medium (código 0)`.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

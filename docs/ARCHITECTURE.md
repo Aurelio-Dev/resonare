@@ -78,7 +78,18 @@ interno e mantém a ABI estável.
      passa-tudos para ficar em fase) e cada faixa tem sua largura (0 a 200%).
      Mono não muda. Um medidor de correlação estéreo (média de ~300 ms) na
      saída do motor ajuda a evitar fase invertida.
-  10. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
+  10. EQ espacial (`spatial_eq.hpp`): até 6 bandas, cada uma com ganho (sino
+     RBJ) e profundidade (-1 perto a +1 longe). A região da banda é medida por
+     um passa-faixa RBJ de pico 0 dB (todas em paralelo, no sinal depois dos
+     sinos). Longe: o som direto da região cai (x - 0,6·d·BP(x), -8 dB no
+     máximo) e a região vai para um envio único, que passa por difusores
+     (3 passa-tudos de Schroeder por lado, atrasos diferentes, para virar
+     campo difuso) e por uma sala virtual montada com o código do surround
+     (modelo de cabeça; pequena 1,2 m, média 2,5 m, grande 4,5 m) num
+     `ConvolverStage` próprio, que só roda enquanto há envio ou cauda. Perto:
+     os lados (S) da região caem até -16 dB. Profundidade em rampa por
+     amostra; frequência, Q e ganho em escala log, recalculados por bloco.
+  11. Convolver (`convolver.hpp`): resposta ao impulso (.irs do Viper ou
      .wav; mono, estéreo ou true stereo de 4 canais na ordem E->E, E->D,
      D->E, D->D) com convolução particionada **sem latência**: as primeiras
      64 amostras da IR são um FIR direto e o resto vai em segmentos FFT
@@ -93,7 +104,7 @@ interno e mantém a ABI estável.
      volta por uma fila atômica e é apagada no thread de controle: o áudio
      nunca aloca nem libera. Mistura, ganho e cross-channel com rampa. FFT
      real própria (`fft.hpp`, radix-2).
-  11. Surround virtual para fone (`surround.hpp`): virtualização binaural de
+  12. Surround virtual para fone (`surround.hpp`): virtualização binaural de
      duas caixas de som. No thread de controle monta-se uma BRIR de 4 canais
      (true stereo) que toca num segundo `ConvolverStage`, sem latência e com
      crossfade ao trocar. A BRIR soma o som direto das caixas (a ±ângulo, à
@@ -107,11 +118,11 @@ interno e mantém a ABI estável.
      (cepstro, 1/3 de oitava) deixa o resultado plano em média e um ganho de
      compensação mantém o volume do som mono. A HRTF genérica embutida é a
      MIT KEMAR (Gardner e Martin, MIT Media Lab).
-  12. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
+  13. Crossfeed para fone (`crossfeed.hpp`), estilo Bauer/bs2b: cada canal
      recebe uma cópia passa-baixa (1ª ordem, 300 a 1000 Hz) do canal oposto,
      e o canal direto ganha um realce de agudos; o resultado é normalizado
      para um som mono sair com o mesmo volume nos graves. Só em estéreo.
-  13. Volume uniforme / nivelador (`leveler.hpp`): mede o volume em LUFS
+  14. Volume uniforme / nivelador (`leveler.hpp`): mede o volume em LUFS
      como a ITU-R BS.1770 (ponderação K com os coeficientes exatos da norma
      em qualquer taxa, blocos de 100 ms, soma dos canais, -0,691 dB): janela
      momentânea (400 ms, modo "Constante") ou curta (3 s, modo "Entre
@@ -122,21 +133,21 @@ interno e mantém a ABI estável.
      10 LU: "susto") e congela o ganho no silêncio (abaixo de -70 LUFS ou
      30 dB abaixo do alvo), para não puxar chiado. `LoudnessMeter` é
      público (testes calibram com o seno de 997 Hz da norma: -3,01 LUFS).
-  14. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
+  15. Compressor multibanda de 3 bandas (`compressor.hpp`): cruzamentos
      Linkwitz-Riley de 4ª ordem (graves | médios em 60 a 800 Hz, médios |
      agudos em 1 a 8 kHz) com passa-tudo na banda dos graves, para a soma
      voltar plana. Cada banda tem limiar, razão (joelho suave de 6 dB) e ganho
      de compensação; detector de pico ligado entre os canais, ataque e
      soltura comuns.
-  15. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
+  16. Otimização de alto-falante (`speaker.hpp`): passa-alta Butterworth de
      4ª ordem no corte (80 a 300 Hz); grave virtual com os harmônicos de um
      retificador sobre a faixa cortada (f/3 a f), filtrados entre f e 4f; e
      proteção: cruzamento Linkwitz-Riley de 4ª ordem em 2,5x o corte, e a
      faixa de baixo é abaixada quando passaria de -9 dBFS.
-  16. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
-  17. Mistura liga/desliga do motor (volume e balanço também ficam de fora
+  17. Volume de saída (-30 a +12 dB) e balanço (o lado oposto abaixa).
+  18. Mistura liga/desliga do motor (volume e balanço também ficam de fora
      com a chave geral desligada).
-  18. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
+  19. Limitador final com antecipação de 1,5 ms (`limiter.hpp`): mínimo
      deslizante do ganho necessário + média móvel da mesma largura + soltura
      exponencial. Com os parâmetros parados, nenhuma amostra passa do teto.
      "Ganho" (drive) empurra o sinal contra o teto: é o maximizador. A

@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -132,6 +133,16 @@ class CaptureService : Service() {
                 val l = loop ?: return@collectLatest
                 ResonareState.surroundStatus.value = withContext(Dispatchers.IO) { applySurround(l, job) }
             }
+        }
+        // EQ espacial: monta a sala virtual do "longe" quando ele liga ou muda de sala.
+        scope.launch {
+            ResonareState.effectiveEq().map { if (it.spatialEq.enabled) it.spatialEq.room else null }
+                .distinctUntilChanged().collectLatest { room ->
+                    if (room == null) return@collectLatest
+                    val l = loop ?: return@collectLatest
+                    val code = withContext(Dispatchers.IO) { l.setSpatialRoom(room) }
+                    Log.i(TAG, "EQ espacial: sala ${room.id} (código $code)")
+                }
         }
         scope.launch { ResonareState.muteOriginal.collect { muter?.setEnabled(it) } }
         return START_NOT_STICKY

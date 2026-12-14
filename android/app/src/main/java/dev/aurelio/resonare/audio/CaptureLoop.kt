@@ -154,6 +154,12 @@ class CaptureLoop(context: Context, projection: MediaProjection) : Thread("Reson
         processor.setSurroundDesign(s)
     }
 
+    /** Sala do "longe" do EQ espacial (thread de fundo; ver CaptureProcessor.setSpatialRoom). */
+    fun setSpatialRoom(room: SpatialRoom): Int = synchronized(impulseLock) {
+        if (closed) return 0
+        processor.setSpatialRoom(room)
+    }
+
     /** HRTF do surround: o .sofa inteiro, ou null (thread de fundo). */
     fun setSurroundHrtf(sofa: ByteArray?): Int = synchronized(impulseLock) {
         if (closed) return 0

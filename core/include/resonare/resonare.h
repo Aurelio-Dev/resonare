@@ -202,6 +202,23 @@ typedef struct {
 void resonare_set_dynamic_eq(resonare_engine* engine, int enabled, const resonare_dynamic_band* bands, size_t count);
 /* Ganho atual de uma banda do EQ dinâmico, em dB (0 = parada). Qualquer thread. */
 float resonare_dynamic_eq_gain_db(const resonare_engine* engine, size_t band);
+/* Banda do EQ espacial: região (frequência e Q), ganho e profundidade. */
+typedef struct resonare_spatial_band {
+    int enabled;
+    double frequency_hz; /* 20 a 20000 */
+    double q;            /* 0,3 a 6 */
+    double gain_db;      /* -12 a +12 */
+    double depth;        /* -1 (perto) a +1 (longe) */
+} resonare_spatial_band;
+#define RESONARE_SPATIAL_EQ_MAX_BANDS 6
+/* EQ espacial: até RESONARE_SPATIAL_EQ_MAX_BANDS bandas. Só estéreo (2 canais) na profundidade. */
+void resonare_set_spatial_eq(resonare_engine* engine, int enabled, const resonare_spatial_band* bands, size_t count);
+/*
+ * Sala virtual do "longe" do EQ espacial: 0 = pequena, 1 = média, 2 = grande.
+ * Monta a IR (aloca; alguns ms): chamar fora do thread de áudio. Devolve um
+ * código de RESONARE_IMPULSE_*.
+ */
+int resonare_set_spatial_room(resonare_engine* engine, int room);
 /* Ganho atual do nivelador em dB. Qualquer thread. */
 float resonare_leveler_gain_db(const resonare_engine* engine);
 /* Redução de ganho de uma banda do compressor no último bloco, em dB (<= 0). */

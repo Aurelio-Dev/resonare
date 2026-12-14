@@ -134,7 +134,9 @@ enum Effect : int {
     kLevWindow = kDynBands + 9 * static_cast<int>(resonare::DynamicEq::kMaxBands),
     kDlgEnabled, kDlgAmount, kDlgBackground, kDlgAdaptive,
     kGameEnabled, kGameFootsteps, kGameBoom, kGameQuiet, kGameSpatial,
-    kEffectCount,
+    kSpatialEnabled, kSpatialCount,
+    kSpatialBands,  // SpatialEq::kMaxBands x (liga, freq, Q, ganho, profundidade -1..1)
+    kEffectCount = kSpatialBands + 5 * static_cast<int>(resonare::SpatialEq::kMaxBands),
 };
 
 // Thread da interface. bands: [tipo, freq, ganho, q] * n; effects: veja Effect.
@@ -246,6 +248,18 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetParams(JNIEnv* env, jo
         band.releaseMs = d[7];
         band.below = d[8] != 0.0;
     }
+    m.spatialEq.enabled = fx[kSpatialEnabled] != 0.0;
+    m.spatialEq.bandCount = static_cast<std::size_t>(
+        std::clamp(fx[kSpatialCount], 0.0, static_cast<double>(resonare::SpatialEq::kMaxBands)));
+    for (std::size_t b = 0; b < resonare::SpatialEq::kMaxBands; ++b) {
+        const double* d = fx + kSpatialBands + 5 * b;
+        resonare::SpatialBand& band = m.spatialEq.bands[b];
+        band.enabled = d[0] != 0.0;
+        band.frequencyHz = d[1];
+        band.q = d[2];
+        band.gainDb = d[3];
+        band.depth = d[4];
+    }
     // Seguro com o thread de áudio rodando: o núcleo não trava o process().
     p->engine.setParams(m);
 }
@@ -288,6 +302,16 @@ Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetSurroundDesign(JNIEnv*
     d.roomSize = roomSize;
     d.reverb = reverb;
     return static_cast<jint>(p->engine.setSurroundDesign(d));
+}
+
+// Thread de controle (fora do principal: monta a sala do EQ espacial, alguns
+// ms). room: 0 pequena, 1 média, 2 grande. Devolve o código do núcleo.
+JNIEXPORT jint JNICALL
+Java_dev_aurelio_resonare_audio_CaptureProcessor_nativeSetSpatialRoom(JNIEnv*, jobject, jlong handle, jint room) {
+    CaptureProcessor* p = fromHandle(handle);
+    if (!p) return static_cast<jint>(resonare::ImpulseStatus::Invalid);
+    const int r = std::clamp(static_cast<int>(room), 0, 2);
+    return static_cast<jint>(p->engine.setSpatialRoom(static_cast<resonare::SpatialRoom>(r)));
 }
 
 namespace {

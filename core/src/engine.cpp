@@ -57,6 +57,7 @@ Engine::Engine(double sampleRate, std::size_t channels)
     dialogue_.prepare(sampleRate_, channels_);
     gameMode_.prepare(sampleRate_, channels_);
     stereoImage_.prepare(sampleRate_, channels_);
+    spatialEq_.prepare(sampleRate_, channels_);
     convolver_.prepare(sampleRate_, channels_);
     surround_.prepare(sampleRate_, channels_);
     speaker_.prepare(sampleRate_, channels_);
@@ -84,8 +85,10 @@ void Engine::setParams(const EngineParams& params) {
     control_ = params;
     control_.bandCount = std::min(control_.bandCount, kMaxBands);
     control_.dynamicEq.bandCount = std::min(control_.dynamicEq.bandCount, DynamicEq::kMaxBands);
+    control_.spatialEq.bandCount = std::min(control_.spatialEq.bandCount, SpatialEq::kMaxBands);
     convolver_.collectGarbage();
     surround_.collectGarbage();
+    spatialEq_.collectGarbage();
     publishLocked();
 }
 
@@ -203,6 +206,25 @@ void Engine::setConvolver(const ConvolverParams& convolver) {
     control_.convolver = convolver;
     convolver_.collectGarbage();
     publishLocked();
+}
+
+void Engine::setSpatialEq(const SpatialEqParams& spatialEq) {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    control_.spatialEq = spatialEq;
+    control_.spatialEq.bandCount = std::min(control_.spatialEq.bandCount, SpatialEq::kMaxBands);
+    spatialEq_.collectGarbage();
+    publishLocked();
+}
+
+ImpulseStatus Engine::setSpatialRoom(SpatialRoom room) {
+    std::lock_guard<std::mutex> lock(spatialRoomMutex_);
+    if (spatialRoomSet_ && room == spatialRoom_) return ImpulseStatus::Ok;
+    const ImpulseStatus st = spatialEq_.setRoom(room);
+    if (st == ImpulseStatus::Ok) {
+        spatialRoom_ = room;
+        spatialRoomSet_ = true;
+    }
+    return st;
 }
 
 void Engine::setSurround(const SurroundParams& surround) {
@@ -353,6 +375,7 @@ void Engine::applyTarget() {
         dialogue_.reset();
         gameMode_.reset();
         stereoImage_.reset();
+        spatialEq_.reset();
         convolver_.reset();
         surround_.reset();
         crossfeed_.reset();
@@ -370,6 +393,7 @@ void Engine::applyTarget() {
     dialogue_.setTarget(target_.dialogue, n);
     gameMode_.setTarget(target_.gameMode, n);
     stereoImage_.setTarget(target_.stereoImage, n);
+    spatialEq_.setTarget(target_.spatialEq, n);
     convolver_.setTarget(target_.convolver, n);
     surround_.setTarget(surroundStage(target_.surround), n);
     crossfeed_.setTarget(target_.crossfeed, n);
@@ -462,6 +486,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         psychoBass_.beginBlock(chunk);
         clarity_.beginBlock(chunk);
         stereoImage_.beginBlock(chunk);
+        spatialEq_.beginBlock(chunk);
         convolver_.beginBlock();
         surround_.beginBlock();
         crossfeed_.beginBlock(chunk);
@@ -496,6 +521,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
             dialogue_.tick(y);
             gameMode_.tick(y);
             stereoImage_.tick(y);
+            spatialEq_.tick(y);
             convolver_.tick(y);
             surround_.tick(y);
             crossfeed_.tick(y);
@@ -514,6 +540,7 @@ void Engine::process(float* interleaved, std::size_t frames) {
         psychoBass_.endBlock();
         clarity_.endBlock();
         stereoImage_.endBlock();
+        spatialEq_.endBlock();
         crossfeed_.endBlock();
         compressor_.endBlock();
         speaker_.endBlock();
@@ -616,6 +643,9 @@ void Engine::reset() {
     gameMode_.setTarget(target_.gameMode, 0);
     stereoImage_.reset();
     stereoImage_.setTarget(target_.stereoImage, 0);
+    spatialEq_.beginBlock(0);
+    spatialEq_.reset();
+    spatialEq_.setTarget(target_.spatialEq, 0);
     convolver_.beginBlock();
     convolver_.reset();
     convolver_.setTarget(target_.convolver, 0);

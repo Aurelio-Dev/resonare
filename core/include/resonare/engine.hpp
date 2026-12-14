@@ -20,6 +20,7 @@
 #include "resonare/limiter.hpp"
 #include "resonare/psycho_bass.hpp"
 #include "resonare/ramp.hpp"
+#include "resonare/spatial_eq.hpp"
 #include "resonare/speaker.hpp"
 #include "resonare/stereo_image.hpp"
 #include "resonare/surround.hpp"
@@ -52,6 +53,7 @@ struct EngineParams {
     DialogueParams dialogue{};
     GameModeParams gameMode{};
     StereoImageParams stereoImage{};
+    SpatialEqParams spatialEq{};
     ConvolverParams convolver{};
     SurroundParams surround{};
     CrossfeedParams crossfeed{};
@@ -64,7 +66,7 @@ struct EngineParams {
 
 // Motor de áudio. Cadeia: pré-amplificação -> EQ paramétrico -> EQ dinâmico
 // -> reforço de graves -> grave psicoacústico -> clarity -> realce de diálogo
-// -> modo jogo -> imagem estéreo ->
+// -> modo jogo -> imagem estéreo -> EQ espacial ->
 // convolver -> surround virtual -> crossfeed -> nivelador de volume ->
 // compressor multibanda -> otimização de alto-falante -> volume e balanço ->
 // (mistura liga/desliga) -> limitador final.
@@ -113,6 +115,13 @@ public:
     void setDialogue(const DialogueParams& dialogue);
     void setGameMode(const GameModeParams& gameMode);
     void setStereoImage(const StereoImageParams& stereoImage);
+    void setSpatialEq(const SpatialEqParams& spatialEq);
+    // Sala virtual do "longe" do EQ espacial. Monta a IR aqui (aloca; alguns
+    // ms) e o áudio troca com crossfade: chamar de um thread de fundo, como
+    // setSurroundDesign. Sem chamar, o "longe" só abaixa o som direto.
+    ImpulseStatus setSpatialRoom(SpatialRoom room);
+    // Duração da IR da sala do EQ espacial, em amostras (0 = nenhuma).
+    std::size_t spatialRoomLength() const { return spatialEq_.roomLength(); }
     void setSpeaker(const SpeakerParams& speaker);
     void setOutput(const OutputParams& output);
     void setCrossfeed(const CrossfeedParams& crossfeed);
@@ -236,6 +245,10 @@ private:
     DialogueEnhancer dialogue_;
     GameMode gameMode_;
     StereoImage stereoImage_;
+    SpatialEq spatialEq_;
+    std::mutex spatialRoomMutex_;
+    bool spatialRoomSet_ = false;
+    SpatialRoom spatialRoom_ = SpatialRoom::Medium;
     ConvolverStage convolver_;
     // Surround virtual: o mesmo motor de convolução, com a IR montada por
     // surround::buildImpulse. O lado de controle (HRTF, geometria) tem mutex

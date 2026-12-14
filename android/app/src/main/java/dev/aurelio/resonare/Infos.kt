@@ -256,6 +256,33 @@ internal object Infos {
             "Com o surround ou o crossfeed ligados, use pouca largura (eles já mexem no palco).",
     )
 
+    val SPATIAL_EQ = InfoContent(
+        title = "EQ espacial",
+        icon = RIcons.SpatialEq,
+        body = "Um EQ em que cada banda tem, além do ganho, a profundidade: põe aquela parte do som mais perto ou mais " +
+            "longe de você.\n\n" +
+            "Longe: a região da banda é mandada para uma sala virtual (o mesmo modelo de cabeça e de sala do surround) e o " +
+            "som direto dela diminui. É assim que o ouvido percebe distância: menos som direto, mais sala. Aquela parte " +
+            "sai de dentro da cabeça e vai para o fundo do palco.\n\n" +
+            "Perto: a região fica mais seca e mais no centro. A reverberação e o espalhamento da gravação moram nos " +
+            "\"lados\" do estéreo, e a banda tira parte dos lados só ali.\n\n" +
+            "Inspirado no Spatial EQ da Riverflux Audio. O algoritmo deles não é público, então este é o nosso jeito de " +
+            "fazer a mesma ideia.",
+        points = listOf(
+            "Mapa" to "Frequência na horizontal; profundidade na vertical (longe em cima, perto embaixo). Arraste os pontos. " +
+                "A faixa clara em volta do ponto mostra a região que a banda pega.",
+            "Profundidade" to "-100 = bem perto, 0 = normal, +100 = bem longe.",
+            "Ganho" to "Como num EQ comum: sobe ou desce a região, -12 a +12 dB.",
+            "Largura (Q)" to "Q baixo pega uma região larga; Q alto, uma faixa estreita.",
+            "Sala" to "Tamanho da sala virtual do \"longe\": pequena (perto e seca), média ou grande (fundo e com mais eco).",
+            "Medidores" to "A correlação desce quando o som abre (longe) e sobe quando ele vai para o centro (perto). " +
+                "O espectro atrás do mapa ajuda a achar onde está a voz, o grave etc.",
+        ),
+        where = listOf(captureYes, sessionNo("Não existe no modo sessão: o Android não deixa misturar os canais nem usar sala virtual ali")),
+        tip = "Comece por \"Voz à frente\" ou \"Palco amplo\" e segure \"ouvir sem este efeito\" para comparar. Funciona " +
+            "melhor em fone e só em estéreo. Com o surround ligado, o que está longe vai ainda mais para o fundo.",
+    )
+
     val DYNAMIC_EQ = InfoContent(
         title = "EQ dinâmico",
         icon = RIcons.DynamicEq,
