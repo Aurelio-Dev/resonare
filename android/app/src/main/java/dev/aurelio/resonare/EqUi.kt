@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -381,6 +383,10 @@ private fun VerticalDbSlider(label: String, value: Float, max: Float, width: Dp 
             val h = size.height - 2 * pad
             val zeroY = pad + h / 2
             val y = pad + (0.5f - value / (2 * max)) * h
+            if (Rc.retro) {
+                drawLedFader(cx, pad, h, zeroY, y, value, max)
+                return@Canvas
+            }
             drawLine(track, Offset(cx, pad), Offset(cx, pad + h), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
             drawLine(track, Offset(cx - 9.dp.toPx(), zeroY), Offset(cx + 9.dp.toPx(), zeroY), strokeWidth = 1.dp.toPx())
             drawLine(active, Offset(cx, zeroY), Offset(cx, y), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
@@ -389,6 +395,28 @@ private fun VerticalDbSlider(label: String, value: Float, max: Float, width: Dp 
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Rc.muted, maxLines = 1)
     }
+}
+
+/** Retrô: coluna de LEDs acesa do 0 até o ganho, com o botão cromado do fader por cima. */
+private fun DrawScope.drawLedFader(cx: Float, top: Float, h: Float, zeroY: Float, y: Float, value: Float, max: Float) {
+    val rows = 24
+    val sg = 2.dp.toPx()
+    val seg = (h - sg * (rows - 1)) / rows
+    val segW = 16.dp.toPx()
+    for (r in 0 until rows) {
+        val sy = top + r * (seg + sg)
+        val mid = sy + seg / 2
+        val lit = if (value >= 0f) mid < zeroY && mid > y else mid > zeroY && mid < y
+        drawRect(if (lit) Rc.accent else Rc.ghost, Offset(cx - segW / 2, sy), Size(segW, seg))
+    }
+    val capW = 26.dp.toPx()
+    val capH = 10.dp.toPx()
+    val capTop = y - capH / 2
+    val r = CornerRadius(2.dp.toPx())
+    drawRoundRect(Rc.accent.copy(alpha = 0.35f), Offset(cx - capW / 2 - 2.dp.toPx(), capTop - 2.dp.toPx()), Size(capW + 4.dp.toPx(), capH + 4.dp.toPx()), CornerRadius(4.dp.toPx()))
+    drawRoundRect(Rc.chrome(capTop, capTop + capH), Offset(cx - capW / 2, capTop), Size(capW, capH), r)
+    drawRoundRect(Rc.accent, Offset(cx - capW / 2, capTop), Size(capW, capH), r, style = Stroke(1.dp.toPx()))
+    drawLine(Rc.chromeText, Offset(cx - 8.dp.toPx(), y), Offset(cx + 8.dp.toPx(), y), 1.5f.dp.toPx())
 }
 
 // --------------------------------------------------------------- paramétrico
@@ -498,7 +526,7 @@ private fun LogSlider(
     val t = ((ln(value.toDouble().coerceIn(min.toDouble(), max.toDouble())) - lmin) / (lmax - lmin)).toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodySmall)
-        Slider(
+        RSlider(
             value = t,
             onValueChange = { x ->
                 val v = Math.exp(lmin + (lmax - lmin) * x).toFloat()

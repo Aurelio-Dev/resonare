@@ -91,7 +91,7 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /** Cor do som que sai do Resonare ("depois") e do que chega dos apps ("antes"). */
-internal val SpectrumAfter = Rc.cyan
+internal val SpectrumAfter get() = Rc.cyan
 internal val SpectrumBefore = Color(0xFFC9CCD6)
 
 private fun updatePrefs(change: (AnalyzerPrefs) -> AnalyzerPrefs) = ResonareState.analyzer.update(change)

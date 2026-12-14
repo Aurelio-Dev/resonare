@@ -57,8 +57,8 @@ import kotlin.math.roundToInt
 // EQ espacial: mapa (frequência x profundidade) com o espectro ao fundo,
 // prontos, sala e a lista de bandas.
 
-private val NearColor = Rc.cyan
-private val FarColor = Rc.accent
+private val NearColor get() = Rc.cyan
+private val FarColor get() = Rc.accent
 
 private fun depthColor(depth: Float): Color = when {
     depth < 0f -> NearColor

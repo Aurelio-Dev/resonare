@@ -1283,6 +1283,34 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
     continuam como você deixou.
 13. **Bateria:** com o app em segundo plano ou a tela apagada, nada disso roda.
 
+## 23. Tema Retrô: som automotivo dos anos 2000 (app 0.23.0)
+
+1. **Início, textos mais curtos (vale para os dois temas):** o cartão **Analisador** mostra só o
+   título e a mini onda (sem "Medir e visualizar ao vivo"). Com o modo captura desligado, ele ainda
+   avisa "Precisa do modo captura". No cartão do preset, sumiu o texto "Abrir EQ": ficou só a seta,
+   e tocar no cartão continua abrindo o EQ.
+2. **Escolher o tema:** em **Ajustes**, a primeira seção agora é **Aparência › Tema** (mostra
+   "Padrão"). Toque nela: abre a janela **Tema** com **Padrão** e **Retrô**, cada um com uma
+   prévia nas próprias cores. Toque em **Retrô**: o app inteiro muda na hora, atrás da janela.
+   Toque em **Pronto**.
+3. **Cores e fontes:** fundo preto, tudo em ciano "fósforo". Os títulos grandes (Resonare,
+   Ligado, Ajustes, Equalizador...) ficam em letras de pontos com um leve brilho; os textos ficam
+   numa fonte mais estreita. A correção do fone, os "ok" e os picos ficam em âmbar.
+4. **Barra de baixo:** vira um painel cromado com textos escuros; a aba ativa fica numa tecla
+   preta com o ícone aceso.
+5. **Início:** a chave geral vira um **botão giratório cromado** com o anel ciano aceso quando
+   está ligado (desligado, o anel apaga). Sem o espectro ao vivo (por exemplo, modo captura
+   desligado), a curva do preset vira um **display de blocos** com 10 colunas.
+6. **EQ:** no modo Gráfico, cada banda vira uma **coluna de LEDs** que acende do 0 até o ganho, com
+   um **botão cromado** de fader. Arrastar, tocar e tocar duas vezes (volta a 0) funcionam igual.
+7. **Sliders** (pré-amp, efeitos, paramétrico): o botão vira uma pecinha cromada com borda ciana.
+8. **Medidores** (redução do compressor, sinal da captura): viram barras de **segmentos**.
+9. **Analisador › Visualizar › Barras › Blocos:** blocos ciano com os apagados aparecendo de
+   leve, e os picos em âmbar.
+10. Feche e abra o app (e instale o próximo APK por cima): o tema escolhido continua.
+11. Volte para **Padrão** em Ajustes › Aparência › Tema: tudo volta como antes (fora os dois textos
+    do item 1, que saíram nos dois temas).
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.
@@ -1310,6 +1338,8 @@ Antes de tudo: ligue o **modo captura** (Ajustes) e toque uma música num app qu
 - Perfil auditivo: o teste ficou confortável (nenhum bipe alto ou
   estalando)? Quanto tempo levou? O resultado combinou com o que você
   sente (um ouvido pior, agudos)? Qual intensidade ficou melhor?
+- Tema Retrô: algum texto ficou difícil de ler, cortado ou apertado? Alguma tela ficou com
+  cor estranha (roxo sobrando, branco demais)?
 - Analisador: o desenho ajudou a ajustar? A escala ficou boa (nem tudo
   colado no fundo, nem estourando no topo)? Qual visualização você mais usou?
   Pesou, travou ou esquentou?

@@ -42,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -87,7 +90,15 @@ fun MainScreen(
         Scaffold(
             containerColor = Rc.bg,
             bottomBar = {
-                NavigationBar(containerColor = Rc.surface) {
+                val retro = Rc.retro
+                // No Retrô a barra é um painel cromado: abas em texto escuro e a ativa
+                // numa tecla preta com o ícone aceso.
+                NavigationBar(
+                    modifier = if (retro) Modifier.background(Rc.chrome()).drawBehind {
+                        drawLine(Rc.chromeEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                    } else Modifier,
+                    containerColor = if (retro) Color.Transparent else Rc.surface,
+                ) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = t == tab,
@@ -96,10 +107,10 @@ fun MainScreen(
                             label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Rc.accent,
-                                selectedTextColor = Rc.text,
-                                indicatorColor = Rc.accentSoft,
-                                unselectedIconColor = Rc.muted,
-                                unselectedTextColor = Rc.muted,
+                                selectedTextColor = if (retro) Rc.chromeText else Rc.text,
+                                indicatorColor = if (retro) Rc.bg else Rc.accentSoft,
+                                unselectedIconColor = if (retro) Rc.chromeText else Rc.muted,
+                                unselectedTextColor = if (retro) Rc.chromeText else Rc.muted,
                             ),
                         )
                     }
@@ -240,12 +251,9 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenA
     ) {
         Column(Modifier.weight(1f)) {
             Text("Analisador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (running) "Medir e visualizar ao vivo" else "Precisa do modo captura",
-                style = MaterialTheme.typography.bodySmall,
-                color = Rc.muted,
-                maxLines = 1,
-            )
+            if (!running) {
+                Text("Precisa do modo captura", style = MaterialTheme.typography.bodySmall, color = Rc.muted, maxLines = 1)
+            }
         }
         MiniWave({ spectrum.value }, Modifier.width(140.dp).height(34.dp))
         Icon(RIcons.Chevron, "Abrir o analisador", tint = Rc.accent, modifier = Modifier.size(20.dp))
@@ -265,7 +273,7 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenA
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("PRESET", style = MaterialTheme.typography.labelSmall, color = Rc.muted, fontWeight = FontWeight.SemiBold)
-                Text(presetName ?: "Som atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(presetName ?: "Som atual", style = displayStyle(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.SemiBold)
                 if (showSpectrum) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Rc.cyan))
@@ -273,10 +281,10 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenA
                     }
                 }
             }
-            Text("Abrir EQ", style = MaterialTheme.typography.labelLarge, color = Rc.accent)
-            Icon(RIcons.Chevron, null, tint = Rc.accent, modifier = Modifier.size(18.dp))
+            Icon(RIcons.Chevron, "Abrir o EQ", tint = Rc.accent, modifier = Modifier.size(20.dp))
         }
-        EqCurveView(
+        // No Retrô, sem o espectro ao vivo, a curva vira um display de blocos.
+        if (Rc.retro && !showSpectrum) EqBlocks(eq.userBands()) else EqCurveView(
             bands = eq.userBands(),
             markers = emptyList(),
             selected = -1,
@@ -303,6 +311,22 @@ private fun HomeTab(onGo: (Tab) -> Unit, onOpenEffect: (Effect) -> Unit, onOpenA
 
 @Composable
 private fun PowerButton(on: Boolean, onChange: (Boolean) -> Unit) {
+    if (Rc.retro) {
+        // Botão giratório cromado; ligado, o anel acende.
+        Box(
+            Modifier
+                .size(84.dp)
+                .then(if (on) Modifier.shadow(22.dp, CircleShape, ambientColor = Rc.accent, spotColor = Rc.accent) else Modifier)
+                .clip(CircleShape)
+                .background(Rc.knob)
+                .border(3.dp, if (on) Rc.accent else Rc.outline, CircleShape)
+                .clickable { onChange(!on) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(RIcons.Power, if (on) "Desligar" else "Ligar", tint = Rc.chromeText, modifier = Modifier.size(34.dp))
+        }
+        return
+    }
     Box(
         Modifier
             .size(84.dp)
@@ -424,8 +448,19 @@ private fun SettingsTab(
     val presets by ResonareState.presets.collectAsState()
     var exporting by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
+    var themeOpen by remember { mutableStateOf(false) }
 
     ScreenHeader("Ajustes")
+    SettingsGroup("Aparência") {
+        SettingsItem(
+            "Tema",
+            if (Rc.retro) "Retrô · display de som automotivo" else "Padrão · escuro com roxo",
+            value = Rc.theme.label,
+            valueColor = Rc.accent,
+            divider = false,
+            onClick = { themeOpen = true },
+        )
+    }
     SectionLabel("Motor de áudio")
     CaptureCard(onStartCapture, onStopCapture)
     SessionCard()
@@ -459,6 +494,7 @@ private fun SettingsTab(
         SettingsItem("Sobre", "App $appVersion · núcleo DSP $coreVersion · sem internet", divider = false)
     }
 
+    if (themeOpen) ThemeSheet { themeOpen = false }
     if (exporting) {
         ExportDialog(
             presets = presets,
