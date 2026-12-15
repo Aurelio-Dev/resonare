@@ -758,4 +758,42 @@ internal object Infos {
             "Reversível" to "Desligue na mesma tela quando quiser, ou desinstale o app.",
         ),
     )
+
+    val COMBINATIONS = InfoContent(
+        title = "Combinações",
+        icon = RIcons.Combinations,
+        body = "Alguns efeitos fazem a mesma coisa, ou o contrário um do outro. Ligados juntos, um desfaz o trabalho do " +
+            "outro ou somam demais (grave embolado, som áspero, palco exagerado). O Resonare confere o que está ligado, " +
+            "na ordem em que o som passa pelos efeitos, e avisa só quando a combinação dá problema de verdade.",
+        box = InfoBox(
+            "Ordem em que o som passa",
+            listOf(
+                "EQ + saturação", "EQ dinâmico", "Graves", "Clarity e extensão", "Válvula e fita", "Diálogo e jogo",
+                "Palco e espaço", "Volume uniforme", "Compressores", "Alto-falante", "Volume", "Limitador",
+            ),
+            chain = true,
+            note = "Um efeito recebe o som já mexido pelos anteriores: por isso a saturação antes do EQ dinâmico muda o que ele mede.",
+        ),
+        tip = "Nada muda sozinho: o aviso só sugere. \"Ignorar\" esconde aquela combinação até você mudar um dos efeitos. " +
+            "Para desligar todos os avisos: Ajustes › Avisar sobre combinações.",
+    )
+
+    val ASSISTANT = InfoContent(
+        title = "Assistente",
+        icon = RIcons.Assistant,
+        body = "Você diz o objetivo e ele liga os efeitos certos com os prontos do app, explicando cada escolha. Ele " +
+            "funciona com regras guardadas no próprio app: não usa internet nem IA na nuvem, e nada sai do seu celular.",
+        box = InfoBox(
+            "Como ele decide",
+            listOf(
+                "Olha onde o som está saindo (fone ou alto-falante) e o modo (captura ou sessão).",
+                "Escolhe os prontos de cada efeito pela intensidade (Sutil, Médio ou Forte).",
+                "Desliga o que atrapalharia o objetivo e confere as combinações antes de te mostrar.",
+                "Aplica no perfil de conteúdo que está em uso (Música, Filme, Jogo...).",
+                "Não mexe no EQ, na correção do fone nem no perfil auditivo.",
+            ),
+        ),
+        tip = "Segure \"ouvir como estava\" para comparar. Se não gostar, \"Desfazer\" volta tudo como antes; se gostar, " +
+            "salve como preset para usar de novo.",
+    )
 }

@@ -97,6 +97,7 @@ fun MainScreen(
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
     BackHandler(enabled = homeEditing) { homeEditing = false }
 
+    LimiterWatcher()
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Rc.bg,
@@ -199,35 +200,44 @@ internal fun outputIcon(o: OutputDevice?): ImageVector = when (o?.kind) {
 @Composable
 private fun EffectsTab(onOpenAnalyzer: () -> Unit, onOpen: (Effect) -> Unit) {
     val eq by ResonareState.eq.collectAsState()
+    val combos = rememberCombos()
+    var combosOpen by remember { mutableStateOf(false) }
+    var assistantOpen by remember { mutableStateOf(false) }
     val count = EFFECTS_TAB.count { it.isOn(eq) }
     ScreenHeader("Efeitos") {
-        Text("$count de ${EFFECTS_TAB.size} ligados", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+        // O contador saiu do lado do título para caber o botão do assistente; fica embaixo.
+        AssistantButton { assistantOpen = true }
         IconButton(onClick = onOpenAnalyzer) { Icon(RIcons.Spectrum, "Abrir o analisador", tint = SpectrumAfter) }
     }
+    Text("$count de ${EFFECTS_TAB.size} ligados", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+    ComboBanner(combos) { combosOpen = true }
+    val row: @Composable (Effect) -> Unit = { EffectListRow(it, onOpen, combos) }
     SectionLabel("Tom")
-    EffectListRow(Effect.BASS, onOpen)
-    EffectListRow(Effect.PSYCHO_BASS, onOpen)
-    EffectListRow(Effect.CLARITY, onOpen)
-    EffectListRow(Effect.SPECTRUM_EXTENSION, onOpen)
-    EffectListRow(Effect.TUBE, onOpen)
-    EffectListRow(Effect.TAPE, onOpen)
+    row(Effect.BASS)
+    row(Effect.PSYCHO_BASS)
+    row(Effect.CLARITY)
+    row(Effect.SPECTRUM_EXTENSION)
+    row(Effect.TUBE)
+    row(Effect.TAPE)
     SectionLabel("Dinâmica")
-    EffectListRow(Effect.DYNAMIC_EQ, onOpen)
-    EffectListRow(Effect.COMPRESSOR, onOpen)
-    EffectListRow(Effect.FET_COMPRESSOR, onOpen)
-    EffectListRow(Effect.LEVELER, onOpen)
-    EffectListRow(Effect.LIMITER, onOpen)
+    row(Effect.DYNAMIC_EQ)
+    row(Effect.COMPRESSOR)
+    row(Effect.FET_COMPRESSOR)
+    row(Effect.LEVELER)
+    row(Effect.LIMITER)
     SectionLabel("Espaço")
-    EffectListRow(Effect.STEREO_IMAGE, onOpen)
-    EffectListRow(Effect.SPATIAL_EQ, onOpen)
-    EffectListRow(Effect.SURROUND, onOpen)
-    EffectListRow(Effect.CONVOLVER, onOpen)
-    EffectListRow(Effect.REVERB, onOpen)
-    EffectListRow(Effect.CROSSFEED, onOpen)
+    row(Effect.STEREO_IMAGE)
+    row(Effect.SPATIAL_EQ)
+    row(Effect.SURROUND)
+    row(Effect.CONVOLVER)
+    row(Effect.REVERB)
+    row(Effect.CROSSFEED)
     SectionLabel("Filme e jogo")
-    EffectListRow(Effect.DIALOGUE, onOpen)
-    EffectListRow(Effect.GAME, onOpen)
+    row(Effect.DIALOGUE)
+    row(Effect.GAME)
     Note("Toque no efeito para ajustar. Toque em ⓘ (ou segure o efeito) para ver o que ele faz. O ícone do analisador, no topo, mostra como os efeitos mudam o som.")
+    if (combosOpen) CombinationsSheet { combosOpen = false }
+    if (assistantOpen) AssistantSheet { assistantOpen = false }
 }
 
 // --------------------------------------------------------------------- Saída
@@ -289,6 +299,20 @@ private fun SettingsTab(
             divider = false,
             onClick = { themeOpen = true },
         )
+    }
+    SettingsGroup("Combinações") {
+        val warn by ResonareState.comboWarnings.collectAsState()
+        var combosOpen by remember { mutableStateOf(false) }
+        SettingsItem(
+            "Avisar sobre combinações",
+            "Mostra quando dois efeitos ligados brigam, com sugestões para resolver",
+            checked = warn,
+            onCheckedChange = { ResonareState.comboWarnings.value = it },
+            info = Infos.COMBINATIONS,
+            divider = false,
+            onClick = { combosOpen = true },
+        )
+        if (combosOpen) CombinationsSheet { combosOpen = false }
     }
     SectionLabel("Motor de áudio")
     CaptureCard(onStartCapture, onStopCapture)

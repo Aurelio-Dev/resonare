@@ -394,13 +394,10 @@ private fun RecreatedHighsGraph(e: SpectrumExtensionSettings) {
 // ------------------------------------------------------------ compressor FET
 
 @Composable
-internal fun FetControls(f: FetCompressorSettings, multibandOn: Boolean) {
+internal fun FetControls(f: FetCompressorSettings) {
     val running = captureRunning()
     fun update(n: FetCompressorSettings) = updateEq { it.copy(fetCompressor = n) }
     CaptureOnlyNote("O compressor FET")
-    if (f.enabled && multibandOn) {
-        Note("O compressor multibanda também está ligado. Os dois juntos comprimem em dobro: use menos em um deles.", Rc.muted)
-    }
     MyPresetsRow(Effect.FET_COMPRESSOR)
     if (running && f.enabled) GainReductionNeedle()
     ValueSlider("Compressão", f.thresholdDb, FetCompressorSettings.MIN_THRESHOLD_DB, 0f, 0.5f, { fmtDb(it) }) {
@@ -535,12 +532,9 @@ private fun DrawScope.drawArcPath(cx: Float, cy: Float, r: Float, from: Double, 
 // ------------------------------------------------------------- reverberação
 
 @Composable
-internal fun ReverbControls(r: ReverbSettings, spaceOn: Boolean) {
+internal fun ReverbControls(r: ReverbSettings) {
     fun update(n: ReverbSettings) = updateEq { it.copy(reverb = n) }
     CaptureOnlyNote("A reverberação")
-    if (r.enabled && spaceOn && r.amount > 0.2f) {
-        Note("O convolver ou o surround também estão ligados: eles já põem sala no som. Use pouca reverb junto.", Rc.muted)
-    }
     MyPresetsRow(Effect.REVERB)
     RoomGraph(r)
     ValueSlider("Tamanho", r.roomSize * 100f, 0f, 100f, 5f, { pct(it) }) { update(r.copy(roomSize = it / 100f)) }

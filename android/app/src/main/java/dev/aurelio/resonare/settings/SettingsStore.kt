@@ -53,6 +53,8 @@ object SettingsStore {
         ResonareState.analyzer.value = state.analyzer
         ResonareState.home.value = state.home
         ResonareState.captureApps.value = state.captureApps
+        ResonareState.comboWarnings.value = state.comboWarnings
+        ResonareState.ignoredCombos.value = state.ignoredCombos
         Rc.theme = AppTheme.byId(state.theme)
     }
 
@@ -73,6 +75,8 @@ object SettingsStore {
         theme = Rc.theme.id,
         home = ResonareState.home.value,
         captureApps = ResonareState.captureApps.value,
+        comboWarnings = ResonareState.comboWarnings.value,
+        ignoredCombos = ResonareState.ignoredCombos.value,
     )
 
     /** Grava agora (fora do thread principal). */
@@ -112,6 +116,8 @@ object SettingsStore {
                 ResonareState.analyzer,
                 ResonareState.home,
                 ResonareState.captureApps,
+                ResonareState.comboWarnings,
+                ResonareState.ignoredCombos,
                 snapshotFlow { Rc.theme },
             )
                 .map { snapshot() }

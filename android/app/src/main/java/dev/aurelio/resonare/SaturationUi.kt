@@ -133,6 +133,7 @@ internal fun EqSaturationSheet(onDismiss: () -> Unit) {
                 }
                 Switch(checked = es.enabled, onCheckedChange = { on -> update(es.copy(enabled = on)) })
             }
+            ComboRows(dev.aurelio.resonare.audio.ComboPart.EQ_SATURATION)
             Note("No Spotify (modo sessão) a curva do EQ continua valendo, mas sem a saturação.", Rc.warn)
             if (eq.eqMode != EqMode.PARAMETRIC) {
                 Note("A saturação só existe no EQ paramétrico. Troque para \"Paramétrico\" na aba EQ.", Rc.muted)

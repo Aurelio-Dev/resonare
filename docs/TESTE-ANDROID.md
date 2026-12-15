@@ -1499,6 +1499,60 @@ Tudo isso só funciona no **modo captura**, com música tocando (de preferência
     minutos, o som não falha e o celular não esquenta mais que o normal. Repita 1, 3 e 6 no tema
     **Retrô** (laranja mais vivo).
 
+## 28. Verificador de combinações e assistente (app 0.28.0)
+
+Os avisos olham o que está ligado agora. Com a captura parada, só contam os efeitos do modo sessão.
+Ligue o **modo captura** com música tocando num fone para ver tudo.
+
+1. **Aviso de agudos:** na aba **EQ**, escolha **Paramétrico** e suba a **Saturação** de uma banda de
+   4 kHz ou mais (ex.: 50%). Na aba **Efeitos**, ligue o **EQ dinâmico** com o pronto **Fone cansativo**.
+   No topo da aba aparece a faixa laranja **"1 combinação para revisar"** e um ponto laranja no ícone do
+   EQ dinâmico.
+2. **Janela Combinações:** toque na faixa. O cartão **Atenção · Agudos criados e cortados ao mesmo
+   tempo** mostra os chips **Saturação na curva + EQ dinâmico** e o porquê. O ⓘ do topo mostra a ordem
+   em que o som passa pelos efeitos.
+3. **Resolver:** toque em **Resolver**. Aparecem 3 opções com o que muda (antes → depois); a primeira
+   vem marcada como **Recomendado**. Segure **"Segure para ouvir com o ajuste escolhido"**: o som muda
+   enquanto o dedo está no botão e volta ao soltar. Toque em **Aplicar**: o aviso some e aparece
+   **"Resolvido: ... · Desfazer"**. Toque em **Desfazer**: a saturação volta e o aviso também.
+4. **Linha dentro do efeito:** com o aviso de volta, abra o **EQ dinâmico**. Logo abaixo do título
+   aparece **"Combina mal com Saturação na curva"** com **Resolver**; ele abre direto as opções. A mesma
+   linha aparece na janela **Saturação na curva** (aba EQ).
+5. **Ignorar:** na janela Combinações, toque em **Ignorar** num aviso: ele vai para **Ignoradas (1)**
+   lá embaixo. Mude um dos efeitos citados (ex.: o limiar de uma banda do EQ dinâmico): o aviso volta.
+   Em Ignoradas, **Mostrar** traz de volta na hora.
+6. **Dica:** ligue o **Compressor FET** e o **Compressor multibanda**: aparece **Dica · Compressão em
+   dobro** (verde-água, sem moldura laranja). Ligue também o **Volume uniforme**: vira "Compressão em
+   triplo". Uma sugestão que só suaviza (ex.: "Deixar o FET em paralelo") também tira o aviso; ele só
+   volta se você mexer em um dos efeitos de novo.
+7. **Pouca folga:** volte para o **Gráfico**, suba várias bandas do grave para
+   +9 dB e ligue o **Reforço de graves**. Aparece **Pouca folga antes do limitador**, com a sugestão de
+   baixar o pré-amp. Com música alta, o cartão mostra a barra **"Agora · limitador segura −N dB"**.
+8. **Os avisos antigos sumiram:** os textos soltos que existiam dentro das janelas (grave psicoacústico
+   com reforço, surround com crossfeed, FET com multibanda, reverb com convolver etc.) viraram estas
+   linhas novas. Confira no **Grave psicoacústico** com o **Reforço de graves** ligado.
+9. **Modo sessão:** pare a captura e deixe ligado algum efeito "só captura" (ex.: Reverberação). A
+   janela Combinações mostra **Dica · Efeitos parados no Spotify** (sem botão Resolver).
+10. **Desligar os avisos:** em **Ajustes › Combinações**, desligue **Avisar sobre combinações**: a faixa
+    e os pontos somem. Tocar na linha abre a janela mesmo assim. Ligue de novo. Feche e abra o app:
+    a chave e os ignorados continuam como estavam.
+11. **Assistente:** na aba **Efeitos**, toque em **Assistente** (no topo, ao lado do analisador; o
+    "N de 19 ligados" passou para baixo do título). Escolha **Filme à noite**, **Fone**, **Médio** e
+    toque em **Montar os efeitos**. O plano mostra **"Combinações conferidas: nada brigando"**, o que
+    vai ligar (Realce de diálogo, EQ dinâmico Noturno, Volume uniforme, Surround Leve) e, se estiverem
+    ligados, o que vai desligar (Reverberação, Compressor FET), cada um com o porquê. Desligue a chave do
+    Surround e toque em **Aplicar**.
+12. **Depois de aplicar:** aparece **"Pronto: Filme à noite"** com a lista do que mudou (sem o
+    Surround). Segure **"Segure para ouvir como estava antes"**: volta o som anterior enquanto segura.
+    **Salvar como preset** abre o nome "Filme à noite"; salve e confira em Meus presets. **Desfazer**
+    volta tudo e mostra o plano de novo. O EQ, a correção do fone e o perfil auditivo não mudam.
+13. **Outros objetivos:** teste **Mais grave no fone** (Forte liga a fita "Grave gordo" e o limitador) e
+    **Grave no alto-falante sem estourar** com **Alto-falante** (liga a otimização com grave virtual).
+    Com tudo ligado de propósito antes, o plano desliga o que brigaria e o verificador não acusa nada
+    depois de aplicar.
+14. **Tema Retrô:** troque para o Retrô e repita os passos 2, 3 e 11: faixa, cartões, opções e
+    assistente nas cores do tema.
+
 ## O que me mandar de volta
 
 - Modelo do celular e versão do Android.

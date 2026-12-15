@@ -100,7 +100,7 @@ private fun depthOf(y: Float, h: Float, pad: Float): Float =
     ((1f - (y - pad) / (h - 2 * pad)) * 2f - 1f).coerceIn(-1f, 1f) * SpatialBandSettings.MAX_DEPTH
 
 @Composable
-internal fun SpatialEqControls(se: SpatialEqSettings, surroundOn: Boolean) {
+internal fun SpatialEqControls(se: SpatialEqSettings) {
     var open by remember { mutableIntStateOf(-1) }
     fun update(n: SpatialEqSettings) = updateEq { it.copy(spatialEq = n) }
     CaptureOnlyNote("O EQ espacial")
@@ -112,9 +112,6 @@ internal fun SpatialEqControls(se: SpatialEqSettings, surroundOn: Boolean) {
     SubTitle("Sala do \"longe\"")
     ChoiceRow(SpatialRoom.entries.map { it.label }, SpatialRoom.entries.indexOf(se.room)) { i ->
         update(se.copy(room = SpatialRoom.entries[i]))
-    }
-    if (surroundOn) {
-        Note("O surround também está ligado: o que estiver longe aqui vai ainda mais para o fundo da sala virtual.")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         SubTitle("Bandas")
