@@ -282,4 +282,17 @@ object ResonareState {
     val playingNow = MutableStateFlow<Set<String>>(emptySet())
 
     val mute = MutableStateFlow(MuteStatus("Captura desligada"))
+
+    // ---- Verificador de combinações ----
+    /** Avisar quando dois efeitos ligados brigam (Ajustes; salvo). */
+    val comboWarnings = MutableStateFlow(true)
+
+    /** Avisos ignorados ou resolvidos: id → assinatura (ver Combinations.visible; salvo). */
+    val ignoredCombos = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /**
+     * Quanto o limitador segura de forma contínua agora (dB, >= 0), lido da
+     * redução a cada meio segundo enquanto a captura toca (ver LimiterWatch).
+     */
+    val limiterHeldDb = MutableStateFlow(0f)
 }

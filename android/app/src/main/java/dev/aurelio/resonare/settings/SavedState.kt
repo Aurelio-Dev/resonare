@@ -29,6 +29,10 @@ data class SavedState(
     val home: HomeLayout = HomeLayout(),
     /** Quais apps o modo captura processa. */
     val captureApps: CaptureApps = CaptureApps(),
+    /** Avisar quando dois efeitos ligados brigam (verificador de combinações). */
+    val comboWarnings: Boolean = true,
+    /** Avisos ignorados ou resolvidos: id da regra → assinatura (ver Combinations.visible). */
+    val ignoredCombos: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("format", FORMAT)
@@ -68,6 +72,8 @@ data class SavedState(
         put("analyzer", analyzer.toJson())
         put("home", home.toJson())
         put("captureApps", captureApps.toJson())
+        put("comboWarnings", comboWarnings)
+        put("ignoredCombos", JSONObject().apply { ignoredCombos.forEach { (k, v) -> put(k, v) } })
     }
 
     companion object {
@@ -149,6 +155,11 @@ data class SavedState(
                 theme = o.optString("theme", d.theme),
                 home = HomeLayout.fromJson(o.optJSONObject("home")),
                 captureApps = CaptureApps.fromJson(o.optJSONObject("captureApps")),
+                comboWarnings = o.optBoolean("comboWarnings", d.comboWarnings),
+                ignoredCombos = buildMap {
+                    val m = o.optJSONObject("ignoredCombos") ?: return@buildMap
+                    for (k in m.keys()) m.optString(k).takeIf { it.isNotEmpty() }?.let { put(k, it) }
+                },
             )
         }
     }

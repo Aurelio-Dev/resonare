@@ -278,7 +278,7 @@ internal fun updateEq(change: (EqSettings) -> EqSettings) = ResonareState.eq.upd
 
 /** Linha da lista de efeitos, ligada ao estado. */
 @Composable
-internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
+internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit, combos: ComboView? = null) {
     val eq by ResonareState.eq.collectAsState()
     EffectRow(
         title = effect.title,
@@ -288,6 +288,7 @@ internal fun EffectListRow(effect: Effect, onOpen: (Effect) -> Unit) {
         info = effect.info(),
         captureOnly = effect.captureOnly,
         onToggle = { on -> updateEq { effect.withOn(it, on) } },
+        dot = combos?.worstFor(effect)?.color,
         onClick = { onOpen(effect) },
     )
 }
@@ -321,29 +322,30 @@ internal fun EffectSheet(effect: Effect, onImportImpulse: () -> Unit, onImportSo
                 }
                 if (effect.hasSwitch) Switch(checked = effect.isOn(eq), onCheckedChange = { on -> updateEq { effect.withOn(it, on) } })
             }
+            ComboRows(effect)
             EffectMonitor(effect, eq)
             when (effect) {
                 Effect.BASS -> BassControls(eq.bass)
-                Effect.PSYCHO_BASS -> PsychoBassControls(eq.psychoBass, eq.bass.enabled)
+                Effect.PSYCHO_BASS -> PsychoBassControls(eq.psychoBass)
                 Effect.CLARITY -> ClarityControls(eq.clarity)
-                Effect.DIALOGUE -> DialogueControls(eq.dialogue, eq.clarity.enabled && eq.clarity.mode == ClarityMode.PRESENCE)
-                Effect.GAME -> GameControls(eq.gameMode, eq.compressor.enabled)
+                Effect.DIALOGUE -> DialogueControls(eq.dialogue)
+                Effect.GAME -> GameControls(eq.gameMode)
                 Effect.DYNAMIC_EQ -> DynamicEqControls(eq.dynamicEq)
-                Effect.STEREO_IMAGE -> StereoImageControls(eq.stereoImage, eq.surround.enabled || eq.crossfeed.enabled)
-                Effect.SPATIAL_EQ -> SpatialEqControls(eq.spatialEq, eq.surround.enabled)
+                Effect.STEREO_IMAGE -> StereoImageControls(eq.stereoImage)
+                Effect.SPATIAL_EQ -> SpatialEqControls(eq.spatialEq)
                 Effect.COMPRESSOR -> CompressorControls(eq.compressor)
                 Effect.LEVELER -> LevelerControls(eq.leveler)
                 Effect.LIMITER -> LimiterControls(eq.limiter)
                 Effect.CONVOLVER -> ConvolverControls(eq.convolver, onImportImpulse)
-                Effect.SURROUND -> SurroundControls(eq.surround, eq.crossfeed.enabled, onImportSofa)
+                Effect.SURROUND -> SurroundControls(eq.surround, onImportSofa)
                 Effect.CROSSFEED -> CrossfeedControls(eq.crossfeed)
                 Effect.SPEAKER -> SpeakerControls(eq.speaker)
                 Effect.OUTPUT -> OutputControls(eq.output)
                 Effect.TUBE -> TubeControls(eq.tube)
                 Effect.TAPE -> TapeControls(eq.tape)
                 Effect.SPECTRUM_EXTENSION -> SpectrumExtensionControls(eq.spectrumExtension)
-                Effect.FET_COMPRESSOR -> FetControls(eq.fetCompressor, eq.compressor.enabled)
-                Effect.REVERB -> ReverbControls(eq.reverb, eq.convolver.enabled || eq.surround.enabled)
+                Effect.FET_COMPRESSOR -> FetControls(eq.fetCompressor)
+                Effect.REVERB -> ReverbControls(eq.reverb)
             }
         }
     }
@@ -459,7 +461,7 @@ internal fun fmtMs(v: Float) =
 internal fun roundMs(v: Float) = if (v < 10f) Math.round(v * 2) / 2f else if (v < 100f) Math.round(v).toFloat() else Math.round(v / 10) * 10f
 
 @Composable
-private fun PsychoBassControls(pb: PsychoBassSettings, bassOn: Boolean) {
+private fun PsychoBassControls(pb: PsychoBassSettings) {
     fun update(n: PsychoBassSettings) = updateEq { it.copy(psychoBass = n) }
     CaptureOnlyNote("O grave psicoacústico")
     SubTitle("Pronto para")
@@ -475,19 +477,13 @@ private fun PsychoBassControls(pb: PsychoBassSettings, bassOn: Boolean) {
     val orders = (PsychoBassSettings.MIN_HARMONICS..PsychoBassSettings.MAX_HARMONICS).toList()
     ChoiceRow(orders.map { "${it}º" }, orders.indexOf(pb.harmonics)) { i -> update(pb.copy(harmonics = orders[i])) }
     ValueSlider("Grave original", pb.originalLevel * 100f, 0f, 100f, 5f, { pct(it) }) { update(pb.copy(originalLevel = it / 100f)) }
-    if (pb.enabled && bassOn) {
-        Note("O reforço de graves também está ligado. Se o grave embolar, abaixe um dos dois.", Rc.muted)
-    }
 }
 
 @Composable
-private fun StereoImageControls(st: StereoImageSettings, spaceOn: Boolean) {
+private fun StereoImageControls(st: StereoImageSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(n: StereoImageSettings) = updateEq { it.copy(stereoImage = n) }
     CaptureOnlyNote("A imagem estéreo")
-    if (st.enabled && spaceOn && st.midWidth > 130f) {
-        Note("O surround ou o crossfeed também estão ligados: eles já mexem no palco. Use pouca largura junto com eles.", Rc.muted)
-    }
     SubTitle("Palco")
     ChoiceRow(StereoImageSettings.PRESETS.map { it.label }, st.preset()?.let { StereoImageSettings.PRESETS.indexOf(it) } ?: -1) { i ->
         update(st.withPreset(StereoImageSettings.PRESETS[i]))
@@ -750,7 +746,7 @@ private fun LevelerControls(lev: LevelerSettings) {
 }
 
 @Composable
-private fun DialogueControls(d: DialogueSettings, presenceOn: Boolean) {
+private fun DialogueControls(d: DialogueSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(n: DialogueSettings) = updateEq { it.copy(dialogue = n) }
     if (status !is CaptureStatus.Running) {
@@ -777,13 +773,10 @@ private fun DialogueControls(d: DialogueSettings, presenceOn: Boolean) {
         MeterRow("Voz agora", a, pct(a * 100f), Rc.cyan)
         if (d.adaptive) Note("A barra sobe quando há fala no centro; em música ou silêncio o realce recua sozinho.")
     }
-    if (d.enabled && presenceOn) {
-        Note("O Clarity em Presença também realça a região da voz. Se ficar estridente, abaixe um dos dois.", Rc.muted)
-    }
 }
 
 @Composable
-private fun GameControls(g: GameModeSettings, compressorOn: Boolean) {
+private fun GameControls(g: GameModeSettings) {
     val status by ResonareState.capture.collectAsState()
     fun update(n: GameModeSettings) = updateEq { it.copy(gameMode = n) }
     val running = status is CaptureStatus.Running
@@ -823,9 +816,6 @@ private fun GameControls(g: GameModeSettings, compressorOn: Boolean) {
         }
     } else {
         Note("O modo sessão não atrasa o som. A baixa latência vale para o modo captura.", Rc.muted)
-    }
-    if (g.enabled && compressorOn && g.quiet > 0f) {
-        Note("O compressor também está ligado. Junto com \"Sons baixos\" o som pode ficar achatado; se cansar, desligue um dos dois.", Rc.muted)
     }
 }
 
@@ -923,7 +913,7 @@ private fun ConvolverControls(conv: ConvolverSettings, onImportImpulse: () -> Un
 }
 
 @Composable
-private fun SurroundControls(su: SurroundSettings, crossfeedOn: Boolean, onImportSofa: () -> Unit) {
+private fun SurroundControls(su: SurroundSettings, onImportSofa: () -> Unit) {
     val status by ResonareState.capture.collectAsState()
     val built by ResonareState.surroundStatus.collectAsState()
     val files by ResonareState.sofaFiles.collectAsState()
@@ -942,9 +932,6 @@ private fun SurroundControls(su: SurroundSettings, crossfeedOn: Boolean, onImpor
             is ResonareState.SurroundStatus.Failed -> Note(b.message, Rc.warn)
             ResonareState.SurroundStatus.None -> Unit
         }
-    }
-    if (su.enabled && crossfeedOn) {
-        Note("O crossfeed também está ligado. Com o surround, ele costuma sobrar: desligue se o som ficar estreito.", Rc.muted)
     }
 
     SubTitle("HRTF")

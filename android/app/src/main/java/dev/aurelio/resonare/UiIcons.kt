@@ -113,4 +113,9 @@ internal object RIcons {
     val Spectrum = icon("spectrum", "M4 20V13M8 20V8M12 20v-5M16 20V5M20 20v-9", "M3 9 8 5l4 6 4-7 5 5")
     val Expand = icon("expand", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
     val Back = icon("back", "m15 18-6-6 6-6")
+    val Combinations = icon("combinations", circle(9f, 12f, 5.5f), circle(15f, 12f, 5.5f))
+    val Assistant = icon(
+        "assistant", "M11 3.5L12.9 8.6L18 10.5L12.9 12.4L11 17.5L9.1 12.4L4 10.5L9.1 8.6Z", "M18.5 15V20.5M15.75 17.75H21.25",
+    )
+    val Alert = icon("alert", "M12 4L21 19.5H3Z", "M12 10V14M12 17V17.01")
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -74,7 +75,14 @@ internal data class InfoContent(
     val points: List<Pair<String, String>> = emptyList(),
     val where: List<Where> = emptyList(),
     val tip: String? = null,
+    val box: InfoBox? = null,
 )
+
+/**
+ * Quadro extra da janela de informação: [items] em chips ligados por "›"
+ * ([chain], ex.: a ordem da cadeia) ou em lista com marcadores.
+ */
+internal data class InfoBox(val title: String, val items: List<String>, val chain: Boolean = false, val note: String? = null)
 
 /** Ícone ⓘ que abre a janela de informação. */
 @Composable
@@ -159,6 +167,7 @@ internal fun InfoSheet(info: InfoContent, onDismiss: () -> Unit) {
                     }
                 }
             }
+            info.box?.let { InfoBoxView(it) }
             info.tip?.let {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Dica", style = MaterialTheme.typography.labelLarge, color = Rc.accent)
@@ -169,6 +178,48 @@ internal fun InfoSheet(info: InfoContent, onDismiss: () -> Unit) {
                 scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InfoBoxView(b: InfoBox) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Rc.surface2)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(b.title, style = MaterialTheme.typography.titleSmall)
+        if (b.chain) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                b.items.forEachIndexed { i, s ->
+                    Text(
+                        s,
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Rc.accentSoft)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    if (i < b.items.lastIndex) Text("›", style = MaterialTheme.typography.bodySmall, color = Rc.muted)
+                }
+            }
+        } else {
+            b.items.forEach { s ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("•", color = Rc.accent, style = MaterialTheme.typography.bodySmall)
+                    Text(s, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
+                }
+            }
+        }
+        b.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Rc.muted, lineHeight = 18.sp) }
     }
 }
 
@@ -318,6 +369,8 @@ internal fun EffectRow(
     info: InfoContent,
     captureOnly: Boolean = false,
     onToggle: (Boolean) -> Unit = {},
+    /** Ponto de cor no ícone (efeito citado num aviso de combinação). */
+    dot: Color? = null,
     onClick: () -> Unit,
 ) {
     var infoOpen by remember { mutableStateOf(false) }
@@ -331,7 +384,10 @@ internal fun EffectRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconBox(icon, on = on != false)
+        Box {
+            IconBox(icon, on = on != false)
+            if (dot != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)) { ComboDot(dot) }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             // O selo "captura" fica na linha do resumo: ao lado do título ele não cabe em
